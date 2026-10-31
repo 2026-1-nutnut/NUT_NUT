@@ -50,3 +50,11 @@ mono_crash.*
 *.unitypackage
 *.unitypackage.meta
 /[Aa]ssets/[Pp]lugins/[Ee]ditor/[Jj]et[Bb]rains*/
+
+# Build output directory
+/output/
+
+# Kiro: share team assets, ignore personal/local state
+.kiro/settings/
+.kiro/cache/
+.kiro/logs/
