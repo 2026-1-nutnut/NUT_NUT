@@ -31,7 +31,11 @@ git lfs install
 - 모듈: 기본(Windows Build Support) 포함
 
 ### A-3. 환경변수(PATH/토큰) 설정 — PowerShell
-GITHUB_MCP_PAT(Kiro MCP용)는 User 범위 환경변수로 넣는다. `<토큰>` 자리에 실제 값을 넣어 **본인이 직접** 실행한다:
+GITHUB_MCP_PAT(Kiro MCP용)는 User 범위 환경변수로 넣는다.
+
+> `<발급받은_PAT>` 자리에 넣을 값은 **GitHub에서 본인이 발급하는 fine-grained PAT**다. 발급 절차는 `AI-Setup.md` 3-1장 참고. 토큰은 **생성 직후 화면에 딱 한 번만** 표시되므로(`github_pat_...`) 그때 복사해 둔다. 창을 닫으면 다시 볼 수 없고, 못 봤으면 재발급한다. 이 값은 채팅/파일/저장소에 쓰지 않는다.
+
+`<발급받은_PAT>` 자리에 실제 값을 넣어 **본인이 직접** 실행한다:
 
 ```powershell
 [Environment]::SetEnvironmentVariable("GITHUB_MCP_PAT", "<발급받은_PAT>", "User")
@@ -76,7 +80,7 @@ gh --version
 - 모듈: Mac Build Support 기본 포함
 
 ### B-3. 환경변수(토큰) 설정 — zsh
-기본 셸이 zsh다. `~/.zshrc`에 추가하고 반영한다. `<토큰>` 자리에 실제 값:
+기본 셸이 zsh다. `~/.zshrc`에 추가하고 반영한다. `<발급받은_PAT>` 값은 `AI-Setup.md` 3-1에서 발급한 fine-grained PAT이며, 생성 직후 1회만 표시되니 그때 복사해 둔다:
 
 ```bash
 echo 'export GITHUB_MCP_PAT="<발급받은_PAT>"' >> ~/.zshrc
@@ -130,6 +134,8 @@ gh --version
 - 주의: 팀 표준은 Windows다. Ubuntu는 보조 환경으로 쓰고, 씬/프리팹 등 바이너리 작업은 가능하면 Windows에서 최종 확인한다.
 
 ### C-3. 환경변수(토큰) 설정 — bash
+`<발급받은_PAT>` 값은 `AI-Setup.md` 3-1에서 발급한 fine-grained PAT이며, 생성 직후 1회만 표시되니 그때 복사해 둔다.
+
 ```bash
 echo 'export GITHUB_MCP_PAT="<발급받은_PAT>"' >> ~/.bashrc
 source ~/.bashrc
