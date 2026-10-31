@@ -111,7 +111,7 @@ git push -u origin dev/<이름>
 ```
 
 팀 영역 브랜치가 이미 있으면(예: `dev/InGame`) 그걸 받아서 쓴다:
-
+처음 설정 시에만 deb/<이름> 브랜치를 만들어 초기 설정을 push하고 브랜치는 삭제한다. 이후 작업은 맡은 작업에 따른 기능 브랜치를 사용한다.
 ```bash
 git fetch origin
 git checkout dev/InGame
