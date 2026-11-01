@@ -67,12 +67,12 @@ Kiro(또는 Codex)가 Unity 에디터를 직접 조작하려면 CoplayDev의 "MC
 4. 아래 URL 입력 후 Add:
 
    ```
-   https://github.com/CoplayDev/unity-mcp.git?path=/MCPForUnity
+   https://github.com/CoplayDev/unity-mcp.git?path=/MCPForUnity#v10.3.0
    ```
 
-   (특정 버전 고정이 필요하면 뒤에 `#v10.0.0` 처럼 태그를 붙인다. openupm 사용자는 `openupm add com.coplaydev.unity-mcp` 도 가능.)
+   (끝의 `#v10.3.0` 태그를 반드시 붙인다. 태그가 없으면 설치 시점의 `main`을 받아 팀원마다 버전이 달라진다. 팀 공통 태그는 SM이 확정해 이 문서에 적고, 태그를 바꿀 때는 아래 3장 설정의 서버 버전(`mcpforunityserver==...`)과 함께 확인한다. openupm 사용자는 `openupm add com.coplaydev.unity-mcp` 도 가능.)
 
-   > 주의: `Packages/manifest.json` 변경은 공통 설정이다. 이 패키지는 각자 로컬에서만 쓰고, manifest 변경을 **커밋하지 않는다**(SM 합의 없이 공통 패키지 추가 금지). 팀 공용으로 넣을지는 SM이 결정.
+   > 주의: `Packages/manifest.json` 변경은 공통 설정이다. 이 패키지는 각자 로컬에서만 쓰고, `Packages/manifest.json`과 `Packages/packages-lock.json`의 변경을 **커밋하지 않는다**(SM 합의 없이 공통 패키지 추가 금지). 실수로 딸려 들어가지 않도록 `git add .`과 `git commit -a`를 쓰지 말고, 커밋할 파일을 `git add 파일경로`로 하나씩 지정한다. AI에게 커밋을 시킬 때도 이 두 파일을 빼라고 말한다. 팀 공용으로 넣을지는 SM이 결정(현재 결정: 각자 로컬).
 
 ### 2-2. 설정 마법사
 - 설치 후 Window > **MCP for Unity** > **Configure All Detected Clients** (또는 설정 마법사).
