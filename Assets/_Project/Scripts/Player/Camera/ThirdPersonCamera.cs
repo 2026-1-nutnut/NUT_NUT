@@ -15,13 +15,15 @@ public class ThirdPersonCamera : MonoBehaviour
     [SerializeField] private float minPitch = -15f;
     [SerializeField] private float maxPitch = 70f;
     [SerializeField, Min(0f)] private float rotationSensitivity = 0.15f;
-    [SerializeField, Min(0f)] private float zoomSensitivity = 0.02f;
+    [SerializeField, Min(0f), Tooltip("Metres per mouse wheel input unit.")]
+    private float zoomSensitivity = 0.02f;
     [SerializeField, Min(0f)] private float smoothTime = 0.05f;
     [SerializeField, Min(0.01f)] private float collisionRadius = 0.25f;
     [SerializeField] private LayerMask collisionMask = ~0;
 
     private InputAction rotateAction;
     private InputAction deltaAction;
+    private InputAction scrollAction;
     private bool initialized;
     private bool reportedMissingTarget;
     private bool ownsCursor;
@@ -39,10 +41,12 @@ public class ThirdPersonCamera : MonoBehaviour
         {
             rotateAction = new InputAction("Camera Rotate", InputActionType.Button, "<Mouse>/rightButton");
             deltaAction = new InputAction("Camera Delta", InputActionType.Value, "<Mouse>/delta", expectedControlType: "Vector2");
+            scrollAction = new InputAction("Camera Zoom", InputActionType.Value, "<Mouse>/scroll/y", expectedControlType: "Axis");
         }
 
         rotateAction.Enable();
         deltaAction.Enable();
+        scrollAction.Enable();
         initialized = false;
         reportedMissingTarget = false;
     }
@@ -51,6 +55,7 @@ public class ThirdPersonCamera : MonoBehaviour
     {
         rotateAction?.Disable();
         deltaAction?.Disable();
+        scrollAction?.Disable();
         ReleaseCursor();
     }
 
@@ -59,6 +64,7 @@ public class ThirdPersonCamera : MonoBehaviour
         ReleaseCursor();
         rotateAction?.Dispose();
         deltaAction?.Dispose();
+        scrollAction?.Dispose();
     }
 
     private void LateUpdate()
@@ -104,8 +110,8 @@ public class ThirdPersonCamera : MonoBehaviour
             ReleaseCursor();
         }
 
-        if (!rotating && (EventSystem.current == null || !EventSystem.current.IsPointerOverGameObject()))
-            desiredDistance = Mathf.Clamp(desiredDistance - delta.y * zoomSensitivity, minDistance, maxDistance);
+        if (EventSystem.current == null || !EventSystem.current.IsPointerOverGameObject())
+            desiredDistance = Mathf.Clamp(desiredDistance - scrollAction.ReadValue<float>() * zoomSensitivity, minDistance, maxDistance);
 
         var pivot = target.position + pivotOffset;
         smoothedPivot = Vector3.SmoothDamp(smoothedPivot, pivot, ref pivotVelocity, smoothTime);
