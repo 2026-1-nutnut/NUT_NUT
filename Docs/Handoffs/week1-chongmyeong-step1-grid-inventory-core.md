@@ -39,13 +39,13 @@
 - 다음 단계(UI)를 위해 인터페이스 밖에 읽기 전용 조회를 공개한다. 인터페이스는 수정하지 않는다.
   - 가방 가로·세로 크기
   - 배치 목록: 각 항목의 `ItemData`와 점유 시작 칸(x, y)
-- `PlayerInventory` : `MonoBehaviour`. 인스펙터에서 가방 가로·세로를 설정하고 `GridInventory`를 생성해 `IInventory`로 위임한다. **씬 간 유지(DontDestroyOnLoad)와 다른 코드가 이 인스턴스를 얻는 방식은 만들지 않는다.** 그 부분은 SM이 결정한다.
+- `PlayerInventory` : `MonoBehaviour`. 인스펙터에서 가방 가로·세로를 설정하고 `GridInventory`를 생성해 `IInventory`로 위임한다. **씬 간 유지(DontDestroyOnLoad)와 다른 코드가 이 인스턴스를 얻는 방식은 만들지 않는다.** 인벤토리 접근은 SM-2(`InventoryProvider`, Issue #22), 씬 간 유지는 `00_Bootstrap`에 두는 방식(SM-3, Issue #23)으로 확정됐다. 이 인스턴스를 `InventoryProvider`에 등록하는 연결은 Step 2에서 한다.
 - 확인용 `InventoryDebugHarness_TEMP` : `MonoBehaviour`, 컨텍스트 메뉴로 실행하는 시나리오. 런타임에 `ScriptableObject.CreateInstance<ItemData>()`로 `iconSize`가 다른 임시 아이템(1x1, 2x1, 2x2)을 만들어 아래 확인 항목을 실행하고 통과/실패를 콘솔에 기록한다.
 
 ### 하지 말아야 할 것 (범위 밖)
 - UI, 슬롯 클릭, hover, 드래그, 회전, 아이템 정렬 기능
 - 무게 계산, 저장/불러오기
-- 인벤토리 인스턴스의 전역 접근, 씬 간 유지 (SM 결정 대기)
+- 인벤토리 인스턴스의 전역 접근, 씬 간 유지 (SM-2, SM-3에서 처리. 등록은 Step 2)
 - `Assets/_Project/Scripts/Core/` 수정 (`IInventory` 시그니처 변경 포함)
 - ProjectSettings/Packages 변경, 문서 파일 커밋
 
@@ -66,7 +66,7 @@
   - **CLI 컴파일 통과만으로 동작 검증으로 보고하지 않는다.**
 
 ## SM 결정이 필요한 항목
-- 인벤토리 인스턴스를 다른 코드(줍기, 상점)가 어떻게 얻고 씬 사이에서 어떻게 유지하는가. 이 단계에서는 만들지 않고, 필요한 형태를 보고서의 "외부에서 연결해야 할 참조"에 적는다.
+- 없음. 인벤토리 접근점은 SM-2(Issue #22), 씬 간 유지와 씬 로더는 SM-3(Issue #23)에서 처리한다. 이 단계에서는 만들지 않고, 보고서의 "외부에서 연결해야 할 참조"에 PlayerInventory를 InventoryProvider에 등록해야 한다는 점을 적는다.
 
 ## 에셋(모델·텍스처·머티리얼) 처리
 - 이 단계는 화면이 없어 에셋이 필요 없다. 하니스용 임시 `ItemData`는 런타임에 생성하고 에셋 파일로 저장하지 않는다.
@@ -111,5 +111,5 @@ NutNut 프로젝트 총명 1주차 Step 1(그리드 인벤토리 코어) 작업�
 
 [커밋 / 보고]
 - dev/Inventory 커밋·push
-- 완료 후 result-template.md 양식 보고서를 Issue #15 댓글에 올림. 미검증 항목 명시. 필요한 외부 연결(인스턴스 획득 방식)을 "외부에서 연결해야 할 참조"에 적음.
+- 완료 후 result-template.md 양식 보고서를 Issue #15 댓글에 올림. 미검증 항목 명시. 필요한 외부 연결(InventoryProvider 등록 등)을 "외부에서 연결해야 할 참조"에 적음.
 ```
