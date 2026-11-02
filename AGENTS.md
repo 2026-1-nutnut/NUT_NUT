@@ -56,7 +56,10 @@ Unity 6000.3.18f1 / URP 프로젝트. Kiro, Codex, SM(사람)이 함께 작업�
 
 ## 6. 씬 통합 규칙 (Additive Scene)
 - 통합 방식은 **additive scene**이다. 상시 씬 `00_Bootstrap`이 공용 상태(`GameManager` 등)를 들고, 지역 씬(`02_HouseRaid`, `03_Settlement`)을 additive로 로드·언로드한다. 공용으로 재사용하는 요소(플레이어, 인벤토리 UI 등)는 프리팹으로 만든다.
-- **다른 씬의 오브젝트를 인스펙터로 참조하지 않는다.** Unity가 씬 간 직렬화 참조를 지원하지 않는다. 다른 씬의 기능이 필요하면 `Scripts/Core/`의 인터페이스·이벤트로 런타임에 접근한다. 접근 방식(예: 정적 접근점)은 SM이 정하며, 결정 전에는 다른 씬의 객체에 직접 의존하는 코드를 만들지 않는다.
+- **다른 씬의 오브젝트를 인스펙터로 참조하지 않는다.** Unity가 씬 간 직렬화 참조를 지원하지 않는다. 다른 씬의 기능이 필요하면 `Scripts/Core/`의 인터페이스·이벤트로 런타임에 접근한다. 인벤토리는 InventoryProvider.Current(Scripts/Core/Inventory/, Issue #22)로 접근한다. 그 밖의 기능이 필요하면 SM과 먼저 합의한다.
 - **씬 로드는 SM이 만드는 씬 로더만 한다.** 로더가 `GameManager`의 `OnSceneTransitionRequested`를 받아 처리한다. 담당 코드에서 `SceneManager.LoadScene`을 직접 호출하지 않는다. 기본(single) 모드로 로드하면 상시 씬이 사라진다.
 - 자기 소유 씬만 편집한다(소유 범위: `Docs/Handoffs/week1-dev-roadmap.md`). 개인 확인은 `Sandbox` 씬에서 한다.
-- 아직 결정되지 않은 항목(카메라·조명·`AudioListener`·`EventSystem` 소유, 인벤토리 UI 캔버스 위치, 씬 로더 구현 시기)은 SM이 정해 이 절을 갱신한다.
+- 지역 씬은 한 번에 하나만 로드한다. 카메라와 조명은 지역 씬마다 각자 갖는다.
+- `AudioListener`와 `EventSystem`은 `00_Bootstrap`에 한 벌만 둔다(기준은 `01_Nest`의 것). 개인 테스트용으로 각 씬에 두어도 되며, 씬 로더가 지역 씬을 로드할 때 비활성화한다.
+- 인벤토리 UI 캔버스와 `PlayerInventory`는 `00_Bootstrap`에 프리팹으로 둔다.
+- 씬 로더와 `00_Bootstrap` 구성은 Issue #23이다. 02 또는 03을 단독으로 Play할 때는 메뉴 `NutNut/Play From Bootstrap`을 켜면 `00_Bootstrap`부터 시작한다.
