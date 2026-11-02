@@ -3,7 +3,7 @@
 ## Issue 번호 / 목표
 - Issue: #22
 - 목표: 서로 다른 씬의 코드가 같은 `IInventory` 인스턴스에 접근할 수 있는 **정적 접근점** `InventoryProvider`를 `Scripts/Core/`에 추가한다.
-- 배경: additive 씬 통합(`AGENTS.md` 6장)에서는 다른 씬 오브젝트를 인스펙터로 참조할 수 없다. 줍기(재웅 Step 3)와 상점(병현 Step 3)은 런타임에 이 접근점으로 인벤토리를 가져온다.
+- 배경: 씬 통합(`AGENTS.md` 6장)에서는 씬을 전환하면 인스펙터 참조가 끊어지므로, 다른 씬의 오브젝트를 인스펙터로 참조할 수 없다. 줍기(재웅 Step 3)와 상점(병현 Step 3)은 런타임에 이 접근점으로 인벤토리를 가져온다.
 - 전체 단계표: `Docs/Handoffs/week1-dev-roadmap.md`
 
 ## 작업 브랜치 / 기준 커밋

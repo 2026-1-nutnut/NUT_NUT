@@ -13,7 +13,7 @@ SM 공통 API(Issue #8)는 별도로 진행 중이다. 이 문서는 나머지 �
 | 재웅 | `Assets/_Project/Scripts/Player/`, `Assets/_Project/Scripts/Raid/` | `02_HouseRaid.unity`, `Prefabs/Characters/` |
 | 병현 | `Assets/_Project/Scripts/Settlement/`(신규), `Assets/_Project/Data/Shop/`(신규) | `03_Settlement.unity`, `Prefabs/Environment/` |
 | 총명 | `Assets/_Project/Scripts/Inventory/`(신규), `Assets/_Project/Scripts/UI/Inventory/`(신규) | `Prefabs/UI/` (씬은 샌드박스만) |
-| SM | `Assets/_Project/Scripts/Core/`, `Assets/_Project/Data/Items/` | 통합 씬, `00_Bootstrap.unity` |
+| SM | `Assets/_Project/Scripts/Core/`, `Assets/_Project/Data/Items/`, `Assets/_Project/Resources/`, `Assets/_Project/Prefabs/Common/` | `00_Bootstrap.unity`(진입 씬) |
 
 - 개인 확인용 씬은 `Assets/_Project/Scenes/Sandbox/Sandbox_<영역>.unity` 로 만든다. 통합 씬(`02`, `03`)에는 자기 소유 단계에서만 배치한다.
 - `Assets/InputSystem_Actions.inputactions`, `ProjectSettings`, `Packages`는 공용이므로 수정하지 않는다.
@@ -24,8 +24,8 @@ SM 공통 API(Issue #8)는 별도로 진행 중이다. 이 문서는 나머지 �
 | Step | 내용 | 선행 |
 | --- | --- | --- |
 | SM-1 | 공통 API: `ItemData`, `IInventory`, `GameManager` 뼈대 | 완료 (Issue #8, PR #12) |
-| SM-2 | 인벤토리 접근점 `InventoryProvider` (Issue #22) | SM-1 |
-| SM-3 | 씬 로더와 `00_Bootstrap` 구성 (Issue #23) | SM-2 병합 후 |
+| SM-2 | 인벤토리 접근점 `InventoryProvider` (Issue #22) | 완료 (PR #26) |
+| SM-3 | 씬 로더와 상시 서비스 (Issue #23) | SM-2 병합 후 |
 
 ### 재웅
 | Step | 내용 | 선행 |
@@ -49,24 +49,25 @@ SM 공통 API(Issue #8)는 별도로 진행 중이다. 이 문서는 나머지 �
 | 2 | 인벤토리 UI 기본 틀: 가방 그리드, 볼주머니 슬롯, 도토리 표시, 토글 | Step 1 |
 | 3 | 슬롯 클릭 선택 + hover 세부 정보 | Step 2 |
 
-## 씬 통합 방식: additive scene (확정)
-- 상시 씬 `00_Bootstrap`이 공용 상태를 들고, `02_HouseRaid`와 `03_Settlement`를 additive로 로드·언로드한다. 공용 요소(플레이어, 인벤토리 UI)는 프리팹이다.
-- 규칙 원문은 `AGENTS.md` 6장이다. 요약: 다른 씬 오브젝트를 인스펙터로 참조하지 않는다. `SceneManager.LoadScene`을 직접 호출하지 않는다. 씬 로드는 SM의 씬 로더가 `GameManager.OnSceneTransitionRequested`를 받아 처리한다.
-- 이 결정으로 확정된 것: 씬 사이 인벤토리 유지는 `DontDestroyOnLoad` 없이 상시 씬에 두는 방식이다.
+## 씬 통합 방식: single 모드 + 상시 서비스 (확정)
+- 지역 씬(`02_HouseRaid`, `03_Settlement`)은 한 번에 하나만 로드하고 single 모드로 교체한다. 동시에 로드할 일이 없어서 additive를 쓰지 않는다. 낮/밤 변형처럼 겹쳐야 할 때만 그 부분에 additive를 도입한다.
+- 씬을 넘어 유지돼야 하는 `GameManager`, `SceneLoader`, 이후 `PlayerInventory`는 상시 서비스 프리팹(`Resources/Services`)에 두며 게임 시작 시 자동 생성된다. 어느 씬에서 Play해도 생성되므로 각자 씬에서 단독 테스트가 된다.
+- 규칙 원문은 `AGENTS.md` 6장이다. 요약: 다른 씬이나 상시 서비스 오브젝트를 인스펙터로 참조하지 않는다. `SceneManager.LoadScene`을 직접 호출하지 않는다. 씬 전환은 `SceneLoader`가 `GameManager.OnSceneTransitionRequested`를 받아 처리한다.
 - Step 1 세 개(이동, 마을 그레이박싱, 인벤토리 코어)는 씬 통합 방식과 무관하게 진행할 수 있다.
 
 ## 확정된 결정 (SM)
-1. **인벤토리 접근점**: `Scripts/Core/`의 정적 클래스 `InventoryProvider`로 한다 (SM-2, Issue #22). 줍기(재웅 Step 3)와 상점(병현 Step 3)은 이것으로 인벤토리를 가져온다.
-2. **카메라·조명**: 지역 씬마다 각자 갖고, 지역 씬은 한 번에 하나만 로드한다. `AudioListener`와 `EventSystem`은 `00_Bootstrap`에 한 벌만 둔다(기준은 `01_Nest`의 것). 각 씬의 테스트용 중복은 씬 로더가 로드 시 비활성화한다.
-3. **인벤토리 UI 캔버스와 `PlayerInventory`**: `00_Bootstrap`에 프리팹으로 둔다.
-4. **씬 로더와 접근점은 지금 구현한다**(SM-2, SM-3). 02 또는 03 단독 Play는 `NutNut/Play From Bootstrap` 메뉴로 지원한다.
-5. `PlayerInventory`가 `InventoryProvider`에 자신을 등록하는 것은 총명 Step 2에서 연결한다(Step 1은 그대로 진행).
+1. **인벤토리 접근점**: `Scripts/Core/`의 정적 클래스 `InventoryProvider`로 한다 (SM-2, Issue #22, 완료). 줍기(재웅 Step 3)와 상점(병현 Step 3)은 이것으로 인벤토리를 가져온다.
+2. **카메라·조명·`AudioListener`·`EventSystem`**: 지역 씬이 각자 갖는다. 씬이 하나씩만 로드되므로 겹치지 않는다. `EventSystem`은 공용 프리팹(`Prefabs/Common/EventSystem`, `InputSystemUIInputModule`)을 쓴다.
+3. **인벤토리 UI 캔버스**: 지역 씬마다 프리팹으로 둔다. `InventoryProvider.Current`와 `OnCurrentChanged`에 연결한다.
+4. **`PlayerInventory`**: 상시 서비스 프리팹에 둔다. 총명 Step 1이 병합된 뒤 통합 단계에서 추가한다.
+5. **씬 로더와 상시 서비스는 지금 구현한다** (SM-3, Issue #23).
+6. `PlayerInventory`가 `InventoryProvider`에 자신을 등록하는 것은 총명 Step 2에서 연결한다(Step 1은 그대로 진행).
 
-### 가정 (틀리면 알려주세요)
+### 확인된 전제
 - 카메라는 Cinemachine 없이 직접 스크립트로 만든다. `Packages/manifest.json`에 Cinemachine이 없고 패키지 변경은 SM 합의 사항이다.
-- 마을 세미탑뷰 카메라는 재웅이 스크립트를 만들고 병현이 03 씬에 붙인다. 담당이 정해지지 않았던 항목이다.
+- 마을 세미탑뷰 카메라는 재웅이 스크립트를 만들고 병현이 03 씬에 붙인다.
 - 브랜치 매핑은 재웅 `dev/InGame`, 병현 `dev/Nest`, 총명 `dev/Inventory`이고, 씬 소유는 `02_HouseRaid` 재웅, `03_Settlement` 병현이다.
-
+- 재웅의 조작 키(WASD, Shift, Space, Ctrl)와 이동 수치는 초기 값이며 인스펙터에서 조정한다.
 ## 공통 제약
 - 입력은 **새 Input System만** 쓴다(`activeInputHandler: 1`). `UnityEngine.Input` 사용 금지.
 - 네임스페이스는 SM의 Core API와 같이 쓰지 않는다(전역).
