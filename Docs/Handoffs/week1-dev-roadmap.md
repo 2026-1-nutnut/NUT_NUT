@@ -20,12 +20,19 @@ SM 공통 API(Issue #8)는 별도로 진행 중이다. 이 문서는 나머지 �
 
 ## 단계표
 
+### SM
+| Step | 내용 | 선행 |
+| --- | --- | --- |
+| SM-1 | 공통 API: `ItemData`, `IInventory`, `GameManager` 뼈대 | 완료 (Issue #8, PR #12) |
+| SM-2 | 인벤토리 접근점 `InventoryProvider` (Issue #22) | SM-1 |
+| SM-3 | 씬 로더와 `00_Bootstrap` 구성 (Issue #23) | SM-2 병합 후 |
+
 ### 재웅
 | Step | 내용 | 선행 |
 | --- | --- | --- |
 | 1 | 플레이어 이동: 걷기·달리기·대시·점프 | 없음 |
-| 2 | 숄더뷰 카메라(드래그로 시야 확장) + 마을 세미탑뷰 카메라 | Step 1 / 카메라·조명 소유 규칙 결정 |
-| 3 | 물건 줍기: E 홀드, 무게/개방 시간에 따른 소요 시간, 인벤토리 `TryAdd` 호출 | Step 1, 2 / 총명 Step 1 / 인벤토리 접근점 결정 |
+| 2 | 숄더뷰 카메라(드래그로 시야 확장) + 마을 세미탑뷰 카메라 | Step 1 |
+| 3 | 물건 줍기: E 홀드, 무게/개방 시간에 따른 소요 시간, 인벤토리 `TryAdd` 호출 | Step 1, 2 / 총명 Step 1 / SM-2 (Issue #22) |
 | 4 | 탈출 지점: `ExtractionPoint` 도달 시 `GameManager.AdvancePhase()` | Step 3 |
 
 ### 병현
@@ -33,13 +40,13 @@ SM 공통 API(Issue #8)는 별도로 진행 중이다. 이 문서는 나머지 �
 | --- | --- | --- |
 | 1 | 마을 그레이박싱: 상점, 둥지, 집세 납부 지점 | 없음 |
 | 2 | 상점 로직 틀 + 가격 랜덤(오름/내림/유지 3테이블, 일자별) | Step 1 (SM 공통 API는 병합 완료) |
-| 3 | 판매·구매 로직과 간이 UI | Step 2 / 총명 Step 1 / 인벤토리 접근점 결정 |
+| 3 | 판매·구매 로직과 간이 UI | Step 2 / 총명 Step 1 / SM-2 (Issue #22) |
 
 ### 총명
 | Step | 내용 | 선행 |
 | --- | --- | --- |
 | 1 | 그리드 인벤토리 코어: `IInventory` 구현(가방 그리드, 볼주머니, 도토리, 이벤트) | SM 공통 API (병합 완료, PR #12) |
-| 2 | 인벤토리 UI 기본 틀: 가방 그리드, 볼주머니 슬롯, 도토리 표시, 토글 | Step 1 / UI 캔버스 위치 결정 |
+| 2 | 인벤토리 UI 기본 틀: 가방 그리드, 볼주머니 슬롯, 도토리 표시, 토글 | Step 1 |
 | 3 | 슬롯 클릭 선택 + hover 세부 정보 | Step 2 |
 
 ## 씬 통합 방식: additive scene (확정)
@@ -48,11 +55,12 @@ SM 공통 API(Issue #8)는 별도로 진행 중이다. 이 문서는 나머지 �
 - 이 결정으로 확정된 것: 씬 사이 인벤토리 유지는 `DontDestroyOnLoad` 없이 상시 씬에 두는 방식이다.
 - Step 1 세 개(이동, 마을 그레이박싱, 인벤토리 코어)는 씬 통합 방식과 무관하게 진행할 수 있다.
 
-## 결정이 필요한 항목 (SM)
-1. **인벤토리 접근점.** 씬 간 참조가 안 되므로 줍기(재웅 Step 3)와 상점(병현 Step 3)이 런타임에 인벤토리를 찾을 경로가 필요하다. `Scripts/Core/`에 정적 접근점을 추가하는 안을 권한다. 공통 API 변경이라 SM이 정한다. 두 Step 3 지시서 발행 전까지 필요하다.
-2. **카메라·조명·`AudioListener`·`EventSystem` 소유.** 02와 03이 각자 카메라·조명·`AudioListener`를 갖고 한 번에 하나만 로드하는 방식, `EventSystem`은 `00_Bootstrap`에만 두는 방식을 권한다. 재웅 Step 2 지시서 발행 전까지 필요하다.
-3. **인벤토리 UI 캔버스 위치.** 상시 씬에 둘지, 별도 additive 씬으로 둘지 정한다. 총명 Step 2 지시서 발행 전까지 필요하다.
-4. **씬 로더와 접근점의 구현 담당·시기.** `Scripts/Core/`는 SM 소유라 SM 작업으로 별도 지시서를 만든다. 02 또는 03을 단독으로 Play할 때 `00_Bootstrap`을 자동으로 로드하는 도우미도 여기에 포함한다. 그 전에는 Sandbox 씬에서 확인한다.
+## 확정된 결정 (SM)
+1. **인벤토리 접근점**: `Scripts/Core/`의 정적 클래스 `InventoryProvider`로 한다 (SM-2, Issue #22). 줍기(재웅 Step 3)와 상점(병현 Step 3)은 이것으로 인벤토리를 가져온다.
+2. **카메라·조명**: 지역 씬마다 각자 갖고, 지역 씬은 한 번에 하나만 로드한다. `AudioListener`와 `EventSystem`은 `00_Bootstrap`에 한 벌만 둔다(기준은 `01_Nest`의 것). 각 씬의 테스트용 중복은 씬 로더가 로드 시 비활성화한다.
+3. **인벤토리 UI 캔버스와 `PlayerInventory`**: `00_Bootstrap`에 프리팹으로 둔다.
+4. **씬 로더와 접근점은 지금 구현한다**(SM-2, SM-3). 02 또는 03 단독 Play는 `NutNut/Play From Bootstrap` 메뉴로 지원한다.
+5. `PlayerInventory`가 `InventoryProvider`에 자신을 등록하는 것은 총명 Step 2에서 연결한다(Step 1은 그대로 진행).
 
 ### 가정 (틀리면 알려주세요)
 - 카메라는 Cinemachine 없이 직접 스크립트로 만든다. `Packages/manifest.json`에 Cinemachine이 없고 패키지 변경은 SM 합의 사항이다.
