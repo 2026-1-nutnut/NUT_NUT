@@ -16,7 +16,7 @@ public class ThirdPersonCamera : MonoBehaviour
     [SerializeField] private float maxPitch = 70f;
     [SerializeField, Min(0f)] private float rotationSensitivity = 0.15f;
     [SerializeField, Min(0f), Tooltip("Metres per mouse wheel input unit.")]
-    private float zoomSensitivity = 0.02f;
+    private float zoomSensitivity = 0.5f;
     [SerializeField, Min(0f)] private float smoothTime = 0.05f;
     [SerializeField, Min(0.01f)] private float collisionRadius = 0.25f;
     [SerializeField] private LayerMask collisionMask = ~0;
