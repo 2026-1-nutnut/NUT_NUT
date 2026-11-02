@@ -17,16 +17,16 @@ public class PlayerController : MonoBehaviour
     private CharacterController character;
     private PlayerInputReader inputReader;
     private float nextDashTime;
+    private readonly RaycastHit[] groundHits = new RaycastHit[8];
 
     public StateMachine<PlayerController> Machine { get; private set; }
     public MoveInput CurrentInput { get; private set; }
     public string CurrentStateName => Machine?.CurrentStateName ?? string.Empty;
     public bool IsQuiet => Machine?.Current is PlayerGroundedState && CurrentInput.SneakHeld;
-    public bool IsGrounded => character.isGrounded;
+    public bool IsGrounded => character.isGrounded || HasGroundContact();
     public float GroundedSpeed => CurrentInput.SneakHeld ? sneakSpeed : moveSpeed;
     public float DashSpeed => dashSpeed;
     public float DashDuration => dashDuration;
-    public float Gravity => gravity;
     public float GroundStickVelocity => groundStickVelocity;
     public bool CanDash => Time.time >= nextDashTime;
     public float DashCooldownRemaining => Mathf.Max(0f, nextDashTime - Time.time);
@@ -82,9 +82,40 @@ public class PlayerController : MonoBehaviour
         VerticalVelocity = groundStickVelocity;
     }
 
+    private bool HasGroundContact()
+    {
+        // Skin-width separation can make isGrounded flicker between very short Move calls.
+        var bounds = character.bounds;
+        float radius = Mathf.Min(bounds.extents.x, bounds.extents.z);
+        var origin = bounds.center - Vector3.up * (bounds.extents.y - radius);
+        float probeRadius = Mathf.Max(0.01f, radius - character.skinWidth);
+        int count = Physics.SphereCastNonAlloc(origin, probeRadius, Vector3.down, groundHits,
+            character.skinWidth * 2f + 0.01f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        float minimumUp = Mathf.Cos(character.slopeLimit * Mathf.Deg2Rad);
+        for (int i = 0; i < count; i++)
+        {
+            if (groundHits[i].collider != character && Vector3.Dot(groundHits[i].normal, Vector3.up) >= minimumUp)
+                return true;
+        }
+
+        return false;
+    }
+
     internal void Move(Vector3 horizontalVelocity, float deltaTime)
     {
-        var flags = character.Move((horizontalVelocity + Vector3.up * VerticalVelocity) * deltaTime);
+        Move(horizontalVelocity, deltaTime, VerticalVelocity);
+    }
+
+    internal void MoveWithGravity(Vector3 horizontalVelocity, float deltaTime)
+    {
+        float initialVelocity = VerticalVelocity;
+        VerticalVelocity += gravity * deltaTime;
+        Move(horizontalVelocity, deltaTime, (initialVelocity + VerticalVelocity) * 0.5f);
+    }
+
+    private void Move(Vector3 horizontalVelocity, float deltaTime, float verticalMoveVelocity)
+    {
+        var flags = character.Move((horizontalVelocity + Vector3.up * verticalMoveVelocity) * deltaTime);
         if ((flags & CollisionFlags.Above) != 0 && VerticalVelocity > 0f)
             VerticalVelocity = 0f;
 

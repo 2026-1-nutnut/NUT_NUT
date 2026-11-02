@@ -22,11 +22,15 @@ public class PlayerDashState : State<PlayerController>
     {
         float step = Mathf.Min(deltaTime, Mathf.Max(0f, Owner.DashDuration - elapsed));
         if (Owner.IsGrounded)
+        {
             Owner.VerticalVelocity = Owner.GroundStickVelocity;
+            Owner.Move(direction * Owner.DashSpeed, step);
+        }
         else
-            Owner.VerticalVelocity += Owner.Gravity * step;
+        {
+            Owner.MoveWithGravity(direction * Owner.DashSpeed, step);
+        }
 
-        Owner.Move(direction * Owner.DashSpeed, step);
         elapsed += deltaTime;
         if (elapsed >= Owner.DashDuration)
         {

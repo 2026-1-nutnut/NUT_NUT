@@ -11,8 +11,7 @@ public class PlayerAirborneState : State<PlayerController>
             return;
         }
 
-        Owner.VerticalVelocity += Owner.Gravity * deltaTime;
-        Owner.Move(Owner.MoveDirection * Owner.AirborneSpeed, deltaTime);
+        Owner.MoveWithGravity(Owner.MoveDirection * Owner.AirborneSpeed, deltaTime);
         if (Owner.IsGrounded && Owner.VerticalVelocity <= 0f)
         {
             Machine.ChangeState<PlayerGroundedState>();
