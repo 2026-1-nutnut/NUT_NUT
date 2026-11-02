@@ -10,10 +10,10 @@ SM 공통 API(Issue #8)는 별도로 진행 중이다. 이 문서는 나머지 �
 
 | 담당 | 폴더 | 씬 / 프리팹 |
 | --- | --- | --- |
-| 재웅 | `Assets/_Project/Scripts/Player/`, `Assets/_Project/Scripts/Raid/` | `02_HouseRaid.unity`, `Prefabs/Characters/` |
+| 재웅 | `Assets/_Project/Scripts/Player/`, `Assets/_Project/Scripts/Raid/`, `Assets/_Project/Scripts/Core/StateMachine/`(신규, SM 합의), `Assets/_Project/Tests/EditMode/`(신규) | `02_HouseRaid.unity`, `Prefabs/Characters/` |
 | 병현 | `Assets/_Project/Scripts/Settlement/`(신규), `Assets/_Project/Data/Shop/`(신규) | `03_Settlement.unity`, `Prefabs/Environment/` |
 | 총명 | `Assets/_Project/Scripts/Inventory/`(신규), `Assets/_Project/Scripts/UI/Inventory/`(신규) | `Prefabs/UI/` (씬은 샌드박스만) |
-| SM | `Assets/_Project/Scripts/Core/`, `Assets/_Project/Data/Items/`, `Assets/_Project/Resources/`, `Assets/_Project/Prefabs/Common/` | `00_Bootstrap.unity`(진입 씬) |
+| SM | `Assets/_Project/Scripts/Core/`(단, `Core/StateMachine/`은 재웅이 신규 추가), `Assets/_Project/Data/Items/`, `Assets/_Project/Resources/`, `Assets/_Project/Prefabs/Common/` | `00_Bootstrap.unity`(진입 씬) |
 
 - 개인 확인용 씬은 `Assets/_Project/Scenes/Sandbox/Sandbox_<영역>.unity` 로 만든다. 통합 씬(`02`, `03`)에는 자기 소유 단계에서만 배치한다.
 - `Assets/InputSystem_Actions.inputactions`, `ProjectSettings`, `Packages`는 공용이므로 수정하지 않는다.
@@ -30,7 +30,7 @@ SM 공통 API(Issue #8)는 별도로 진행 중이다. 이 문서는 나머지 �
 ### 재웅
 | Step | 내용 | 선행 |
 | --- | --- | --- |
-| 1 | 플레이어 이동: 걷기·달리기·대시·점프 | 없음 |
+| 1 | 재사용 가능한 제네릭 StateMachine 코어(`Core/StateMachine/`) + 플레이어 이동 상태: 기본 이동(달리기)·조용히 걷기·대시·점프 (이후 NPC·개도 같은 코어 사용) | 없음 |
 | 2 | 숄더뷰 카메라(드래그로 시야 확장) + 마을 세미탑뷰 카메라 | Step 1 |
 | 3 | 물건 줍기: E 홀드, 무게/개방 시간에 따른 소요 시간, 인벤토리 `TryAdd` 호출 | Step 1, 2 / 총명 Step 1 / SM-2 (Issue #22) |
 | 4 | 탈출 지점: `ExtractionPoint` 도달 시 `GameManager.AdvancePhase()` | Step 3 |
@@ -67,7 +67,8 @@ SM 공통 API(Issue #8)는 별도로 진행 중이다. 이 문서는 나머지 �
 - 카메라는 Cinemachine 없이 직접 스크립트로 만든다. `Packages/manifest.json`에 Cinemachine이 없고 패키지 변경은 SM 합의 사항이다.
 - 마을 세미탑뷰 카메라는 재웅이 스크립트를 만들고 병현이 03 씬에 붙인다.
 - 브랜치 매핑은 재웅 `dev/InGame`, 병현 `dev/Nest`, 총명 `dev/Inventory`이고, 씬 소유는 `02_HouseRaid` 재웅, `03_Settlement` 병현이다.
-- 재웅의 조작 키(WASD, Shift, Space, Ctrl)와 이동 수치는 초기 값이며 인스펙터에서 조정한다.
+- 재웅의 조작 키(WASD 이동·기본 달리기, Left Shift 대시, Left Ctrl 조용히 걷기, Space 점프)와 이동 수치는 초기 값이며 인스펙터에서 조정한다.
+- StateMachine 코어는 `Scripts/Core/StateMachine/`에 두고 SM 합의를 마쳤다. 새 폴더 추가에 한정되며, 이 코드의 공개 시그니처는 공통 API로 취급한다. 기존 Core 파일은 계속 SM 소유다.
 ## 공통 제약
 - 입력은 **새 Input System만** 쓴다(`activeInputHandler: 1`). `UnityEngine.Input` 사용 금지.
 - 네임스페이스는 SM의 Core API와 같이 쓰지 않는다(전역).
