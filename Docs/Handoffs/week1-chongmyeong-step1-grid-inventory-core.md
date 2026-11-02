@@ -39,7 +39,7 @@
 - 다음 단계(UI)를 위해 인터페이스 밖에 읽기 전용 조회를 공개한다. 인터페이스는 수정하지 않는다.
   - 가방 가로·세로 크기
   - 배치 목록: 각 항목의 `ItemData`와 점유 시작 칸(x, y)
-- `PlayerInventory` : `MonoBehaviour`. 인스펙터에서 가방 가로·세로를 설정하고 `GridInventory`를 생성해 `IInventory`로 위임한다. **씬 간 유지(DontDestroyOnLoad)와 다른 코드가 이 인스턴스를 얻는 방식은 만들지 않는다.** 인벤토리 접근은 SM-2(`InventoryProvider`, Issue #22), 씬 간 유지는 `00_Bootstrap`에 두는 방식(SM-3, Issue #23)으로 확정됐다. 이 인스턴스를 `InventoryProvider`에 등록하는 연결은 Step 2에서 한다.
+- `PlayerInventory` : `MonoBehaviour`. 인스펙터에서 가방 가로·세로를 설정하고 `GridInventory`를 생성해 `IInventory`로 위임한다. **씬 간 유지(DontDestroyOnLoad)와 다른 코드가 이 인스턴스를 얻는 방식은 만들지 않는다.** 인벤토리 접근은 SM-2(`InventoryProvider`, Issue #22), 씬 간 유지는 상시 서비스 프리팹에 두는 방식(SM-3, Issue #23)으로 확정됐다. 이 인스턴스를 `InventoryProvider`에 등록하는 연결은 Step 2에서 한다.
 - 확인용 `InventoryDebugHarness_TEMP` : `MonoBehaviour`, 컨텍스트 메뉴로 실행하는 시나리오. 런타임에 `ScriptableObject.CreateInstance<ItemData>()`로 `iconSize`가 다른 임시 아이템(1x1, 2x1, 2x2)을 만들어 아래 확인 항목을 실행하고 통과/실패를 콘솔에 기록한다.
 
 ### 하지 말아야 할 것 (범위 밖)
