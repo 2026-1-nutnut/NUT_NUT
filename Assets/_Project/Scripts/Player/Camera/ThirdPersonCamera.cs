@@ -22,10 +22,8 @@ public class ThirdPersonCamera : MonoBehaviour
 
     private InputAction rotateAction;
     private InputAction deltaAction;
-    private InputAction zoomAction;
     private bool initialized;
     private bool reportedMissingTarget;
-    private bool zoomDragging;
     private bool ownsCursor;
     private float yaw;
     private float pitch;
@@ -41,12 +39,10 @@ public class ThirdPersonCamera : MonoBehaviour
         {
             rotateAction = new InputAction("Camera Rotate", InputActionType.Button, "<Mouse>/rightButton");
             deltaAction = new InputAction("Camera Delta", InputActionType.Value, "<Mouse>/delta", expectedControlType: "Vector2");
-            zoomAction = new InputAction("Camera Zoom", InputActionType.Button, "<Mouse>/leftButton");
         }
 
         rotateAction.Enable();
         deltaAction.Enable();
-        zoomAction.Enable();
         initialized = false;
         reportedMissingTarget = false;
     }
@@ -55,8 +51,6 @@ public class ThirdPersonCamera : MonoBehaviour
     {
         rotateAction?.Disable();
         deltaAction?.Disable();
-        zoomAction?.Disable();
-        zoomDragging = false;
         ReleaseCursor();
     }
 
@@ -65,7 +59,6 @@ public class ThirdPersonCamera : MonoBehaviour
         ReleaseCursor();
         rotateAction?.Dispose();
         deltaAction?.Dispose();
-        zoomAction?.Dispose();
     }
 
     private void LateUpdate()
@@ -79,7 +72,6 @@ public class ThirdPersonCamera : MonoBehaviour
             }
 
             initialized = false;
-            zoomDragging = false;
             ReleaseCursor();
             return;
         }
@@ -98,7 +90,8 @@ public class ThirdPersonCamera : MonoBehaviour
         }
 
         var delta = deltaAction.ReadValue<Vector2>();
-        if (rotateAction.IsPressed())
+        bool rotating = rotateAction.IsPressed();
+        if (rotating)
         {
             yaw = Mathf.Repeat(yaw + delta.x * rotationSensitivity, 360f);
             pitch = Mathf.Clamp(pitch - delta.y * rotationSensitivity, minPitch, maxPitch);
@@ -111,11 +104,7 @@ public class ThirdPersonCamera : MonoBehaviour
             ReleaseCursor();
         }
 
-        if (zoomAction.WasPressedThisFrame())
-            zoomDragging = EventSystem.current == null || !EventSystem.current.IsPointerOverGameObject();
-        if (!zoomAction.IsPressed())
-            zoomDragging = false;
-        if (zoomDragging)
+        if (!rotating && (EventSystem.current == null || !EventSystem.current.IsPointerOverGameObject()))
             desiredDistance = Mathf.Clamp(desiredDistance - delta.y * zoomSensitivity, minDistance, maxDistance);
 
         var pivot = target.position + pivotOffset;
