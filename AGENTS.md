@@ -45,7 +45,7 @@ Unity 6000.3.18f1 / URP 프로젝트. Kiro, Codex, SM(사람)이 함께 작업�
 ### SM (사람)
 - 기획 및 공통 API 변경 결정
 - PR 최종 검토·병합
-- 메인 씬 통합 및 전체 게임 확인
+- additive 씬 통합(상시 씬 구성, 씬 로더) 및 전체 게임 확인
 - **main 병합은 SM만 수행한다.**
 
 ## 5. 브랜치 운영
@@ -53,3 +53,10 @@ Unity 6000.3.18f1 / URP 프로젝트. Kiro, Codex, SM(사람)이 함께 작업�
 - `develop`: 기능 통합/테스트. SM이 병합 관리.
 - `dev/<이름>`: 개인 개발 브랜치.
 - 흐름: 개인 dev 작업 → 커밋 → `origin/develop` 반영 → 충돌 해결·검증 → **develop 대상 PR** → SM 검토·병합.
+
+## 6. 씬 통합 규칙 (Additive Scene)
+- 통합 방식은 **additive scene**이다. 상시 씬 `00_Bootstrap`이 공용 상태(`GameManager` 등)를 들고, 지역 씬(`02_HouseRaid`, `03_Settlement`)을 additive로 로드·언로드한다. 공용으로 재사용하는 요소(플레이어, 인벤토리 UI 등)는 프리팹으로 만든다.
+- **다른 씬의 오브젝트를 인스펙터로 참조하지 않는다.** Unity가 씬 간 직렬화 참조를 지원하지 않는다. 다른 씬의 기능이 필요하면 `Scripts/Core/`의 인터페이스·이벤트로 런타임에 접근한다. 접근 방식(예: 정적 접근점)은 SM이 정하며, 결정 전에는 다른 씬의 객체에 직접 의존하는 코드를 만들지 않는다.
+- **씬 로드는 SM이 만드는 씬 로더만 한다.** 로더가 `GameManager`의 `OnSceneTransitionRequested`를 받아 처리한다. 담당 코드에서 `SceneManager.LoadScene`을 직접 호출하지 않는다. 기본(single) 모드로 로드하면 상시 씬이 사라진다.
+- 자기 소유 씬만 편집한다(소유 범위: `Docs/Handoffs/week1-dev-roadmap.md`). 개인 확인은 `Sandbox` 씬에서 한다.
+- 아직 결정되지 않은 항목(카메라·조명·`AudioListener`·`EventSystem` 소유, 인벤토리 UI 캔버스 위치, 씬 로더 구현 시기)은 SM이 정해 이 절을 갱신한다.
