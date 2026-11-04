@@ -9,6 +9,7 @@ public sealed class BagGridUI : MonoBehaviour
     [SerializeField] private GridLayoutGroup layout;
     [SerializeField] private Vector2 cellSize = new Vector2(82f, 82f);
     [SerializeField] private Vector2 spacing = new Vector2(8f, 8f);
+    [SerializeField] private Vector2 maxDisplaySize = new Vector2(432f, 280f);
     private readonly List<BagSlotUI> slots = new List<BagSlotUI>();
 
     public int Columns { get; private set; }
@@ -74,6 +75,9 @@ public sealed class BagGridUI : MonoBehaviour
         var rect = (RectTransform)transform;
         rect.sizeDelta = new Vector2(width * cellSize.x + Mathf.Max(0, width - 1) * spacing.x,
             height * cellSize.y + Mathf.Max(0, height - 1) * spacing.y);
+        float fitX = Mathf.Max(1f, maxDisplaySize.x) / Mathf.Max(1f, rect.sizeDelta.x);
+        float fitY = Mathf.Max(1f, maxDisplaySize.y) / Mathf.Max(1f, rect.sizeDelta.y);
+        rect.localScale = Vector3.one * Mathf.Min(1f, Mathf.Min(fitX, fitY));
         if (slotPrefab == null)
             return;
         for (int i = 0; i < width * height; i++)
