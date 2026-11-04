@@ -26,7 +26,13 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
         }
     }
 
-    private void Awake() => _ = Inventory;
+    private void Awake()
+    {
+        _ = Inventory;
+        InventoryProvider.Register(this);
+    }
+
+    private void OnDestroy() => InventoryProvider.Unregister(this);
 
     private void OnValidate()
     {

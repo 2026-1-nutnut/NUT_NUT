@@ -9,9 +9,61 @@ public sealed class InventoryDebugHarness_TEMP : MonoBehaviour
     [SerializeField] private PlayerInventory largeInventory;
 
     private readonly List<ItemData> temporaryItems = new List<ItemData>();
+    private readonly List<ItemData> uiSampleItems = new List<ItemData>();
     private int problemLogs;
     public int PassedChecks { get; private set; }
     public bool LastRunPassed { get; private set; }
+
+    [ContextMenu("TEMP/Load UI Sample")]
+    public void LoadUISample()
+    {
+        if (!Application.isPlaying)
+        {
+            Debug.Log("[InventoryDebugHarness_TEMP] Enter Play mode before loading the UI sample.", this);
+            return;
+        }
+        Require(standardInventory != null, "Standard inventory reference is missing.");
+        Empty(standardInventory);
+        ClearUISampleItems();
+        Require(standardInventory.TryAdd(CreateUISample("Nut_TEMP", 1, 1)), "UI sample unit did not fit.");
+        Require(standardInventory.TryAdd(CreateUISample("Twig_TEMP", 2, 1)), "UI sample bar did not fit.");
+        Require(standardInventory.TryAdd(CreateUISample("Cloth_TEMP", 2, 2)), "UI sample square did not fit.");
+        Require(standardInventory.TrySetPouch(CreateUISample("Berry_TEMP", 1, 1)), "UI sample pouch failed.");
+        standardInventory.AddAcorns(240);
+        Debug.Log("[InventoryDebugHarness_TEMP] UI SAMPLE: bag=3 items / 7 occupied cells, pouch=Berry_TEMP, acorns=240", this);
+    }
+
+    private ItemData CreateUISample(string label, int width, int height)
+    {
+        ItemData item = ScriptableObject.CreateInstance<ItemData>();
+        item.name = label;
+        item.id = label;
+        item.iconSize = new Vector2Int(width, height);
+        uiSampleItems.Add(item);
+        return item;
+    }
+
+    private void OnDestroy() => ClearUISampleItems();
+
+    private void ClearUISampleItems()
+    {
+        foreach (ItemData item in uiSampleItems)
+        {
+            if (item == null)
+                continue;
+            if (standardInventory != null)
+            {
+                while (standardInventory.Remove(item)) { }
+                if (ReferenceEquals(standardInventory.GetPouch(), item))
+                    standardInventory.ClearPouch();
+            }
+            if (Application.isPlaying)
+                Destroy(item);
+            else
+                DestroyImmediate(item);
+        }
+        uiSampleItems.Clear();
+    }
 
     [ContextMenu("TEMP/Run Inventory Checks 1-10")]
     public void RunAllChecks()
