@@ -7,14 +7,17 @@ public sealed class BagGridUI : MonoBehaviour
 {
     [SerializeField] private BagSlotUI slotPrefab;
     [SerializeField] private GridLayoutGroup layout;
-    [SerializeField] private Vector2 cellSize = new Vector2(82f, 82f);
-    [SerializeField] private Vector2 spacing = new Vector2(8f, 8f);
-    [SerializeField] private Vector2 maxDisplaySize = new Vector2(432f, 280f);
+    [SerializeField] private Vector2 cellSize = new Vector2(112f, 112f);
+    [SerializeField] private Vector2 spacing = new Vector2(2f, 2f);
+    [SerializeField] private Vector2 maxDisplaySize = new Vector2(568f, 348f);
+    [SerializeField] private Text capacityLabel;
     private readonly List<BagSlotUI> slots = new List<BagSlotUI>();
+    private readonly List<BagSlotUI> itemViews = new List<BagSlotUI>();
 
     public int Columns { get; private set; }
     public int Rows { get; private set; }
     public int SlotCount => slots.Count;
+    public int ItemViewCount { get; private set; }
 
     public BagSlotUI GetSlot(int x, int y)
     {
@@ -32,11 +35,11 @@ public sealed class BagGridUI : MonoBehaviour
             Rebuild(width, height);
 
         foreach (BagSlotUI slot in slots)
-            slot.Show(null);
-        if (inventory == null)
-            return;
+            slot.ShowCell(null);
+        int viewIndex = 0;
+        int occupied = 0;
 
-        foreach (InventoryPlacement placement in inventory.Placements)
+        if (inventory != null) foreach (InventoryPlacement placement in inventory.Placements)
         {
             for (int y = 0; y < placement.Size.y; y++)
             {
@@ -44,10 +47,35 @@ public sealed class BagGridUI : MonoBehaviour
                 {
                     BagSlotUI slot = GetSlot(placement.Position.x + x, placement.Position.y + y);
                     if (slot != null)
-                        slot.Show(placement.Item);
+                        slot.ShowCell(placement.Item);
                 }
             }
+            occupied += placement.Size.x * placement.Size.y;
+            BagSlotUI view = GetItemView(viewIndex++);
+            view.gameObject.SetActive(true);
+            var itemRect = (RectTransform)view.transform;
+            itemRect.anchorMin = itemRect.anchorMax = itemRect.pivot = new Vector2(0, 1);
+            itemRect.anchoredPosition = new Vector2(placement.Position.x * (cellSize.x + spacing.x),
+                -placement.Position.y * (cellSize.y + spacing.y));
+            itemRect.sizeDelta = new Vector2(placement.Size.x * cellSize.x + (placement.Size.x - 1) * spacing.x,
+                placement.Size.y * cellSize.y + (placement.Size.y - 1) * spacing.y);
+            view.Show(placement.Item);
+            view.ShowFootprint(placement.Size);
+            view.transform.SetAsLastSibling();
         }
+        ItemViewCount = viewIndex;
+        for (int i = viewIndex; i < itemViews.Count; i++) itemViews[i].gameObject.SetActive(false);
+        if (capacityLabel != null) capacityLabel.text = $"{width} x {height}   /   {occupied:00} OF {width * height:00} CELLS";
+    }
+
+    private BagSlotUI GetItemView(int index)
+    {
+        if (index < itemViews.Count) return itemViews[index];
+        BagSlotUI view = Instantiate(slotPrefab, transform, false);
+        view.name = "InventoryItem_TEMP";
+        view.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+        itemViews.Add(view);
+        return view;
     }
 
     private void Rebuild(int width, int height)
@@ -62,6 +90,14 @@ public sealed class BagGridUI : MonoBehaviour
                 DestroyImmediate(slot.gameObject);
         }
         slots.Clear();
+        foreach (BagSlotUI view in itemViews)
+        {
+            view.gameObject.SetActive(false);
+            if (Application.isPlaying) Destroy(view.gameObject);
+            else DestroyImmediate(view.gameObject);
+        }
+        itemViews.Clear();
+        ItemViewCount = 0;
         Columns = width;
         Rows = height;
         if (layout == null)
