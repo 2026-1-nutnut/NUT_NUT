@@ -43,6 +43,8 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
     public bool CanAdd(ItemData item) => Inventory.CanAdd(item);
     public bool TryAdd(ItemData item) => Inventory.TryAdd(item);
     public bool Remove(ItemData item) => Inventory.Remove(item);
+    public bool CanMove(long placementId, Vector2Int position, bool rotated) => Inventory.CanMove(placementId, position, rotated);
+    public bool TryMove(long placementId, Vector2Int position, bool rotated) => Inventory.TryMove(placementId, position, rotated);
     public IReadOnlyList<ItemData> GetItems() => Inventory.GetItems();
     public bool TrySetPouch(ItemData item) => Inventory.TrySetPouch(item);
     public ItemData GetPouch() => Inventory.GetPouch();

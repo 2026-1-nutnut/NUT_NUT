@@ -6,15 +6,19 @@ using UnityEngine;
 // silently change occupied cells. The collection and its entries are read-only.
 public readonly struct InventoryPlacement
 {
+    public long Id { get; }
     public ItemData Item { get; }
     public Vector2Int Position { get; }
     public Vector2Int Size { get; }
+    public bool IsRotated { get; }
 
-    internal InventoryPlacement(ItemData item, Vector2Int position, Vector2Int size)
+    internal InventoryPlacement(long id, ItemData item, Vector2Int position, Vector2Int size, bool isRotated = false)
     {
+        Id = id;
         Item = item;
         Position = position;
         Size = size;
+        IsRotated = isRotated;
     }
 }
 
@@ -24,6 +28,7 @@ public sealed class GridInventory : IInventory
     private readonly List<InventoryPlacement> placements = new List<InventoryPlacement>();
     private readonly IReadOnlyList<ItemData> itemView;
     private ItemData pouch;
+    private long nextPlacementId = 1;
 
     public int BagWidth { get; }
     public int BagHeight { get; }
@@ -46,7 +51,7 @@ public sealed class GridInventory : IInventory
         if (!TryFindPosition(item, out Vector2Int position))
             return false;
 
-        placements.Add(new InventoryPlacement(item, position, item.iconSize));
+        placements.Add(new InventoryPlacement(nextPlacementId++, item, position, item.iconSize));
         items.Add(item);
         OnInventoryChanged?.Invoke();
         return true;
@@ -71,6 +76,31 @@ public sealed class GridInventory : IInventory
     }
 
     public IReadOnlyList<ItemData> GetItems() => itemView;
+
+    // Placement IDs distinguish separate copies of the same ItemData. Moving
+    // never removes/re-adds an item or mutates its shared definition.
+    public bool CanMove(long placementId, Vector2Int position, bool rotated)
+    {
+        int index = placements.FindIndex(p => p.Id == placementId);
+        if (index < 0) return false;
+        InventoryPlacement placement = placements[index];
+        Vector2Int size = rotated == placement.IsRotated ? placement.Size : new Vector2Int(placement.Size.y, placement.Size.x);
+        return position.x >= 0 && position.y >= 0 &&
+            position.x <= BagWidth - size.x && position.y <= BagHeight - size.y &&
+            Fits(position.x, position.y, size, index);
+    }
+
+    public bool TryMove(long placementId, Vector2Int position, bool rotated)
+    {
+        if (!CanMove(placementId, position, rotated)) return false;
+        int index = placements.FindIndex(p => p.Id == placementId);
+        InventoryPlacement placement = placements[index];
+        if (placement.Position == position && placement.IsRotated == rotated) return true;
+        Vector2Int size = rotated == placement.IsRotated ? placement.Size : new Vector2Int(placement.Size.y, placement.Size.x);
+        placements[index] = new InventoryPlacement(placement.Id, placement.Item, position, size, rotated);
+        OnInventoryChanged?.Invoke();
+        return true;
+    }
 
     public bool TrySetPouch(ItemData item)
     {
@@ -143,10 +173,12 @@ public sealed class GridInventory : IInventory
         return false;
     }
 
-    private bool Fits(int x, int y, Vector2Int size)
+    private bool Fits(int x, int y, Vector2Int size, int ignoredIndex = -1)
     {
-        foreach (InventoryPlacement placed in placements)
+        for (int i = 0; i < placements.Count; i++)
         {
+            if (i == ignoredIndex) continue;
+            InventoryPlacement placed = placements[i];
             if (x < placed.Position.x + placed.Size.x && x + size.x > placed.Position.x &&
                 y < placed.Position.y + placed.Size.y && y + size.y > placed.Position.y)
                 return false;

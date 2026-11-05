@@ -1,7 +1,8 @@
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 
-public sealed class BagSlotUI : MonoBehaviour
+public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
 {
     [SerializeField] private Image background;
     [SerializeField] private Text itemLabel;
@@ -12,6 +13,34 @@ public sealed class BagSlotUI : MonoBehaviour
 
     public ItemData Item { get; private set; }
     public string DisplayedName => itemLabel != null ? itemLabel.text : string.Empty;
+    public long PlacementId { get; private set; }
+    private BagGridUI owner;
+    private CanvasGroup canvasGroup;
+
+    public void BindPlacement(BagGridUI grid, long placementId)
+    {
+        owner = grid;
+        PlacementId = placementId;
+        if (background != null) background.raycastTarget = grid != null;
+        if (canvasGroup == null) canvasGroup = gameObject.AddComponent<CanvasGroup>();
+        canvasGroup.blocksRaycasts = true;
+    }
+
+    public void OnBeginDrag(PointerEventData eventData)
+    {
+        if (eventData.button == PointerEventData.InputButton.Left && owner != null)
+            owner.BeginItemDrag(this, eventData);
+    }
+
+    public void OnDrag(PointerEventData eventData)
+    {
+        if (eventData.button == PointerEventData.InputButton.Left && owner != null) owner.DragItem(eventData);
+    }
+
+    public void OnEndDrag(PointerEventData eventData)
+    {
+        if (eventData.button == PointerEventData.InputButton.Left && owner != null) owner.EndItemDrag(eventData);
+    }
 
     public void Show(ItemData item)
     {
@@ -48,6 +77,24 @@ public sealed class BagSlotUI : MonoBehaviour
     public void ShowFootprint(Vector2Int size)
     {
         if (footprintLabel != null) footprintLabel.text = $"{size.x}x{size.y}";
+    }
+
+    public void ShowOrientation(bool rotated)
+    {
+        if (itemIcon == null) return;
+        var rect = (RectTransform)transform;
+        var iconRect = itemIcon.rectTransform;
+        Vector2 available = new Vector2(Mathf.Max(1, rect.rect.width - 12), Mathf.Max(1, rect.rect.height - 42));
+        iconRect.anchorMin = iconRect.anchorMax = iconRect.pivot = new Vector2(.5f, .5f);
+        iconRect.anchoredPosition = new Vector2(0, -3);
+        iconRect.sizeDelta = rotated ? new Vector2(available.y, available.x) : available;
+        iconRect.localRotation = Quaternion.Euler(0, 0, rotated ? -90 : 0);
+    }
+
+    public void ShowDragPreview(bool valid)
+    {
+        if (background != null) background.color = valid ? new Color(.18f, .29f, .18f, .95f) : new Color(.38f, .12f, .10f, .95f);
+        if (canvasGroup != null) canvasGroup.blocksRaycasts = false;
     }
 
     public static string ItemName(ItemData item) => item == null ? string.Empty :

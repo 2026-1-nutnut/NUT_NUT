@@ -15,11 +15,12 @@ public sealed class InventoryLoadTest_TEMP : MonoBehaviour
     public PlayerInventory Inventory => inventory;
     public string Status => statusLabel != null ? statusLabel.text : string.Empty;
 
-    private void Start() => SetStatus("Click an item to load it.   [ I ] Inventory   [ R ] Reset");
+    private void Start() => SetStatus("Click an item to load it.   [ I ] Inventory   [ R ] Reset (inventory closed)");
 
     private void Update()
     {
-        if (Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
+        if ((inventoryToggle == null || !inventoryToggle.IsVisible) &&
+            Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
             ResetItems();
         if (inventoryToggle != null && inventoryToggle.IsVisible)
             return;
@@ -40,8 +41,8 @@ public sealed class InventoryLoadTest_TEMP : MonoBehaviour
             return false;
         bool success = item.TryCollect(inventory);
         string name = BagSlotUI.ItemName(item.Item);
-        SetStatus(success ? $"Loaded {name}.   [ I ] Inventory   [ R ] Reset" :
-            $"No space for {name}. Item stays here.   [ I ] Inventory   [ R ] Reset");
+        SetStatus(success ? $"Loaded {name}.   [ I ] Inventory   [ R ] Reset (inventory closed)" :
+            $"No space for {name}. Item stays here.   [ I ] Inventory   [ R ] Reset (inventory closed)");
         Debug.Log($"[InventoryLoadTest_TEMP] {(success ? "LOADED" : "REJECTED")} {item.name}: {name}", this);
         return success;
     }
@@ -56,7 +57,7 @@ public sealed class InventoryLoadTest_TEMP : MonoBehaviour
             if (item.IsCollected && inventory != null) inventory.Remove(item.Item);
             item.ResetItem();
         }
-        SetStatus("Samples reset. Click an item to load it.   [ I ] Inventory   [ R ] Reset");
+        SetStatus("Samples reset. Click an item to load it.   [ I ] Inventory   [ R ] Reset (inventory closed)");
     }
 
     private void SetStatus(string text)
