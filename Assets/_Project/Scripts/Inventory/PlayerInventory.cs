@@ -15,6 +15,7 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
     public int BagHeight => Inventory.BagHeight;
     public IReadOnlyList<InventoryPlacement> Placements => Inventory.Placements;
     public int Acorns => Inventory.Acorns;
+    public InventoryPlacement? PouchPlacement => Inventory.PouchPlacement;
 
     public event Action OnInventoryChanged
     {
@@ -26,7 +27,13 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
         }
     }
 
-    private void Awake() => _ = Inventory;
+    private void Awake()
+    {
+        _ = Inventory;
+        InventoryProvider.Register(this);
+    }
+
+    private void OnDestroy() => InventoryProvider.Unregister(this);
 
     private void OnValidate()
     {
@@ -37,6 +44,12 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
     public bool CanAdd(ItemData item) => Inventory.CanAdd(item);
     public bool TryAdd(ItemData item) => Inventory.TryAdd(item);
     public bool Remove(ItemData item) => Inventory.Remove(item);
+    public bool CanMove(long placementId, Vector2Int position, bool rotated) => Inventory.CanMove(placementId, position, rotated);
+    public bool TryMove(long placementId, Vector2Int position, bool rotated) => Inventory.TryMove(placementId, position, rotated);
+    public bool CanMoveToPouch(long placementId) => Inventory.CanMoveToPouch(placementId);
+    public bool TryMoveToPouch(long placementId, bool? rotated = null) => Inventory.TryMoveToPouch(placementId, rotated);
+    public bool CanMoveFromPouch(Vector2Int position, bool rotated) => Inventory.CanMoveFromPouch(position, rotated);
+    public bool TryMoveFromPouch(Vector2Int position, bool rotated) => Inventory.TryMoveFromPouch(position, rotated);
     public IReadOnlyList<ItemData> GetItems() => Inventory.GetItems();
     public bool TrySetPouch(ItemData item) => Inventory.TrySetPouch(item);
     public ItemData GetPouch() => Inventory.GetPouch();

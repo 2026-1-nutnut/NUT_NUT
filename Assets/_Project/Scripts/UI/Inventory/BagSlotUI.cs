@@ -1,0 +1,136 @@
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.EventSystems;
+
+public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+{
+    [SerializeField] private Image background;
+    [SerializeField] private Text itemLabel;
+    [SerializeField] private Image itemIcon;
+    [SerializeField] private Text footprintLabel;
+    [SerializeField] private GameObject cellFrame;
+    [SerializeField] private Color emptyColor = new Color(1f, 1f, 1f, 0f);
+    [SerializeField] private Color occupiedColor = new Color(.83f, .93f, .84f);
+
+    public ItemData Item { get; private set; }
+    public string DisplayedName => itemLabel != null ? itemLabel.text : string.Empty;
+    public long PlacementId { get; private set; }
+    private BagGridUI owner;
+    private CanvasGroup canvasGroup;
+    private Canvas floatingCanvas;
+    private GraphicRaycaster floatingRaycaster;
+
+    public void BindPlacement(BagGridUI grid, long placementId)
+    {
+        owner = grid;
+        PlacementId = placementId;
+        if (background != null) background.raycastTarget = grid != null;
+        if (canvasGroup == null) canvasGroup = gameObject.AddComponent<CanvasGroup>();
+        canvasGroup.blocksRaycasts = true;
+        canvasGroup.alpha = 1;
+        SetFloating(false);
+    }
+
+    public void OnBeginDrag(PointerEventData eventData)
+    {
+        if (eventData.button == PointerEventData.InputButton.Left && owner != null)
+            owner.BeginItemDrag(this, eventData);
+    }
+
+    public void OnDrag(PointerEventData eventData)
+    {
+        if (eventData.button == PointerEventData.InputButton.Left && owner != null) owner.DragItem(eventData);
+    }
+
+    public void OnEndDrag(PointerEventData eventData)
+    {
+        if (eventData.button == PointerEventData.InputButton.Left && owner != null) owner.EndItemDrag(eventData);
+    }
+
+    public void Show(ItemData item)
+    {
+        Item = item;
+        if (cellFrame != null) cellFrame.SetActive(false);
+        if (background != null)
+            background.color = item != null ? occupiedColor : emptyColor;
+        if (itemLabel != null)
+        {
+            itemLabel.text = ItemName(item);
+            itemLabel.enabled = item != null;
+        }
+        if (itemIcon != null)
+        {
+            itemIcon.sprite = item != null ? item.icon : null;
+            itemIcon.enabled = itemIcon.sprite != null;
+        }
+        if (footprintLabel != null)
+        {
+            footprintLabel.text = item != null ? $"{item.iconSize.x}x{item.iconSize.y}" : string.Empty;
+            footprintLabel.enabled = item != null;
+        }
+    }
+
+    // Cells retain occupancy data for queries; only the placement overlay draws
+    // the item's name and icon, once across its complete rectangular footprint.
+    public void ShowCell(ItemData item)
+    {
+        Show(item);
+        if (background != null) background.color = emptyColor;
+        if (cellFrame != null) cellFrame.SetActive(true);
+        if (itemLabel != null) itemLabel.enabled = false;
+        if (itemIcon != null) itemIcon.enabled = false;
+        if (footprintLabel != null) footprintLabel.enabled = false;
+    }
+
+    public void ShowFootprint(Vector2Int size)
+    {
+        if (footprintLabel != null) footprintLabel.text = $"{size.x}x{size.y}";
+    }
+
+    public void ShowOrientation(bool rotated)
+    {
+        if (itemIcon == null) return;
+        var rect = (RectTransform)transform;
+        var iconRect = itemIcon.rectTransform;
+        Vector2 available = new Vector2(Mathf.Max(1, rect.rect.width - 12), Mathf.Max(1, rect.rect.height - 42));
+        iconRect.anchorMin = iconRect.anchorMax = iconRect.pivot = new Vector2(.5f, .5f);
+        iconRect.anchoredPosition = new Vector2(0, -3);
+        iconRect.sizeDelta = rotated ? new Vector2(available.y, available.x) : available;
+        iconRect.localRotation = Quaternion.Euler(0, 0, rotated ? -90 : 0);
+    }
+
+    public void ShowDragPreview(bool valid)
+    {
+        if (background != null) background.color = valid ? occupiedColor : new Color(1f, .78f, .73f);
+        if (canvasGroup != null)
+        {
+            canvasGroup.blocksRaycasts = false;
+            canvasGroup.alpha = .94f;
+        }
+    }
+
+    public void SetFloating(bool floating)
+    {
+        if (floating)
+        {
+            var parentCanvas = transform.parent.GetComponentInParent<Canvas>();
+            if (floatingCanvas == null) floatingCanvas = gameObject.AddComponent<Canvas>();
+            if (floatingRaycaster == null) floatingRaycaster = gameObject.AddComponent<GraphicRaycaster>();
+            floatingCanvas.enabled = true;
+            floatingCanvas.overrideSorting = true;
+            floatingCanvas.sortingOrder = parentCanvas != null ? parentCanvas.rootCanvas.sortingOrder + 10 : 60;
+            floatingRaycaster.enabled = false;
+        }
+        else if (floatingCanvas != null)
+        {
+            // A disabled nested Canvas leaves its graphics at depth -1 and
+            // unclickable. Keep it rendered and restore its own raycaster.
+            floatingCanvas.overrideSorting = false;
+            floatingCanvas.enabled = true;
+            if (floatingRaycaster != null) floatingRaycaster.enabled = true;
+        }
+    }
+
+    public static string ItemName(ItemData item) => item == null ? string.Empty :
+        string.IsNullOrWhiteSpace(item.displayName) ? item.name : item.displayName;
+}
