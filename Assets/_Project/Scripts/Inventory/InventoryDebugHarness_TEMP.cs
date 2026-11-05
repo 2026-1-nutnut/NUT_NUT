@@ -8,10 +8,12 @@ public sealed class InventoryDebugHarness_TEMP : MonoBehaviour
     [SerializeField] private PlayerInventory smallInventory;
     [SerializeField] private PlayerInventory largeInventory;
     [SerializeField] private Texture2D uiSampleIconAtlas;
+    [SerializeField] private PlayerInventory uiSampleInventory;
 
     private readonly List<ItemData> temporaryItems = new List<ItemData>();
     private readonly List<ItemData> uiSampleItems = new List<ItemData>();
     private readonly List<Sprite> uiSampleSprites = new List<Sprite>();
+    private PlayerInventory loadedSampleInventory;
     private int problemLogs;
     public int PassedChecks { get; private set; }
     public bool LastRunPassed { get; private set; }
@@ -24,14 +26,15 @@ public sealed class InventoryDebugHarness_TEMP : MonoBehaviour
             Debug.Log("[InventoryDebugHarness_TEMP] Enter Play mode before loading the UI sample.", this);
             return;
         }
-        Require(standardInventory != null, "Standard inventory reference is missing.");
-        Empty(standardInventory);
         ClearUISampleItems();
-        Require(standardInventory.TryAdd(CreateUISample("Nut_TEMP", 1, 1)), "UI sample unit did not fit.");
-        Require(standardInventory.TryAdd(CreateUISample("Twig_TEMP", 2, 1)), "UI sample bar did not fit.");
-        Require(standardInventory.TryAdd(CreateUISample("Cloth_TEMP", 2, 2)), "UI sample square did not fit.");
-        Require(standardInventory.TrySetPouch(CreateUISample("Berry_TEMP", 1, 1)), "UI sample pouch failed.");
-        standardInventory.AddAcorns(240);
+        loadedSampleInventory = uiSampleInventory != null ? uiSampleInventory : standardInventory;
+        Require(loadedSampleInventory != null, "UI sample inventory reference is missing.");
+        Empty(loadedSampleInventory);
+        Require(loadedSampleInventory.TryAdd(CreateUISample("Nut_TEMP", 1, 1)), "UI sample unit did not fit.");
+        Require(loadedSampleInventory.TryAdd(CreateUISample("Twig_TEMP", 2, 1)), "UI sample bar did not fit.");
+        Require(loadedSampleInventory.TryAdd(CreateUISample("Cloth_TEMP", 2, 2)), "UI sample square did not fit.");
+        Require(loadedSampleInventory.TrySetPouch(CreateUISample("Berry_TEMP", 1, 1)), "UI sample pouch failed.");
+        loadedSampleInventory.AddAcorns(240);
         Debug.Log("[InventoryDebugHarness_TEMP] UI SAMPLE: bag=3 items / 7 occupied cells, pouch=Berry_TEMP, acorns=240", this);
     }
 
@@ -66,11 +69,11 @@ public sealed class InventoryDebugHarness_TEMP : MonoBehaviour
         {
             if (item == null)
                 continue;
-            if (standardInventory != null)
+            if (loadedSampleInventory != null)
             {
-                while (standardInventory.Remove(item)) { }
-                if (ReferenceEquals(standardInventory.GetPouch(), item))
-                    standardInventory.ClearPouch();
+                while (loadedSampleInventory.Remove(item)) { }
+                if (ReferenceEquals(loadedSampleInventory.GetPouch(), item))
+                    loadedSampleInventory.ClearPouch();
             }
             if (Application.isPlaying)
                 Destroy(item);
@@ -84,6 +87,7 @@ public sealed class InventoryDebugHarness_TEMP : MonoBehaviour
             else DestroyImmediate(sprite);
         }
         uiSampleSprites.Clear();
+        loadedSampleInventory = null;
     }
 
     [ContextMenu("TEMP/Run Inventory Checks 1-10")]
