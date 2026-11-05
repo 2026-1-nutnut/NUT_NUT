@@ -28,12 +28,14 @@ public sealed class GridInventory : IInventory
     private readonly List<InventoryPlacement> placements = new List<InventoryPlacement>();
     private readonly IReadOnlyList<ItemData> itemView;
     private ItemData pouch;
+    private InventoryPlacement? pouchPlacement;
     private long nextPlacementId = 1;
 
     public int BagWidth { get; }
     public int BagHeight { get; }
     public IReadOnlyList<InventoryPlacement> Placements { get; }
     public int Acorns { get; private set; }
+    public InventoryPlacement? PouchPlacement => pouchPlacement;
     public event Action OnInventoryChanged;
 
     public GridInventory(int bagWidth, int bagHeight)
@@ -108,6 +110,7 @@ public sealed class GridInventory : IInventory
             return false;
 
         pouch = item;
+        pouchPlacement = new InventoryPlacement(nextPlacementId++, item, Vector2Int.zero, item.iconSize);
         OnInventoryChanged?.Invoke();
         return true;
     }
@@ -120,7 +123,47 @@ public sealed class GridInventory : IInventory
             return;
 
         pouch = null;
+        pouchPlacement = null;
         OnInventoryChanged?.Invoke();
+    }
+
+    public bool CanMoveToPouch(long placementId) => ReferenceEquals(pouch, null) && placements.Exists(p => p.Id == placementId);
+
+    public bool TryMoveToPouch(long placementId, bool? rotated = null)
+    {
+        if (!CanMoveToPouch(placementId)) return false;
+        int index = placements.FindIndex(p => p.Id == placementId);
+        InventoryPlacement placement = placements[index];
+        bool orientation = rotated ?? placement.IsRotated;
+        Vector2Int size = orientation == placement.IsRotated ? placement.Size : new Vector2Int(placement.Size.y, placement.Size.x);
+        pouch = placement.Item;
+        pouchPlacement = new InventoryPlacement(placement.Id, placement.Item, Vector2Int.zero, size, orientation);
+        placements.RemoveAt(index);
+        items.RemoveAt(index);
+        OnInventoryChanged?.Invoke();
+        return true;
+    }
+
+    public bool CanMoveFromPouch(Vector2Int position, bool rotated)
+    {
+        if (!pouchPlacement.HasValue) return false;
+        InventoryPlacement placement = pouchPlacement.Value;
+        Vector2Int size = rotated == placement.IsRotated ? placement.Size : new Vector2Int(placement.Size.y, placement.Size.x);
+        return size.x > 0 && size.y > 0 && position.x >= 0 && position.y >= 0 &&
+            position.x <= BagWidth - size.x && position.y <= BagHeight - size.y && Fits(position.x, position.y, size);
+    }
+
+    public bool TryMoveFromPouch(Vector2Int position, bool rotated)
+    {
+        if (!CanMoveFromPouch(position, rotated)) return false;
+        InventoryPlacement placement = pouchPlacement.Value;
+        Vector2Int size = rotated == placement.IsRotated ? placement.Size : new Vector2Int(placement.Size.y, placement.Size.x);
+        placements.Add(new InventoryPlacement(placement.Id, placement.Item, position, size, rotated));
+        items.Add(placement.Item);
+        pouch = null;
+        pouchPlacement = null;
+        OnInventoryChanged?.Invoke();
+        return true;
     }
 
     public void AddAcorns(int amount)

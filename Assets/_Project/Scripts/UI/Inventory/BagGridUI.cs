@@ -14,6 +14,9 @@ public sealed class BagGridUI : MonoBehaviour
     [SerializeField] private Vector2 maxDisplaySize = new Vector2(568f, 348f);
     [SerializeField] private Text capacityLabel;
     [SerializeField] private Text interactionLabel;
+    [SerializeField] private PouchSlotUI pouchSlot;
+    [SerializeField, Range(0f, 1f)] private float magnetStrength = .65f;
+    [SerializeField, Range(.05f, .5f)] private float magnetRadius = .38f;
     private readonly List<BagSlotUI> slots = new List<BagSlotUI>();
     private readonly List<BagSlotUI> itemViews = new List<BagSlotUI>();
 
@@ -25,12 +28,16 @@ public sealed class BagGridUI : MonoBehaviour
     private PlayerInventory inventory;
     private BagSlotUI draggedView;
     private InventoryPlacement dragOrigin;
-    private Vector2Int grabCell;
+    private Vector2 grabOffset;
     private Vector2Int dropPosition;
     private bool dragRotated;
     private bool validDrop;
     private Vector2 lastPointerPosition;
     private Camera eventCamera;
+    private bool dragFromPouch;
+    private bool dropToPouch;
+    private BagSlotUI pouchDragView;
+    private RectTransform dropHint;
 
     private void Update()
     {
@@ -42,9 +49,9 @@ public sealed class BagGridUI : MonoBehaviour
         }
         if (Keyboard.current.rKey.wasPressedThisFrame)
         {
-            Vector2Int oldSize = DragSize;
-            grabCell = dragRotated ? new Vector2Int(grabCell.y, oldSize.x - 1 - grabCell.x) :
-                new Vector2Int(oldSize.y - 1 - grabCell.y, grabCell.x);
+            Vector2 oldBounds = ViewSize(DragSize);
+            grabOffset = dragRotated ? new Vector2(grabOffset.y, oldBounds.x - grabOffset.x) :
+                new Vector2(oldBounds.y - grabOffset.y, grabOffset.x);
             dragRotated = !dragRotated;
             UpdateDragPreview();
         }
@@ -54,6 +61,7 @@ public sealed class BagGridUI : MonoBehaviour
     {
         if (!IsDragging) return;
         draggedView = null;
+        ResetDragVisuals();
         // Parent deactivation forbids sibling reordering. InventoryUI refreshes
         // all tiles when the panel opens again; the model was never changed.
         if (gameObject.activeInHierarchy) Refresh(inventory);
@@ -74,16 +82,47 @@ public sealed class BagGridUI : MonoBehaviour
             if (placement.Id != view.PlacementId) continue;
             dragOrigin = placement;
             draggedView = view;
+            dragFromPouch = false;
             dragRotated = placement.IsRotated;
             eventCamera = pointer.pressEventCamera;
             lastPointerPosition = pointer.position;
-            grabCell = ScreenCell(pointer.pressPosition) - placement.Position;
-            grabCell.x = Mathf.Clamp(grabCell.x, 0, placement.Size.x - 1);
-            grabCell.y = Mathf.Clamp(grabCell.y, 0, placement.Size.y - 1);
+            grabOffset = ScreenLocal(pointer.pressPosition) - Vector2.Scale(placement.Position, Pitch);
+            Vector2 bounds = ViewSize(placement.Size);
+            grabOffset = new Vector2(Mathf.Clamp(grabOffset.x, 0, bounds.x), Mathf.Clamp(grabOffset.y, 0, bounds.y));
             view.transform.SetAsLastSibling();
+            view.SetFloating(true);
             UpdateDragPreview();
             return;
         }
+    }
+
+    public void BeginPouchDrag(PointerEventData pointer)
+    {
+        if (inventory == null || IsDragging || !inventory.PouchPlacement.HasValue) return;
+        dragOrigin = inventory.PouchPlacement.Value;
+        dragFromPouch = true;
+        dragRotated = dragOrigin.IsRotated;
+        eventCamera = pointer.pressEventCamera;
+        lastPointerPosition = pointer.position;
+        if (pouchDragView == null)
+        {
+            pouchDragView = Instantiate(slotPrefab, transform, false);
+            pouchDragView.name = "PouchDragPreview_TEMP";
+            pouchDragView.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+        }
+        draggedView = pouchDragView;
+        draggedView.gameObject.SetActive(true);
+        draggedView.Show(dragOrigin.Item);
+        draggedView.BindPlacement(this, dragOrigin.Id);
+        SetPouchGrabOffset(pointer.pressPosition);
+        draggedView.SetFloating(true);
+        UpdateDragPreview();
+    }
+
+    private void SetPouchGrabOffset(Vector2 pressPosition)
+    {
+        Vector2 fraction = pouchSlot != null ? pouchSlot.GrabFraction(pressPosition, eventCamera) : new Vector2(.5f, .5f);
+        grabOffset = Vector2.Scale(fraction, ViewSize(DragSize));
     }
 
     public void DragItem(PointerEventData pointer)
@@ -102,11 +141,22 @@ public sealed class BagGridUI : MonoBehaviour
         bool rotated = dragRotated;
         Vector2Int target = dropPosition;
         bool canDrop = validDrop;
+        bool fromPouch = dragFromPouch;
+        bool toPouch = dropToPouch;
         draggedView = null;
-        if (canDrop) inventory.TryMove(id, target, rotated);
+        if (canDrop)
+        {
+            if (toPouch)
+            {
+                if (!fromPouch) inventory.TryMoveToPouch(id, rotated);
+            }
+            else if (fromPouch) inventory.TryMoveFromPouch(target, rotated);
+            else inventory.TryMove(id, target, rotated);
+        }
         // Re-render also handles invalid drops and successful no-ops, which do
         // not emit inventory events. The model stays untouched until this point.
         Refresh(inventory);
+        if (pouchSlot != null) pouchSlot.Refresh(inventory);
     }
 
     public void CancelDrag()
@@ -116,33 +166,86 @@ public sealed class BagGridUI : MonoBehaviour
         Refresh(inventory);
     }
 
-    private Vector2Int ScreenCell(Vector2 position)
+    private Vector2 Pitch => cellSize + spacing;
+    private Vector2 ViewSize(Vector2Int size) => Vector2.Scale(size, cellSize) +
+        Vector2.Scale(new Vector2(size.x - 1, size.y - 1), spacing);
+
+    private Vector2 ScreenLocal(Vector2 position)
     {
         var rect = (RectTransform)transform;
         RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, position, eventCamera, out Vector2 local);
-        return new Vector2Int(Mathf.FloorToInt((local.x - rect.rect.xMin) / (cellSize.x + spacing.x)),
-            Mathf.FloorToInt((rect.rect.yMax - local.y) / (cellSize.y + spacing.y)));
+        return new Vector2(local.x - rect.rect.xMin, rect.rect.yMax - local.y);
     }
 
     private void UpdateDragPreview()
     {
-        dropPosition = ScreenCell(lastPointerPosition) - grabCell;
-        validDrop = RectTransformUtility.RectangleContainsScreenPoint((RectTransform)transform, lastPointerPosition, eventCamera) &&
-            inventory.CanMove(dragOrigin.Id, dropPosition, dragRotated);
-        PositionView(draggedView, dropPosition, DragSize);
+        Vector2 freePosition = ScreenLocal(lastPointerPosition) - grabOffset;
+        dropPosition = new Vector2Int(Mathf.RoundToInt(freePosition.x / Pitch.x), Mathf.RoundToInt(freePosition.y / Pitch.y));
+        dropToPouch = pouchSlot != null && pouchSlot.Contains(lastPointerPosition, eventCamera);
+        bool insideGrid = RectTransformUtility.RectangleContainsScreenPoint((RectTransform)transform, lastPointerPosition, eventCamera);
+        validDrop = dropToPouch ? (dragFromPouch || inventory.CanMoveToPouch(dragOrigin.Id)) :
+            insideGrid && (dragFromPouch ? inventory.CanMoveFromPouch(dropPosition, dragRotated) :
+                inventory.CanMove(dragOrigin.Id, dropPosition, dragRotated));
+
+        Vector2 snapped = Vector2.Scale(dropPosition, Pitch);
+        Vector2 delta = snapped - freePosition;
+        float influence = validDrop && !dropToPouch ? Mathf.Clamp01(1f - delta.magnitude / (Mathf.Min(Pitch.x, Pitch.y) * magnetRadius)) : 0;
+        influence = influence * influence * (3f - 2f * influence) * magnetStrength;
+        PositionView(draggedView, freePosition + delta * influence, DragSize);
         draggedView.ShowFootprint(DragSize);
         draggedView.ShowOrientation(dragRotated);
         draggedView.ShowDragPreview(validDrop);
-        if (interactionLabel != null) interactionLabel.text = validDrop ? "DROP TO PLACE   /   [ R ] ROTATE   /   [ ESC ] CANCEL" :
+        ShowDropHint(insideGrid && !dropToPouch, snapped, DragSize, validDrop);
+        if (pouchSlot != null) pouchSlot.PreviewDrop(dropToPouch, validDrop, dragFromPouch);
+        if (interactionLabel != null) interactionLabel.text = dropToPouch ?
+            (validDrop ? "DROP IN CHEEK POUCH   /   ONE ITEM, ANY SIZE" : "POUCH FULL   /   ONE ITEM ONLY") :
+            validDrop ? "DROP TO PLACE   /   [ R ] ROTATE   /   [ ESC ] CANCEL" :
             "BLOCKED   /   [ R ] ROTATE   /   [ ESC ] CANCEL";
     }
 
-    private void PositionView(BagSlotUI view, Vector2Int position, Vector2Int size)
+    private void PositionView(BagSlotUI view, Vector2Int position, Vector2Int size) => PositionView(view, Vector2.Scale(position, Pitch), size);
+
+    private void PositionView(BagSlotUI view, Vector2 position, Vector2Int size)
     {
         var rect = (RectTransform)view.transform;
         rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0, 1);
-        rect.anchoredPosition = new Vector2(position.x * (cellSize.x + spacing.x), -position.y * (cellSize.y + spacing.y));
-        rect.sizeDelta = new Vector2(size.x * cellSize.x + (size.x - 1) * spacing.x, size.y * cellSize.y + (size.y - 1) * spacing.y);
+        rect.anchoredPosition = new Vector2(position.x, -position.y);
+        rect.sizeDelta = ViewSize(size);
+    }
+
+    private void ShowDropHint(bool visible, Vector2 position, Vector2Int size, bool valid)
+    {
+        if (dropHint == null && visible)
+        {
+            var go = new GameObject("InventoryDropHint_TEMP", typeof(RectTransform), typeof(Image), typeof(LayoutElement), typeof(Outline));
+            dropHint = (RectTransform)go.transform;
+            dropHint.SetParent(transform, false);
+            go.GetComponent<LayoutElement>().ignoreLayout = true;
+            go.GetComponent<Image>().raycastTarget = false;
+            go.GetComponent<Outline>().effectDistance = new Vector2(1, -1);
+        }
+        if (dropHint == null) return;
+        dropHint.gameObject.SetActive(visible);
+        if (!visible) return;
+        dropHint.anchorMin = dropHint.anchorMax = dropHint.pivot = new Vector2(0, 1);
+        dropHint.anchoredPosition = new Vector2(position.x, -position.y);
+        dropHint.sizeDelta = ViewSize(size);
+        Color tint = valid ? new Color(.4f, .75f, .4f, .24f) : new Color(.9f, .25f, .2f, .24f);
+        dropHint.GetComponent<Image>().color = tint;
+        dropHint.GetComponent<Outline>().effectColor = new Color(tint.r, tint.g, tint.b, .8f);
+    }
+
+    private void ResetDragVisuals()
+    {
+        foreach (var view in itemViews) view.SetFloating(false);
+        if (pouchDragView != null)
+        {
+            pouchDragView.SetFloating(false);
+            pouchDragView.gameObject.SetActive(false);
+        }
+        if (dropHint != null) dropHint.gameObject.SetActive(false);
+        if (pouchSlot != null) pouchSlot.PreviewDrop(false, false, false);
+        dragFromPouch = false;
     }
 
     public BagSlotUI GetSlot(int x, int y)
@@ -158,8 +261,10 @@ public sealed class BagGridUI : MonoBehaviour
         // Any external inventory change invalidates the current preview. Stable
         // placement IDs prevent accidentally moving another identical copy.
         draggedView = null;
+        ResetDragVisuals();
         this.inventory = inventory;
-        if (interactionLabel != null) interactionLabel.text = "DRAG TO MOVE   /   [ R ] ROTATE WHILE DRAGGING";
+        if (pouchSlot != null) pouchSlot.BindDrag(this);
+        if (interactionLabel != null) interactionLabel.text = "DRAG TO MOVE / POUCH   /   [ R ] ROTATE";
         int width = inventory != null ? inventory.BagWidth : 0;
         int height = inventory != null ? inventory.BagHeight : 0;
         if (width != Columns || height != Rows || slots.Count != width * height)

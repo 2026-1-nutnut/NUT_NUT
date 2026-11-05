@@ -311,7 +311,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 1
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: DRAG TO MOVE   /   [ R ] ROTATE WHILE DRAGGING
+  m_Text: DRAG TO MOVE / POUCH   /   [ R ] ROTATE
 --- !u!1 &912436349512795188
 GameObject:
   m_ObjectHideFlags: 0
@@ -392,6 +392,9 @@ MonoBehaviour:
   maxDisplaySize: {x: 568, y: 348}
   capacityLabel: {fileID: 7188127632747718139}
   interactionLabel: {fileID: 1497394529884849902}
+  pouchSlot: {fileID: 7413363889117088443}
+  magnetStrength: 0.65
+  magnetRadius: 0.38
 --- !u!1 &1243383894832011615
 GameObject:
   m_ObjectHideFlags: 0
@@ -1452,7 +1455,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 1
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: SEPARATE STORAGE
+  m_Text: ONE ITEM / ANY SIZE
 --- !u!1 &3247396028715105157
 GameObject:
   m_ObjectHideFlags: 0
@@ -4180,6 +4183,7 @@ MonoBehaviour:
   itemLabel: {fileID: 8979814813681372831}
   itemIcon: {fileID: 3394265529727975054}
   statusLabel: {fileID: 2410107601920806079}
+  dropArea: {fileID: 6752658650766318986}
   emptyColor: {r: 0.055, g: 0.055, b: 0.052, a: 1}
   occupiedColor: {r: 0.19, g: 0.13, b: 0.12, a: 1}
 --- !u!1 &7770752742474470993

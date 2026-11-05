@@ -54,7 +54,8 @@ public sealed class InventoryLoadTest_TEMP : MonoBehaviour
         foreach (InventorySceneItem_TEMP item in items)
         {
             if (item == null) continue;
-            if (item.IsCollected && inventory != null) inventory.Remove(item.Item);
+            if (item.IsCollected && inventory != null && !inventory.Remove(item.Item) &&
+                ReferenceEquals(inventory.GetPouch(), item.Item)) inventory.ClearPouch();
             item.ResetItem();
         }
         SetStatus("Samples reset. Click an item to load it.   [ I ] Inventory   [ R ] Reset (inventory closed)");

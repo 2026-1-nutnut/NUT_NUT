@@ -16,6 +16,8 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     public long PlacementId { get; private set; }
     private BagGridUI owner;
     private CanvasGroup canvasGroup;
+    private Canvas floatingCanvas;
+    private GraphicRaycaster floatingRaycaster;
 
     public void BindPlacement(BagGridUI grid, long placementId)
     {
@@ -24,6 +26,8 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
         if (background != null) background.raycastTarget = grid != null;
         if (canvasGroup == null) canvasGroup = gameObject.AddComponent<CanvasGroup>();
         canvasGroup.blocksRaycasts = true;
+        canvasGroup.alpha = 1;
+        SetFloating(false);
     }
 
     public void OnBeginDrag(PointerEventData eventData)
@@ -93,8 +97,34 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
 
     public void ShowDragPreview(bool valid)
     {
-        if (background != null) background.color = valid ? new Color(.18f, .29f, .18f, .95f) : new Color(.38f, .12f, .10f, .95f);
-        if (canvasGroup != null) canvasGroup.blocksRaycasts = false;
+        if (background != null) background.color = valid ? occupiedColor : new Color(.28f, .12f, .10f);
+        if (canvasGroup != null)
+        {
+            canvasGroup.blocksRaycasts = false;
+            canvasGroup.alpha = .94f;
+        }
+    }
+
+    public void SetFloating(bool floating)
+    {
+        if (floating)
+        {
+            var parentCanvas = transform.parent.GetComponentInParent<Canvas>();
+            if (floatingCanvas == null) floatingCanvas = gameObject.AddComponent<Canvas>();
+            if (floatingRaycaster == null) floatingRaycaster = gameObject.AddComponent<GraphicRaycaster>();
+            floatingCanvas.enabled = true;
+            floatingCanvas.overrideSorting = true;
+            floatingCanvas.sortingOrder = parentCanvas != null ? parentCanvas.rootCanvas.sortingOrder + 10 : 60;
+            floatingRaycaster.enabled = false;
+        }
+        else if (floatingCanvas != null)
+        {
+            // A disabled nested Canvas leaves its graphics at depth -1 and
+            // unclickable. Keep it rendered and restore its own raycaster.
+            floatingCanvas.overrideSorting = false;
+            floatingCanvas.enabled = true;
+            if (floatingRaycaster != null) floatingRaycaster.enabled = true;
+        }
     }
 
     public static string ItemName(ItemData item) => item == null ? string.Empty :
