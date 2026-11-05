@@ -9,8 +9,8 @@ public sealed class PouchSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler
     [SerializeField] private Image itemIcon;
     [SerializeField] private Text statusLabel;
     [SerializeField] private RectTransform dropArea;
-    [SerializeField] private Color emptyColor = new Color(0.055f, 0.055f, 0.052f);
-    [SerializeField] private Color occupiedColor = new Color(0.19f, 0.13f, 0.12f);
+    [SerializeField] private Color emptyColor = new Color(1f, .97f, .87f);
+    [SerializeField] private Color occupiedColor = new Color(.91f, .95f, .79f);
 
     public ItemData DisplayedItem { get; private set; }
     public string DisplayedName => itemLabel != null ? itemLabel.text : string.Empty;
@@ -38,7 +38,7 @@ public sealed class PouchSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler
     public void PreviewDrop(bool hovering, bool valid, bool draggingOut)
     {
         if (background != null) background.color = hovering ?
-            (valid ? new Color(.18f, .29f, .18f) : new Color(.38f, .12f, .10f)) :
+            (valid ? new Color(.66f, .88f, .74f) : new Color(1f, .78f, .73f)) :
             (DisplayedItem != null ? occupiedColor : emptyColor);
         if (canvasGroup != null) canvasGroup.alpha = draggingOut ? .35f : 1f;
     }
@@ -65,7 +65,7 @@ public sealed class PouchSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler
         if (background != null)
             background.color = DisplayedItem != null ? occupiedColor : emptyColor;
         if (itemLabel != null)
-            itemLabel.text = DisplayedItem != null ? BagSlotUI.ItemName(DisplayedItem) : "EMPTY";
+            itemLabel.text = DisplayedItem != null ? BagSlotUI.ItemName(DisplayedItem) : "비어 있어요";
         if (itemIcon != null)
         {
             itemIcon.sprite = DisplayedItem != null ? DisplayedItem.icon : null;

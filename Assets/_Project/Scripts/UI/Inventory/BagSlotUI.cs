@@ -8,8 +8,9 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     [SerializeField] private Text itemLabel;
     [SerializeField] private Image itemIcon;
     [SerializeField] private Text footprintLabel;
-    [SerializeField] private Color emptyColor = new Color(0.055f, 0.055f, 0.052f);
-    [SerializeField] private Color occupiedColor = new Color(0.16f, 0.17f, 0.145f);
+    [SerializeField] private GameObject cellFrame;
+    [SerializeField] private Color emptyColor = new Color(1f, 1f, 1f, 0f);
+    [SerializeField] private Color occupiedColor = new Color(.83f, .93f, .84f);
 
     public ItemData Item { get; private set; }
     public string DisplayedName => itemLabel != null ? itemLabel.text : string.Empty;
@@ -49,6 +50,7 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     public void Show(ItemData item)
     {
         Item = item;
+        if (cellFrame != null) cellFrame.SetActive(false);
         if (background != null)
             background.color = item != null ? occupiedColor : emptyColor;
         if (itemLabel != null)
@@ -73,6 +75,8 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     public void ShowCell(ItemData item)
     {
         Show(item);
+        if (background != null) background.color = emptyColor;
+        if (cellFrame != null) cellFrame.SetActive(true);
         if (itemLabel != null) itemLabel.enabled = false;
         if (itemIcon != null) itemIcon.enabled = false;
         if (footprintLabel != null) footprintLabel.enabled = false;
@@ -97,7 +101,7 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
 
     public void ShowDragPreview(bool valid)
     {
-        if (background != null) background.color = valid ? occupiedColor : new Color(.28f, .12f, .10f);
+        if (background != null) background.color = valid ? occupiedColor : new Color(1f, .78f, .73f);
         if (canvasGroup != null)
         {
             canvasGroup.blocksRaycasts = false;

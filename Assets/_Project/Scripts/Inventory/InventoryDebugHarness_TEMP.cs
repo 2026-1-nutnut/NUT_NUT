@@ -45,7 +45,7 @@ public sealed class InventoryDebugHarness_TEMP : MonoBehaviour
         item.id = label;
         item.iconSize = new Vector2Int(width, height);
         int index = uiSampleItems.Count;
-        string[] names = { "Acorn", "Dry twigs", "Linen scrap", "Wild berries" };
+        string[] names = { "도토리", "나뭇가지", "포근한 천", "산딸기" };
         item.displayName = names[index];
         if (uiSampleIconAtlas != null)
         {

@@ -198,9 +198,9 @@ public sealed class BagGridUI : MonoBehaviour
         ShowDropHint(insideGrid && !dropToPouch, snapped, DragSize, validDrop);
         if (pouchSlot != null) pouchSlot.PreviewDrop(dropToPouch, validDrop, dragFromPouch);
         if (interactionLabel != null) interactionLabel.text = dropToPouch ?
-            (validDrop ? "DROP IN CHEEK POUCH   /   ONE ITEM, ANY SIZE" : "POUCH FULL   /   ONE ITEM ONLY") :
-            validDrop ? "DROP TO PLACE   /   [ R ] ROTATE   /   [ ESC ] CANCEL" :
-            "BLOCKED   /   [ R ] ROTATE   /   [ ESC ] CANCEL";
+            (validDrop ? "볼주머니에 쏙!  크기에 상관없이 한 개" : "볼주머니가 가득 찼어요") :
+            validDrop ? "여기에 놓기   ·   R 회전   ·   Esc 취소" :
+            "여기에는 놓을 수 없어요   ·   Esc 취소";
     }
 
     private void PositionView(BagSlotUI view, Vector2Int position, Vector2Int size) => PositionView(view, Vector2.Scale(position, Pitch), size);
@@ -230,9 +230,9 @@ public sealed class BagGridUI : MonoBehaviour
         dropHint.anchorMin = dropHint.anchorMax = dropHint.pivot = new Vector2(0, 1);
         dropHint.anchoredPosition = new Vector2(position.x, -position.y);
         dropHint.sizeDelta = ViewSize(size);
-        Color tint = valid ? new Color(.4f, .75f, .4f, .24f) : new Color(.9f, .25f, .2f, .24f);
+        Color tint = valid ? new Color(.28f, .68f, .50f, .2f) : new Color(.95f, .53f, .46f, .2f);
         dropHint.GetComponent<Image>().color = tint;
-        dropHint.GetComponent<Outline>().effectColor = new Color(tint.r, tint.g, tint.b, .8f);
+        dropHint.GetComponent<Outline>().effectColor = new Color(tint.r, tint.g, tint.b, .15f);
     }
 
     private void ResetDragVisuals()
@@ -264,7 +264,7 @@ public sealed class BagGridUI : MonoBehaviour
         ResetDragVisuals();
         this.inventory = inventory;
         if (pouchSlot != null) pouchSlot.BindDrag(this);
-        if (interactionLabel != null) interactionLabel.text = "DRAG TO MOVE / POUCH   /   [ R ] ROTATE";
+        if (interactionLabel != null) interactionLabel.text = "마우스로 옮기기   ·   R 회전   ·   Esc 취소";
         int width = inventory != null ? inventory.BagWidth : 0;
         int height = inventory != null ? inventory.BagHeight : 0;
         if (width != Columns || height != Rows || slots.Count != width * height)
@@ -298,7 +298,7 @@ public sealed class BagGridUI : MonoBehaviour
         }
         ItemViewCount = viewIndex;
         for (int i = viewIndex; i < itemViews.Count; i++) itemViews[i].gameObject.SetActive(false);
-        if (capacityLabel != null) capacityLabel.text = $"{width} x {height}   /   {occupied:00} OF {width * height:00} CELLS";
+        if (capacityLabel != null) capacityLabel.text = $"{occupied} / {width * height} 칸";
     }
 
     private BagSlotUI GetItemView(int index)

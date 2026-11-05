@@ -11,14 +11,16 @@ public sealed class InventoryLoadTest_TEMP : MonoBehaviour
     [SerializeField] private InventoryToggle inventoryToggle;
     [SerializeField] private InventorySceneItem_TEMP[] items;
     [SerializeField] private Text statusLabel;
+    [SerializeField] private Canvas testHud;
 
     public PlayerInventory Inventory => inventory;
     public string Status => statusLabel != null ? statusLabel.text : string.Empty;
 
-    private void Start() => SetStatus("Click an item to load it.   [ I ] Inventory   [ R ] Reset (inventory closed)");
+    private void Start() => SetStatus("물건을 클릭하면 가방에 쏙!   [ I ] 가방   ·   [ R ] 처음부터");
 
     private void Update()
     {
+        if (testHud != null) testHud.enabled = inventoryToggle == null || !inventoryToggle.IsVisible;
         if ((inventoryToggle == null || !inventoryToggle.IsVisible) &&
             Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
             ResetItems();
@@ -41,8 +43,8 @@ public sealed class InventoryLoadTest_TEMP : MonoBehaviour
             return false;
         bool success = item.TryCollect(inventory);
         string name = BagSlotUI.ItemName(item.Item);
-        SetStatus(success ? $"Loaded {name}.   [ I ] Inventory   [ R ] Reset (inventory closed)" :
-            $"No space for {name}. Item stays here.   [ I ] Inventory   [ R ] Reset (inventory closed)");
+        SetStatus(success ? $"{name}을(를) 담았어요!   [ I ] 가방   ·   [ R ] 처음부터" :
+            "가방이 꽉 찼어요. 자리를 비워 주세요!   [ I ] 가방");
         Debug.Log($"[InventoryLoadTest_TEMP] {(success ? "LOADED" : "REJECTED")} {item.name}: {name}", this);
         return success;
     }
@@ -58,7 +60,7 @@ public sealed class InventoryLoadTest_TEMP : MonoBehaviour
                 ReferenceEquals(inventory.GetPouch(), item.Item)) inventory.ClearPouch();
             item.ResetItem();
         }
-        SetStatus("Samples reset. Click an item to load it.   [ I ] Inventory   [ R ] Reset (inventory closed)");
+        SetStatus("다시 모아 볼까요? 물건을 클릭해 주세요.   [ I ] 가방");
     }
 
     private void SetStatus(string text)
