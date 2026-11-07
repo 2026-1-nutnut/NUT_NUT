@@ -10,7 +10,7 @@ SM 공통 API(Issue #8)는 별도로 진행 중이다. 이 문서는 나머지 �
 
 | 담당 | 폴더 | 씬 / 프리팹 |
 | --- | --- | --- |
-| 재웅 | `Assets/_Project/Scripts/Player/`, `Assets/_Project/Scripts/Raid/`, `Assets/_Project/Scripts/Core/StateMachine/`(신규, SM 합의), `Assets/_Project/Tests/EditMode/`(신규) | `02_HouseRaid.unity`, `Prefabs/Characters/` |
+| 재웅 | `Assets/_Project/Scripts/Player/`, `Assets/_Project/Scripts/Raid/`, `Assets/_Project/Scripts/Core/StateMachine/`(신규, SM 합의), `Assets/_Project/Tests/EditMode/`(신규) | `02_HouseRaid.unity`, `Prefabs/Characters/`, `Prefabs/Items/`(Step 3부터) |
 | 병현 | `Assets/_Project/Scripts/Settlement/`(신규), `Assets/_Project/Data/Shop/`(신규) | `03_Settlement.unity`, `Prefabs/Environment/` |
 | 총명 | `Assets/_Project/Scripts/Inventory/`(신규), `Assets/_Project/Scripts/UI/Inventory/`(신규) | `Prefabs/UI/` (씬은 샌드박스만) |
 | SM | `Assets/_Project/Scripts/Core/`(단, `Core/StateMachine/`은 재웅이 신규 추가), `Assets/_Project/Data/Items/`, `Assets/_Project/Resources/`, `Assets/_Project/Prefabs/Common/` | `00_Bootstrap.unity`(진입 씬) |
@@ -33,7 +33,7 @@ SM 공통 API(Issue #8)는 별도로 진행 중이다. 이 문서는 나머지 �
 | 1 | 재사용 가능한 제네릭 StateMachine 코어(`Core/StateMachine/`) + 플레이어 이동 상태: 기본 이동(달리기)·조용히 걷기·대시·점프 (이후 NPC·개도 같은 코어 사용) | 없음 |
 | 2 | 3인칭 카메라: 우클릭 회전(플레이어 중심), 마우스 휠 줌, 벽 충돌 보정 (Issue #31) | Step 1 (병합 완료) |
 | 2b | 마을 세미탑뷰 카메라 (병현이 03 씬에 배치) | Step 2 |
-| 3 | 물건 줍기: E 홀드, 무게/개방 시간에 따른 소요 시간, 인벤토리 `TryAdd` 호출 | Step 1, 2 / 총명 Step 1 / SM-2 (병합 완료) |
+| 3 | 물건 줍기: E 홀드, 무게/개방 시간에 따른 소요 시간, 인벤토리 `TryAdd` 호출 (Issue #39) | Step 1, 2 / 총명 Step 1 / SM-2 (모두 병합 완료) |
 | 4 | 탈출 지점: `ExtractionPoint` 도달 시 `GameManager.AdvancePhase()` | Step 3 |
 
 ### 병현
@@ -62,7 +62,7 @@ SM 공통 API(Issue #8)는 별도로 진행 중이다. 이 문서는 나머지 �
 3. **인벤토리 UI 캔버스**: 지역 씬마다 프리팹으로 둔다. `InventoryProvider.Current`와 `OnCurrentChanged`에 연결한다.
 4. **`PlayerInventory`**: 상시 서비스 프리팹에 둔다. 총명 Step 1이 병합된 뒤 통합 단계에서 추가한다.
 5. **씬 로더와 상시 서비스는 지금 구현한다** (SM-3, Issue #23).
-6. `PlayerInventory`가 `InventoryProvider`에 자신을 등록하는 것은 총명 Step 2에서 연결한다(Step 1은 그대로 진행).
+6. `PlayerInventory`는 `Awake`에서 `InventoryProvider`에 자신을 등록한다(총명 Step 1에서 구현됨). 씬에 `PlayerInventory`가 있으면 줍기·판매 코드가 `InventoryProvider.Current`로 바로 접근한다. 실제 게임에서는 상시 서비스 프리팹에 넣는 SM 통합 작업이 남아 있다.
 
 ### 확인된 전제
 - 카메라는 Cinemachine 없이 직접 스크립트로 만든다. `Packages/manifest.json`에 Cinemachine이 없고 패키지 변경은 SM 합의 사항이다.
