@@ -12,6 +12,7 @@ GameObject:
   - component: {fileID: 6433589412928454083}
   - component: {fileID: 3252251688344488393}
   - component: {fileID: 8592749996481597913}
+  - component: {fileID: 4687645791061508860}
   m_Layer: 0
   m_Name: Player_TEMP
   m_TagString: Untagged
@@ -94,6 +95,25 @@ MonoBehaviour:
   turnSpeed: 720
   groundStickVelocity: -2
   movementReference: {fileID: 0}
+--- !u!114 &4687645791061508860
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5298139420556603414}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d0e4b0843d31f8547b6fe86e34151470, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerInteractor
+  interactRadius: 1.5
+  itemMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  minPickupTime: 0.3
+  weightTimePerUnit: 0.5
+  showDebugPrompt: 1
 --- !u!1 &5698963713797861159
 GameObject:
   m_ObjectHideFlags: 0
