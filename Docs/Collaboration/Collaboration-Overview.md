@@ -13,14 +13,15 @@
 
 ---
 
-## S2. 협업 3주체 한눈에
+## S2. 협업 주체 한눈에
 | 주체 | 정체 | 핵심 역할 |
 | --- | --- | --- |
+| 담당자 | 사람 | 담당 영역 작업 지시, PR 직접 생성·병합, Issue 마감 |
 | Kiro | AI (문서·조율) | 문서 작성, 지시서 작성, 결과 검증, Issue/PR 생성 |
 | Codex | AI (구현) | 기능 코드·Unity 작업, 검증, 커밋·push, Issue 댓글 보고 |
-| SM | 사람 | 기획·공통 API 결정, PR 검토·병합, main 반영, 전체 통합 |
+| SM | 사람 | 기획·공통 API 결정, 공통 변경 PR 승인, main 반영, 전체 통합 |
 
-핵심 경계: Kiro는 문서, Codex는 코드. 병합은 SM만.
+핵심 경계: Kiro는 문서, Codex는 코드. develop 병합은 담당자가 직접, main 병합은 SM만. 공통 변경은 SM 승인 후 병합.
 
 ---
 
@@ -30,8 +31,8 @@
 3. Codex가 지시서대로 구현 (시작 전 develop 반영)
 4. Codex가 커밋·push + Issue 댓글로 결과 보고
 5. Kiro가 보고·실제 코드 교차 검증
-6. Kiro가 develop 대상 PR 생성
-7. SM이 검토·병합, Issue 마감
+6. 담당자(또는 Kiro가 대신)가 develop 대상 PR 생성
+7. 담당자가 병합 전 확인을 마치고 직접 병합, Issue 마감 (SM 승인 대상 변경은 승인 후 병합)
 8. (전체 검증 후) SM만 main 반영
 
 → 2~7을 각 작업마다 반복. 영역을 폴더 분리로 병렬 진행.
@@ -51,10 +52,10 @@
 | 브랜치 | 용도 | 반영 권한 |
 | --- | --- | --- |
 | main | 최종 안정화 | SM만 |
-| develop | 기능 통합·테스트 | SM이 병합 관리 |
+| develop | 기능 통합·테스트 | 담당자가 PR로 직접 병합 (공통 변경은 SM 승인) |
 | dev/<이름> | 개인 개발 | 본인 |
 
-- 흐름: dev 작업 → 커밋 → origin/develop 반영 → 충돌·검증 → develop 대상 PR → SM 병합
+- 흐름: dev 작업 → 커밋 → origin/develop 반영 → 충돌·검증 → develop 대상 PR → 담당자가 직접 병합
 - 기본 브랜치를 develop으로 설정(웹 PR 실수 방지)
 - 브랜치 보호: Free+Private는 미지원 → 규칙으로 수동 운영(직접 push/force push/삭제 금지)
 - 팀 작업 브랜치: dev/InGame, dev/Inventory, dev/Nest, dev/Design, dev/SoundEffect, dev/SM
@@ -76,7 +77,7 @@
 - Codex 작업 지시서 작성(task-template)
 - Codex 결과와 검증 근거 확인
 - 문서(Docs/API/지시서/AGENTS/README/스티어링) 직접 작성·커밋·push·PR
-- main/develop 직접 push·PR 병합 안 함
+- main/develop 직접 push 안 함. PR 병합은 담당자가 하고, 담당자가 명시적으로 요청한 PR만 대신 병합
 
 ### Codex (구현)
 - 지시서와 실제 프로젝트 비교·보완
@@ -85,9 +86,14 @@
 - 완료 시 result-template 보고서를 담당 Issue 댓글에 올림
 - 문서 파일 커밋 안 함
 
+### 담당자 (사람)
+- 담당 Issue·범위 확인, Codex·Kiro에게 작업 지시
+- develop 대상 PR 직접 생성, 병합 전 확인 후 직접 병합
+- 병합 후 Issue 마감, 임시 작업 브랜치 정리
+
 ### SM (사람)
 - 기획·공통 API·ProjectSettings 변경 결정
-- PR 최종 검토·병합, main 반영
+- SM 승인 대상 변경의 PR 승인, main 반영
 - 씬 통합(상시 서비스 구성, 씬 로더)·전체 게임 확인
 
 ---
@@ -155,14 +161,14 @@
 - 공통 타입·코어: Common/Core 폴더, SM 승인 후 반영
 - 씬·영역 병렬 진행: InGame(이동·대시·점프·벽타기), Inventory(볼주머니·가방·무게), Nest(상점·창고·업그레이드·월세)
 - 추가 영역: Design(레벨·그레이박스), SoundEffect(BGM·SFX)
-- 각 영역 Codex 보고 → Kiro 교차 검증(파일 범위·테스트 통과) → PR → SM 병합 → Issue 마감
+- 각 영역 Codex 보고 → Kiro 교차 검증(파일 범위·테스트 통과) → PR → 담당자 병합 → Issue 마감
 - 폴더 분리로 충돌 최소화
 
 ---
 
 ## S14. 핵심 원칙 요약
-- 역할 분리: Kiro=문서, Codex=코드, SM=결정·병합
+- 역할 분리: Kiro=문서, Codex=코드, 담당자=PR·병합, SM=결정·공통 승인·main
 - 범위 분리: 담당 폴더·씬만. 공통은 SM 합의
 - 검증 우선: 보고만 믿지 않고 실제 코드·테스트 교차 확인. 미검증은 미검증으로
-- 안전한 Git: develop 경유 PR, main은 SM만, 토큰은 환경변수·최소 권한
+- 안전한 Git: develop 경유 PR(담당자 병합), main은 SM만, 병합 조건은 AGENTS.md 5장, 토큰은 환경변수·최소 권한
 - 교체 용이: 프리미티브/기본 UI로 틀 먼저, 실제 에셋은 나중에

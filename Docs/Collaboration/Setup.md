@@ -36,11 +36,12 @@
         git add <파일>
         git commit -m "설명"
         git fetch origin
-        git rebase origin/develop
+        git merge origin/develop
         git push -u origin dev/<이름>
 
 - GitHub에서 base = develop 으로 PR 생성 - PR 템플릿 자동 적용.
-- SM이 검토 및 병합한다. main 병합은 SM만 수행.
+- 병합 전 확인(AGENTS.md 5장)을 마치고 **담당자가 직접 병합**한다. 공통 API·ProjectSettings·Packages 등 SM 승인 대상이면 PR에 `SM 승인` 댓글을 받은 뒤 병합한다. main 병합은 SM만 수행.
+- 병합은 merge commit 방식이다. squash, rebase 병합과 force push는 쓰지 않는다.
 
 ## 7. 규칙 요약
 - 공통 API / ProjectSettings / 패키지 변경은 SM 합의 후.

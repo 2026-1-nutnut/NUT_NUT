@@ -141,8 +141,9 @@ git checkout dev/InGame
    git merge origin/develop
    ```
 3. (Codex) 커밋·push 후 결과 보고서를 Issue 댓글로 — `Docs/Handoffs/result-template.md` 양식
-4. (Kiro) 보고 to 실제 코드 교차 검증 후 Issue에 검토 댓글 + `develop` 대상 PR 생성
-5. (SM) PR 검토·병합. `main` 병합은 SM만.
+4. (Kiro) 보고 to 실제 코드 교차 검증 후 Issue에 검토 댓글 + `develop` 대상 PR 생성 (담당자가 직접 올려도 된다)
+5. (담당자) AGENTS.md 5장의 병합 전 확인(MERGEABLE/CLEAN, 담당 범위, 교차 검증 댓글, 미검증 기재)을 마치고 **자기 PR을 직접 병합**한다. 공통 API·ProjectSettings·Packages 등 SM 승인 대상이면 PR에 SM 승인 댓글을 받은 뒤 병합한다. `main` 병합은 SM만.
+6. 병합 후 연결 Issue가 닫혔는지 확인하고 임시 작업 브랜치(`docs/`, `chore/` 등)를 삭제한다. `dev/*`는 유지한다.
 
 ---
 
