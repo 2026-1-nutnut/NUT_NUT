@@ -1011,6 +1011,80 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 8847658623272281637, guid: 3c8015eb9f6efdf47b2c0704f8bb9be2, type: 3}
   m_PrefabInstance: {fileID: 1806989371}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1989036260
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1989036263}
+  - component: {fileID: 1989036262}
+  - component: {fileID: 1989036261}
+  m_Layer: 0
+  m_Name: ShopLogic
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1989036261
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1989036260}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3409c18ed62e3eb4ab5050318a115c4d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SettlementShopDebug_TEMP
+  shop: {fileID: 1989036262}
+  sampleItems:
+  - {fileID: 11400000, guid: 4d84d9d6e3443c040a69202b2f2dc7b6, type: 2}
+  - {fileID: 11400000, guid: c8bd13c68c274fe43a9df0d3fe096a29, type: 2}
+  - {fileID: 11400000, guid: 714fb0ef04b165a45a8571583e8095b1, type: 2}
+  - {fileID: 11400000, guid: 2409f406c27f5ae40be5e2556e0a88ca, type: 2}
+  logDays: 21
+--- !u!114 &1989036262
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1989036260}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1da4dec00cab0244a9277de454df4f02, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SettlementShop
+  priceTables:
+  - {fileID: 11400000, guid: 4a163798da7dda849a31ed7dcd07a92a, type: 2}
+  - {fileID: 11400000, guid: af38cd60aa37a3543be3f0e2c0374fe7, type: 2}
+  - {fileID: 11400000, guid: 07426bb85436d4d43892a74008f1b943, type: 2}
+  catalog: {fileID: 11400000, guid: 5be0f3955618c954099a41f89439b926, type: 2}
+  priceSeed: 20260101
+  day: 1
+  buyPriceVariance: 0.15
+  gearSellRatio: 0.6
+  debugForceTableIndex: -1
+--- !u!4 &1989036263
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1989036260}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2037847766
 GameObject:
   m_ObjectHideFlags: 0
@@ -1132,3 +1206,4 @@ SceneRoots:
   - {fileID: 1611437689}
   - {fileID: 1549840689}
   - {fileID: 125922398}
+  - {fileID: 1989036263}
