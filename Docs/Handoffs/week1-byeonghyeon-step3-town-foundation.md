@@ -49,6 +49,7 @@
 - 이동 방향은 **카메라의 수평 방향(`yaw`) 기준**이다. 화면 위쪽이 W다. 카메라 참조는 인스펙터 필드(`Transform cameraTransform`)로 받는다.
 - 인스펙터 값: `moveSpeed = 5`, `rotateSpeed = 720`(이동 방향으로 부드럽게 회전), `gravity = -20`.
 - 점프, 대시, 조용히 걷기는 만들지 않는다.
+- `TownInputLock`이 잠겨 있으면 수평 이동 입력을 무시한다. 중력은 계속 적용한다.
 - 땅과 건물을 통과하지 않는다. 건물(`Shop_TEMP`, `Nest_TEMP`)에 콜라이더가 없으면 **보고서에 적고** 프리팹에 `BoxCollider`를 추가한다(`Prefabs/Environment/`는 병현 소유).
 
 #### 3. 상호작용 — `TownInteractable`, `TownInteractor`
@@ -61,9 +62,21 @@
   - 매 프레임 정적 목록에서 **XZ 평면 거리가 `interactRadius` 안인 가장 가까운 `TownInteractable`**을 고른다(물리 트리거 이벤트에 의존하지 않는다).
   - `Keyboard.current.eKey.wasPressedThisFrame`이면 선택된 대상의 `Interact()`를 호출한다.
   - 현재 선택된 대상을 `TownInteractable Current`로 공개하고, 바뀔 때 `event Action<TownInteractable> OnCurrentChanged`를 발생시킨다.
+  - `TownInputLock`이 잠겨 있으면 `Current`를 null로 두고 E 입력을 무시한다(안내 문구도 자동으로 사라진다).
 - **`TownPromptHud_TEMP`** (`MonoBehaviour`): 선택된 대상이 있으면 화면 하단 중앙에 `"[E] {label}"`을 보여준다. 가장 단순한 방식(예: `OnGUI`)으로 만들고 이름·주석에 TEMP를 표시한다. 한글 폰트가 기본 폰트에서 깨질 수 있으므로 기본 `label`은 영문으로 둔다. 나중에 지우거나 교체하기 쉽게, 이 HUD만 지워도 나머지가 동작해야 한다.
 
+#### 4. `TownInputLock` — 패널이 열려 있는 동안 이동·상호작용 잠금 (정적 클래스)
+- 상점·이정표 같은 패널이 열려 있는 동안 캡슐 이동과 E 상호작용을 막기 위한 장치다. 패널 쪽 연결은 Step 4, 5에서 한다. 이 단계에서는 잠금 장치와 동작 확인까지만 만든다.
+- 여러 패널이 동시에 쓸 수 있도록 **횟수를 세는 방식**이다.
+  - `static void Lock()`: 잠금 횟수를 1 올린다.
+  - `static void Unlock()`: 1 내린다. 0 아래로 내려가지 않는다(잠금이 없는데 호출해도 오류 없이 0 유지).
+  - `static bool IsLocked`: 횟수가 1 이상이면 true.
+  - `static event Action<bool> OnLockChanged`: 잠김 여부가 실제로 바뀔 때만 발생한다.
+- Play를 시작할 때마다 횟수가 0으로 초기화되어야 한다(`[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]`로 정적 상태를 리셋한다. 도메인 리로드를 끈 설정에서도 안전해야 한다).
+- 확인용으로 `TownPlayerTemp`에 `[ContextMenu("Toggle Lock (Debug)")]`를 둔다. 잠겨 있지 않으면 `Lock()`, 이 메뉴로 건 잠금이 있으면 `Unlock()`을 호출한다. 이름과 주석에 Debug·TEMP를 표시한다.
+
 ### 하지 말아야 할 것 (범위 밖)
+- 상점·이정표 패널이 `TownInputLock`을 거는 일(Step 4, 5). 이 단계에서는 잠금 장치만 만든다.
 - 상점·둥지·이정표·집세의 **기능** 연결. 이 단계는 로그와 안내 문구까지만 한다.
 - 점프, 대시, 애니메이션, 소음, 체력 등 재웅 영역의 플레이어 기능
 - 재웅의 `PlayerController`, `ThirdPersonCamera`, `Scripts/Player/` 수정·참조
@@ -85,6 +98,8 @@
   8. `TownPromptHud_TEMP` 컴포넌트를 비활성화해도 이동·카메라·상호작용이 계속 동작한다.
   9. Step 1·Step 2에서 만든 기존 오브젝트가 그대로 있고, 변경은 "수정 가능한 범위"에 적은 것뿐이다(씬 diff로 확인).
   10. `UnityEngine.Input`과 `SceneManager.LoadScene`이 새 코드에 없다(검색으로 확인).
+  11. 잠금이 걸리면(`TownInputLock.Lock()` 호출 또는 "Toggle Lock (Debug)") WASD로 이동하지 않고, 반경 안에서 E를 눌러도 상호작용이 호출되지 않으며 안내 문구가 사라진다. 잠금을 풀면 곧바로 정상 동작한다. 잠긴 동안에도 캡슐이 공중에서 중력으로 떨어진다.
+  12. 잠금을 두 번 걸고 한 번 풀면 아직 잠겨 있고, 두 번 풀어야 풀린다. 잠금이 없는데 `Unlock()`을 호출해도 오류가 없고 이후 `Lock()` 한 번으로 정상적으로 잠긴다. `OnLockChanged`는 잠김 여부가 바뀔 때만 발생한다. Play를 다시 시작하면 잠금이 풀린 상태로 시작한다.
 - 검증 방법:
   - Unity MCP 또는 에디터에서 `03_Settlement`를 Play하고, 이동·상호작용 로그·콘솔을 확인해 보고서에 붙인다. 카메라 값은 Play 중에 바꿔 보고 결과를 적는다.
   - **CLI 컴파일만으로 동작 검증을 보고하지 않는다.**
@@ -123,11 +138,12 @@ NutNut 프로젝트 병현 1주차 Step 3(마을 기반: TEMP 플레이어 캡�
   - TownInteractable(MonoBehaviour): label(기본 Shop/Nest/Rent), interactRadius(기본: SphereCollider.radius, 없으면 1.5), event OnInteracted, UnityEvent onInteract, Interact()(이벤트 발생 + Debug.Log("[Town] Interact: {label}")). OnEnable/OnDisable 에서 정적 목록에 등록/해제.
   - TownInteractor(MonoBehaviour): 매 프레임 XZ 거리가 interactRadius 안인 가장 가까운 TownInteractable 을 Current 로 선택(물리 트리거에 의존하지 않음), eKey.wasPressedThisFrame 이면 Interact(). OnCurrentChanged 이벤트.
   - TownPromptHud_TEMP(MonoBehaviour): Current 가 있으면 화면 하단 중앙에 "[E] {label}" 표시(OnGUI 등 가장 단순한 방식, TEMP 표시). 이 컴포넌트를 꺼도 나머지는 동작해야 한다.
+  - TownInputLock(정적 클래스): 횟수를 세는 잠금. Lock() 은 +1, Unlock() 은 -1(0 아래로 내려가지 않음), IsLocked 는 횟수>=1, event Action<bool> OnLockChanged 는 잠김 여부가 바뀔 때만 발생. SubsystemRegistration 에서 횟수를 0으로 리셋. TownPlayerTemp 는 잠금 중 수평 이동 입력을 무시(중력은 유지), TownInteractor 는 잠금 중 Current 를 null 로 두고 E 를 무시. 확인용으로 TownPlayerTemp 에 ContextMenu "Toggle Lock (Debug)"(Debug·TEMP 표시).
 - 03_Settlement.unity: TownPlayer_TEMP(Capsule + CharacterController + TownPlayerTemp + TownInteractor, PlayerSpawn 위치에서 시작), TownPromptHud_TEMP 오브젝트 추가. 기존 Main Camera 에 TownCamera 추가(target=TownPlayer_TEMP), TownPlayerTemp.cameraTransform=Main Camera. InteractPoint_Shop/Nest/Rent 에 TownInteractable 추가. 이 외의 기존 오브젝트는 수정·삭제 금지.
 - 건물(Shop_TEMP, Nest_TEMP)에 콜라이더가 없으면 Prefabs/Environment/ 프리팹에 BoxCollider 를 추가하고 보고서에 적는다.
 
 [범위 밖]
-- 상점·둥지·이정표·집세 기능 연결(로그와 안내 문구까지만)
+- 상점·둥지·이정표·집세 기능 연결(로그와 안내 문구까지만), 패널이 TownInputLock 을 거는 일(Step 4, 5)
 - 점프·대시·애니메이션 등 재웅 영역 기능, Scripts/Player 수정·참조
 - 인벤토리, InventoryProvider, GameManager 사용, 씬 전환(SceneManager.LoadScene 금지)
 - Scripts/Core, InputSystem_Actions.inputactions, ProjectSettings, Packages 변경
@@ -135,7 +151,7 @@ NutNut 프로젝트 병현 1주차 Step 3(마을 기반: TEMP 플레이어 캡�
 - 다른 담당 폴더/씬 수정 금지, 문서 파일 커밋 금지
 
 [완료 기준 / 검증]
-- 지시서의 완료 기준 1~10 통과: 오류·경고 없음 / WASD 화면 기준 이동과 회전 / 바닥·건물 통과 안 함 / 쿼터뷰 추적과 Play 중 인스펙터 값 즉시 반영 / 반경 안 안내 문구 표시·해제 / E 한 번에 로그 한 번 / 겹친 반경에서 가까운 쪽 선택 / HUD 를 꺼도 동작 / 기존 오브젝트 유지 / UnityEngine.Input·SceneManager.LoadScene 미사용
+- 지시서의 완료 기준 1~12 통과: 오류·경고 없음 / WASD 화면 기준 이동과 회전 / 바닥·건물 통과 안 함 / 쿼터뷰 추적과 Play 중 인스펙터 값 즉시 반영 / 반경 안 안내 문구 표시·해제 / E 한 번에 로그 한 번 / 겹친 반경에서 가까운 쪽 선택 / HUD 를 꺼도 동작 / 잠금 중 이동·E 무시와 해제·중첩·리셋 / 기존 오브젝트 유지 / UnityEngine.Input·SceneManager.LoadScene 미사용
 - 03_Settlement.unity 를 에디터에서 Play 하고 이동·상호작용 로그·콘솔을 보고서에 첨부. CLI 컴파일만으로 동작 검증 보고 금지.
 
 [커밋 / 보고]
