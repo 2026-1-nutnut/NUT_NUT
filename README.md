@@ -16,10 +16,10 @@ Unity 6000.3.18f1 / URP / PC 싱글플레이 프로토타입. 겨울잠을 앞�
 
 ## 브랜치
 - `main`: 최종 안정화 - SM만 반영
-- `develop`: 기능 통합 / 테스트 - SM이 병합 관리
+- `develop`: 기능 통합 / 테스트 - 담당자가 PR로 직접 병합 (공통 변경은 SM 승인)
 - `dev/<기능>`: 개인 개발 브랜치
 
-PR은 항상 base = develop 으로 생성한다.
+PR은 항상 base = develop 으로 생성하고 담당자가 직접 병합한다 (조건은 `AGENTS.md` 5장).
 
 ## 협업 규칙 / 역할
 - 공통 운영 규칙과 Kiro / Codex / SM 역할: 루트 `AGENTS.md`

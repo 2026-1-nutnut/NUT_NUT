@@ -15,7 +15,8 @@
 - 조윤주·병현: Claude를 쓰더라도 역할·규칙(담당 범위, 문서 커밋 금지, develop 경유 PR)은 Codex와 동일. AI-Setup 6장.
 
 ## 공통 역할 (재확인)
-- Kiro = 문서·조율·GitHub 자동화 (PR 생성까지, 병합 안 함)
+- Kiro = 문서·조율·GitHub 자동화 (PR 생성, 담당자가 요청한 PR만 대신 병합)
 - Codex / Claude = 코드·Unity 구현 (문서 커밋 안 함)
-- SM = 결정·PR 병합·main 반영
+- 각 담당자 = 자기 PR 생성·병합 (develop 대상, 병합 전 확인은 AGENTS.md 5장)
+- SM = 결정·공통 변경 승인·main 반영
 - 자세한 규칙: 루트 `AGENTS.md`

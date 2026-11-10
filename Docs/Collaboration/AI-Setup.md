@@ -227,7 +227,7 @@ Claude를 코드 보조로 쓰는 경우에도 **역할·규칙은 동일**하�
 - Claude에게 붙여넣는 지시도 5-4의 Codex 복사용 프롬프트와 같은 틀을 쓴다(도구명만 다를 뿐 규칙은 공통).
 - Claude로 GitHub/Unity를 자동화하려면 해당 클라이언트의 MCP 설정에 위 3장(github)·2장(unityMCP)과 같은 서버를 등록한다. 토큰은 동일하게 환경변수로.
 
-> 요점: 어떤 AI를 쓰든 "Kiro=문서·조율, 코드 AI=구현, SM=결정·병합" 경계와 develop 경유 PR 규칙은 바뀌지 않는다.
+> 요점: 어떤 AI를 쓰든 "Kiro=문서·조율, 코드 AI=구현, 담당자=PR·병합, SM=결정·공통 승인·main" 경계와 develop 경유 PR 규칙은 바뀌지 않는다.
 
 ---
 
@@ -235,7 +235,7 @@ Claude를 코드 보조로 쓰는 경우에도 **역할·규칙은 동일**하�
 1. (Kiro/SM) 지시서 + Issue 생성 — task-template
 2. (Codex/Claude) develop 반영 후 구현 → dev 브랜치 커밋·push
 3. (Codex/Claude) result-template 보고서를 Issue 댓글로
-4. (Kiro) 보고 ↔ 실제 코드 교차 검증 → **Issue에 검토 완료 댓글** → develop 대상 PR 생성
-5. (SM) PR 검토·병합. main 병합은 SM만.
+4. (Kiro) 보고 ↔ 실제 코드 교차 검증 → **Issue에 검토 완료 댓글** → develop 대상 PR 생성(담당자가 직접 올려도 됨)
+5. (담당자) 병합 전 확인(AGENTS.md 5장) 후 **자기 PR을 직접 병합**. SM 승인 대상 변경은 `SM 승인` 댓글 후 병합. main 병합은 SM만.
 
 막히면 `Onboarding.md`의 "자주 막히는 지점" 참고.
