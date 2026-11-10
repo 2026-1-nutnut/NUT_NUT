@@ -160,3 +160,30 @@ NutNut 프로젝트 병현 1주차 Step 3(마을 기반: TEMP 플레이어 캡�
 - 완료 후 result-template.md 양식 보고서를 Issue #53 댓글에 올림. 미검증 항목 명시.
 - 외부 연결 참조(Step 4 상점이 TownInteractable.OnInteracted 를 구독, 통합 시 TownPlayer_TEMP 를 재웅 PlayerController 로 교체)를 보고서에 기록.
 ```
+
+## 구현 현황과 추가 사항 (지시서에 없던 부분만)
+
+병현(담당자)의 요청으로 Codex 대신 **Kiro가 이 단계의 코드를 직접 작성**했다(역할 구분의 예외). 위 지시서의 내용은 그대로이고, 아래는 지시서에 없던 것과 해석을 정한 부분이다.
+
+### 추가한 것
+- **`TownSceneSetup_TEMP`** (`Scripts/Settlement/Town/Editor/`, Editor 전용): 메뉴 `NutNut > Town > Setup Town Foundation (TEMP)`를 실행하면 `03_Settlement` 씬에 마을 기반을 한 번에 배치한다.
+  - 하는 일: `TownPlayer_TEMP` 캡슐(CharacterController, `TownPlayerTemp`, `TownInteractor`)을 `PlayerSpawn` 위에 생성, `Main Camera`에 `TownCamera`를 붙이고 대상 연결, `InteractPoint_Shop/Nest/Rent`에 `TownInteractable`을 붙이고 라벨을 Shop/Nest/Rent로 설정, `TownPromptHud_TEMP` 오브젝트 생성과 연결.
+  - 이유: Kiro가 Unity를 실행할 수 없어 씬 파일(YAML)을 손으로 고치면 씬이 깨질 위험이 있다. 에디터 메뉴로 배치하면 Unity가 직접 직렬화한다.
+  - 여러 번 실행해도 이미 있는 것은 다시 만들지 않는다. 03 씬이 열려 있지 않으면 안내만 하고 중단한다. 씬은 자동 저장하지 않으므로 실행 후 직접 저장(Ctrl+S)한다.
+  - Step 3이 안정화되면 지워도 된다.
+
+### 해석을 정한 부분
+- `TownInteractable.interactRadius`가 0 이하이면 같은 오브젝트의 `SphereCollider.radius × 월드 스케일의 최대값`을 쓰고, 콜라이더가 없으면 1.5를 쓴다. 컴포넌트를 추가할 때 `Reset()`이 오브젝트 이름에서 라벨을 뽑는다(`InteractPoint_Shop` → `Shop`).
+- `TownCamera` 인스펙터에 범위 제한을 두었다: `pitch` 5~89도, `fieldOfView` 1~120도, `distance` 0.1 이상. 대상이 없으면 마지막 위치를 유지한다.
+- `TownPlayerTemp`는 잠금 중에도 중력은 받는다. 컴포넌트가 꺼지면 디버그로 건 잠금을 풀어서 잠금이 남지 않는다.
+- 건물 프리팹의 콜라이더를 확인했다: `Shop_TEMP`는 BoxCollider 2개, `Nest_TEMP`는 SphereCollider와 CapsuleCollider를 갖고 있다. 프리팹은 수정하지 않았다.
+
+### 커밋과 상태
+- `dev/Nest`에 올라간 커밋: `dcaa090`(03 씬 `Main Camera`의 URP 카메라 데이터 컴포넌트, Unity가 자동 추가한 것), `56430a4`(Town 스크립트 7개와 meta). 시작 전 `origin/develop`을 병합했다.
+- **검증한 것:** 새 스크립트 7개를 Unity 6000.3.18f1의 DLL을 참조하는 임시 프로젝트로 컴파일했고 오류·경고가 0건이다(C# 9.0 설정, 임시 프로젝트는 삭제함). `UnityEngine.Input`, `SceneManager.LoadScene`, 재웅의 플레이어 코드, `Scripts/Core/` 사용이 없다.
+- **미검증:** 완료 기준 1~12 전부. Kiro는 Unity를 실행하지 못했고, 씬 배치(`TownSceneSetup_TEMP` 실행)와 Play 확인이 남아 있다.
+
+### 병현이 할 일
+1. Unity에서 `03_Settlement`를 열고 `NutNut > Town > Setup Town Foundation (TEMP)`를 실행한다.
+2. 씬을 저장하고 Play하여 완료 기준 1~12를 확인한다. 잠금은 `TownPlayer_TEMP`의 컨텍스트 메뉴 "Toggle Lock (Debug)"로 확인한다.
+3. 문제가 없으면 `03_Settlement.unity`를 커밋하고 develop 대상 PR을 올린다.
