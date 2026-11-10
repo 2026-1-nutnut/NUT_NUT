@@ -52,6 +52,8 @@ public class SettlementShop : MonoBehaviour
     public void SetDay(int newDay)
     {
         newDay = Mathf.Max(1, newDay);
+        // 외부(GameManager 연결 등)에서 호출해도 상점 정적 상태(Day, 오늘 구매 수량)가 함께 바뀐다.
+        ShopState.SetDay(newDay);
         if (newDay == day)
         {
             return;
@@ -121,6 +123,20 @@ public class SettlementShop : MonoBehaviour
 
     private void Awake()
     {
+        // 씬을 다시 로드해도 Day가 유지되도록 ShopState에 저장된 Day를 따른다. 없으면 인스펙터 Day를 기록한다.
+        if (ShopState.HasDay)
+        {
+            if (day != ShopState.Day)
+            {
+                day = ShopState.Day;
+                OnPricesChanged?.Invoke();
+            }
+        }
+        else
+        {
+            ShopState.SetDay(day);
+        }
+
         WarnIfMissingTables();
     }
 
