@@ -16,12 +16,16 @@ public class PlayerController : MonoBehaviour
 
     private CharacterController character;
     private PlayerInputReader inputReader;
+    private PlayerPusher playerPusher;
     private float nextDashTime;
     private readonly RaycastHit[] groundHits = new RaycastHit[8];
 
     public StateMachine<PlayerController> Machine { get; private set; }
+
+    private PlayerPushState pushState;
     public MoveInput CurrentInput { get; private set; }
     public string CurrentStateName => Machine?.CurrentStateName ?? string.Empty;
+    public PlayerPusher Pusher => playerPusher;
     public bool IsQuiet => Machine?.Current is PlayerGroundedState && CurrentInput.SneakHeld;
     public bool IsGrounded => character.isGrounded || HasGroundContact();
     public float GroundedSpeed => CurrentInput.SneakHeld ? sneakSpeed : moveSpeed;
@@ -38,7 +42,7 @@ public class PlayerController : MonoBehaviour
         get
         {
             var forward = Vector3.forward;
-            if (movementReference != null)
+            if (movementReference != null) // 카메라가 보는 방향에서 위아래 성분(Y)을 제거하고, 남은 수평 방향(XZ)을 W의 이동 방향으로 쓰는 거야.
             {
                 forward = Vector3.ProjectOnPlane(movementReference.forward, Vector3.up);
                 if (forward.sqrMagnitude < 0.0001f)
@@ -55,12 +59,16 @@ public class PlayerController : MonoBehaviour
     {
         character = GetComponent<CharacterController>();
         inputReader = GetComponent<PlayerInputReader>();
+        playerPusher = GetComponent<PlayerPusher>();
         AirborneSpeed = moveSpeed;
         Machine = new StateMachine<PlayerController>();
         Machine.Register(new PlayerGroundedState(this));
         Machine.Register(new PlayerAirborneState(this));
         Machine.Register(new PlayerDashState(this));
+        pushState = new PlayerPushState(this);
+        Machine.Register(pushState);
         Machine.Start<PlayerGroundedState>();
+
     }
 
     private void Update()
@@ -124,5 +132,9 @@ public class PlayerController : MonoBehaviour
             var target = Quaternion.LookRotation(horizontalVelocity, Vector3.up);
             transform.rotation = Quaternion.RotateTowards(transform.rotation, target, turnSpeed * deltaTime);
         }
+    }
+
+    internal void PreparePush(Pushable target, Vector3 direction){
+        pushState.SetTarget(target, direction);
     }
 }

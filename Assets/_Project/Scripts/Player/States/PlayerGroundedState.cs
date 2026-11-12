@@ -1,3 +1,5 @@
+using UnityEngine;
+
 public class PlayerGroundedState : State<PlayerController>
 {
     public PlayerGroundedState(PlayerController owner) : base(owner) { }
@@ -31,7 +33,25 @@ public class PlayerGroundedState : State<PlayerController>
         }
 
         Owner.VerticalVelocity = Owner.GroundStickVelocity;
+        PlayerPusher pusher = Owner.Pusher;
+        pusher?.ClearPushContact();
         Owner.Move(Owner.MoveDirection * Owner.GroundedSpeed, deltaTime);
+        if(pusher != null && pusher.TryGetPushContact(out Pushable target, out Vector3 normal)){
+            Vector3 inward = new Vector3(-normal.x, 0f, -normal.z);
+            Vector3 move = Owner.MoveDirection;
+            if(inward.sqrMagnitude > 0.0001f && move.sqrMagnitude > 0.0001f){
+                float dot = Vector3.Dot(inward.normalized, move.normalized); // 두 방향 사이 각도, 같은 방향이면 1
+                float threshold = Mathf.Cos(30f * Mathf.Deg2Rad);
+
+                bool isPushingTowardBox = dot >= threshold;
+                if(isPushingTowardBox){
+                    Owner.PreparePush(target, inward.normalized); // target이 어느방향으로 이동해야하는지 정보 세팅
+                    Machine.ChangeState<PlayerPushState>();
+                    return;
+                }
+            }
+        }
+
         if (!Owner.IsGrounded)
         {
             Machine.ChangeState<PlayerAirborneState>();
