@@ -165,6 +165,17 @@ public static class ItemWorkshopBuilder_TEMP
             settings.FindProperty("playerInventory").objectReferenceValue = inventory;
             settings.ApplyModifiedPropertiesWithoutUndo();
             PrefabUtility.RecordPrefabInstancePropertyModifications(ui);
+            var equipmentUI = ui.GetComponentInChildren<FootwearEquipmentUI>(true);
+            if (equipmentUI == null)
+                equipmentUI = FootwearEquipmentUIBuilder_TEMP.Create(ui.transform, inventory.GetComponent<ItemEquipment>(),
+                    AssetDatabase.LoadAssetAtPath<Font>("Assets/_Project/Prefabs/UI/Art/Fonts/Jua-Regular.ttf"));
+            if (equipmentUI != null)
+            {
+                var equipmentSettings = new SerializedObject(equipmentUI);
+                equipmentSettings.FindProperty("equipment").objectReferenceValue = inventory.GetComponent<ItemEquipment>();
+                equipmentSettings.ApplyModifiedPropertiesWithoutUndo();
+                PrefabUtility.RecordPrefabInstancePropertyModifications(equipmentUI);
+            }
         }
     }
 

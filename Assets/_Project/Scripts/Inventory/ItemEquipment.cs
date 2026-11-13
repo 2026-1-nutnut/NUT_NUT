@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 [RequireComponent(typeof(AudioSource))]
@@ -14,11 +15,13 @@ public sealed class ItemEquipment : MonoBehaviour
     private float travelled;
 
     public ItemEquipmentProfile Equipped { get; private set; }
+    public IReadOnlyList<ItemEquipmentProfile> Profiles => profiles ?? Array.Empty<ItemEquipmentProfile>();
     public float SpeedMultiplier => Equipped != null ? Equipped.speedMultiplier : 1f;
     public float NoiseMultiplier => Equipped != null ? Equipped.movementNoiseMultiplier : 1f;
     public float LastNoise { get; private set; }
     public int StepsEmitted { get; private set; }
     public event Action<Vector3, float> OnMovementNoise;
+    public event Action OnEquipmentChanged;
 
     private void Awake() => audioSource = GetComponent<AudioSource>();
 
@@ -58,54 +61,75 @@ public sealed class ItemEquipment : MonoBehaviour
 
     public bool TryEquip(ItemData item)
     {
-        if (item == null || !Owns(item) || profiles == null) return false;
+        if (!isActiveAndEnabled || item == null || item.category != ItemCategory.Gear ||
+            !Owns(item) || profiles == null) return false;
+        ItemEquipmentProfile selected = null;
         foreach (var profile in profiles)
         {
             if (profile == null || profile.item != item) continue;
-            Unequip();
-            Equipped = profile;
-            if (profile.worldPrefab != null && footwearAnchor != null)
-            {
-                var model = profile.worldPrefab.transform.Find("Model_TEMP");
-                if (model != null)
-                {
-                    footwear = Instantiate(model.gameObject, footwearAnchor);
-                    footwear.transform.localPosition = Vector3.zero;
-                    footwear.transform.localRotation = Quaternion.identity;
-                    footwear.transform.localScale = Vector3.one * 0.6f;
-                }
-            }
-            return true;
+            // A repeated reference is harmless. Conflicting profiles must be fixed in the configuration.
+            if (selected != null && selected != profile) return false;
+            selected = profile;
         }
-        return false;
+        if (selected == null || !(selected.speedMultiplier > 0f) || float.IsInfinity(selected.speedMultiplier) ||
+            !(selected.movementNoiseMultiplier >= 0f && selected.movementNoiseMultiplier <= 2f)) return false;
+        if (Equipped == selected) return true;
+        SetEquipment(selected);
+        return true;
     }
 
     public void Unequip()
     {
+        if (Equipped == null && footwear == null) return;
+        SetEquipment(null);
+    }
+
+    private void SetEquipment(ItemEquipmentProfile profile)
+    {
+        GameObject nextFootwear = null;
+        if (profile != null && profile.worldPrefab != null && footwearAnchor != null)
+        {
+            var model = profile.worldPrefab.transform.Find("Model_TEMP");
+            if (model != null)
+            {
+                nextFootwear = Instantiate(model.gameObject, footwearAnchor);
+                nextFootwear.SetActive(false);
+                nextFootwear.transform.localPosition = Vector3.zero;
+                nextFootwear.transform.localRotation = Quaternion.identity;
+                nextFootwear.transform.localScale = Vector3.one * 0.6f;
+            }
+        }
         if (footwear != null)
         {
             footwear.SetActive(false);
             Destroy(footwear);
-            footwear = null;
         }
-        Equipped = null;
+        footwear = nextFootwear;
+        Equipped = profile;
         travelled = 0f;
         LastNoise = 0f;
+        if (footwear != null) footwear.SetActive(true);
+        OnEquipmentChanged?.Invoke();
     }
 
     // Call with collision-resolved horizontal distance from the movement owner.
     public void RecordMovement(float distance)
     {
-        if (distance <= 0f) { LastNoise = 0f; return; }
-        travelled += distance;
-        while (travelled + 0.0001f >= stepDistance)
+        if (!isActiveAndEnabled || distance <= 0f || float.IsNaN(distance) || float.IsInfinity(distance))
         {
-            travelled = Mathf.Max(0f, travelled - stepDistance);
+            LastNoise = 0f;
+            return;
+        }
+        float distancePerStep = Mathf.Max(0.1f, stepDistance);
+        travelled += distance;
+        while (travelled + 0.0001f >= distancePerStep)
+        {
+            travelled = Mathf.Max(0f, travelled - distancePerStep);
             LastNoise = NoiseMultiplier;
             StepsEmitted++;
-            OnMovementNoise?.Invoke(transform.position, LastNoise);
             var clip = Equipped != null && Equipped.footstepClip != null ? Equipped.footstepClip : defaultFootstepClip;
             if (clip != null) audioSource.PlayOneShot(clip, Mathf.Clamp01(NoiseMultiplier));
+            OnMovementNoise?.Invoke(transform.position, LastNoise);
         }
     }
 }
