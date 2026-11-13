@@ -124,12 +124,34 @@ public static class ItemWorkshopBuilder_TEMP
         var movementSettings = new SerializedObject(movement);
         movementSettings.FindProperty("font").objectReferenceValue = font;
         movementSettings.ApplyModifiedPropertiesWithoutUndo();
+        AddInventoryUI(inventory);
         var body = new GameObject("Player model TEMP").transform;
         body.SetParent(player.transform, false);
         Part(body, "Body", PrimitiveType.Capsule, new Vector3(0, 0.85f, 0), new Vector3(0.5f, 0.5f, 0.5f), green);
         PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/Common/EventSystem.prefab"));
         AssetDatabase.SaveAssets();
         EditorSceneManager.SaveScene(scene, "Assets/_Project/Scenes/Sandbox/Sandbox_Items.unity");
+    }
+
+    public static void AddInventoryUI(PlayerInventory inventory)
+    {
+        var canvasObject = new GameObject("Inventory Canvas", typeof(Canvas), typeof(UnityEngine.UI.CanvasScaler), typeof(UnityEngine.UI.GraphicRaycaster));
+        var canvas = canvasObject.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 10;
+        var scaler = canvasObject.GetComponent<UnityEngine.UI.CanvasScaler>();
+        scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1280, 800);
+        scaler.matchWidthOrHeight = 0.5f;
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/UI/InventoryPanel.prefab");
+        var panel = (GameObject)PrefabUtility.InstantiatePrefab(prefab, canvasObject.transform);
+        foreach (var ui in panel.GetComponentsInChildren<InventoryUI>(true))
+        {
+            var settings = new SerializedObject(ui);
+            settings.FindProperty("playerInventory").objectReferenceValue = inventory;
+            settings.ApplyModifiedPropertiesWithoutUndo();
+            PrefabUtility.RecordPrefabInstancePropertyModifications(ui);
+        }
     }
 
     private static Material Material(string name, Color color, float metallic = 0)

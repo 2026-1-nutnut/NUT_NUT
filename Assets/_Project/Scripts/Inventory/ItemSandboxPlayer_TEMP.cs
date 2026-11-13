@@ -41,7 +41,7 @@ public sealed class ItemSandboxPlayer_TEMP : MonoBehaviour
     {
         if (font != null) GUI.skin.font = font;
         GUILayout.BeginArea(new Rect(16, 16, 350, Screen.height - 32), GUI.skin.box);
-        GUILayout.Label("아이템 실험실 · WASD 이동 / E 홀드 줍기");
+        GUILayout.Label("아이템 실험실 · WASD 이동 / E 홀드 줍기 / I 인벤토리");
         GUILayout.Label($"이동속도 {CurrentSpeed:F1} · 이동 소음 배율 {equipment.NoiseMultiplier:F1}");
         GUILayout.Label("착용 · " + (equipment.Equipped != null ? equipment.Equipped.item.displayName : "없음"));
         if (GUILayout.Button("신발 벗기")) equipment.Unequip();
