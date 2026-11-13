@@ -3,7 +3,7 @@ using System.IO;
 using UnityEditor;
 using UnityEngine;
 
-// Editable, locally generated low-poly props for the item workshop.
+// Rounded, softly shaded stylized props for the item workshop.
 public static class ItemWorkshopModels_TEMP
 {
     private const string Root = "Assets/_Project/Scenes/Sandbox/ItemWorkshop_TEMP";
@@ -18,18 +18,18 @@ public static class ItemWorkshopModels_TEMP
         parent = model;
         itemId = id;
         meshNumber = 0;
-        walnut = ColorMaterial("Wood", new Color(0.47f, 0.28f, 0.16f));
-        bark = ColorMaterial("Bark", new Color(0.28f, 0.17f, 0.12f));
-        oat = ColorMaterial("Cream", new Color(0.87f, 0.74f, 0.52f));
-        brass = ColorMaterial("Gold", new Color(0.83f, 0.59f, 0.23f), 0.35f);
-        steel = ColorMaterial("Steel", new Color(0.54f, 0.65f, 0.68f), 0.3f);
-        coral = ColorMaterial("Coral", new Color(0.78f, 0.34f, 0.29f));
-        teal = ColorMaterial("Blue", new Color(0.25f, 0.53f, 0.60f));
-        sage = ColorMaterial("Green", new Color(0.39f, 0.57f, 0.39f));
-        ink = ColorMaterial("Charcoal", new Color(0.17f, 0.23f, 0.24f));
-        blush = ColorMaterial("Blush", new Color(0.91f, 0.61f, 0.48f));
-        lilac = ColorMaterial("Lilac", new Color(0.59f, 0.51f, 0.66f));
-        ivory = ColorMaterial("Ivory", new Color(0.94f, 0.90f, 0.76f));
+        walnut = ColorMaterial("Wood", new Color(0.62f, 0.40f, 0.23f));
+        bark = ColorMaterial("Bark", new Color(0.43f, 0.29f, 0.19f));
+        oat = ColorMaterial("Cream", new Color(0.89f, 0.78f, 0.59f));
+        brass = ColorMaterial("Gold", new Color(0.91f, 0.68f, 0.32f), 0.12f);
+        steel = ColorMaterial("Steel", new Color(0.66f, 0.76f, 0.77f), 0.15f);
+        coral = ColorMaterial("Coral", new Color(0.89f, 0.48f, 0.40f));
+        teal = ColorMaterial("Blue", new Color(0.36f, 0.65f, 0.70f));
+        sage = ColorMaterial("Green", new Color(0.54f, 0.70f, 0.47f));
+        ink = ColorMaterial("Charcoal", new Color(0.27f, 0.34f, 0.34f));
+        blush = ColorMaterial("Blush", new Color(0.96f, 0.71f, 0.58f));
+        lilac = ColorMaterial("Lilac", new Color(0.71f, 0.64f, 0.77f));
+        ivory = ColorMaterial("Ivory", new Color(0.98f, 0.94f, 0.83f));
 
         switch (id)
         {
@@ -65,35 +65,35 @@ public static class ItemWorkshopModels_TEMP
         }
         material.color = color;
         material.SetFloat("_Metallic", metallic);
-        material.SetFloat("_Smoothness", 0.28f);
+        material.SetFloat("_Smoothness", metallic > 0f ? 0.42f : 0.24f);
         EditorUtility.SetDirty(material);
         return material;
     }
 
     private static void Acorn()
     {
-        Lathe("Honey brown nut", new[] { new Vector2(0.04f, 0.03f), new Vector2(0.24f, 0.13f), new Vector2(0.39f, 0.43f), new Vector2(0.37f, 0.72f), new Vector2(0.29f, 0.81f) }, walnut);
-        Lathe("Scalloped acorn cap", new[] { new Vector2(0.34f, 0.67f), new Vector2(0.43f, 0.71f), new Vector2(0.43f, 0.80f), new Vector2(0.34f, 0.91f), new Vector2(0.09f, 0.96f) }, bark);
+        Lathe("Honey brown nut", new[] { new Vector2(0.035f, 0.03f), new Vector2(0.19f, 0.10f), new Vector2(0.34f, 0.28f), new Vector2(0.39f, 0.50f), new Vector2(0.36f, 0.73f), new Vector2(0.29f, 0.81f) }, walnut, 28);
+        Lathe("Scalloped acorn cap", new[] { new Vector2(0.34f, 0.67f), new Vector2(0.43f, 0.73f), new Vector2(0.42f, 0.83f), new Vector2(0.31f, 0.94f), new Vector2(0.07f, 0.99f) }, bark, 28);
         for (int i = 0; i < 12; i++)
         {
             float angle = i * Mathf.PI / 6;
-            Blob("Cap scale", new Vector3(Mathf.Cos(angle) * 0.37f, 0.79f, Mathf.Sin(angle) * 0.37f), new Vector3(0.12f, 0.12f, 0.1f), oat, 6, 4);
+            Blob("Cap scale", new Vector3(Mathf.Cos(angle) * 0.38f, 0.79f, Mathf.Sin(angle) * 0.38f), new Vector3(0.10f, 0.08f, 0.07f), walnut, 12, 8);
         }
         Rod("Bent stem", new Vector3(0, 0.92f, 0), new Vector3(0.09f, 1.13f, 0.02f), 0.06f, bark);
-        Blob("Warm highlight", new Vector3(-0.17f, 0.43f, -0.32f), new Vector3(0.13f, 0.24f, 0.025f), oat);
+        Blob("Warm highlight", new Vector3(-0.17f, 0.43f, -0.32f), new Vector3(0.055f, 0.12f, 0.012f), oat);
     }
 
     private static void Chestnut()
     {
         Lathe("Chestnut shell", new[] { new Vector2(0.22f, 0.04f), new Vector2(0.39f, 0.13f), new Vector2(0.46f, 0.34f), new Vector2(0.38f, 0.61f), new Vector2(0.17f, 0.77f), new Vector2(0.035f, 0.81f) }, walnut, 14);
         Blob("Soft tan base", new Vector3(0, 0.11f, -0.17f), new Vector3(0.65f, 0.22f, 0.58f), oat);
-        Blob("Shell sheen", new Vector3(-0.21f, 0.47f, -0.33f), new Vector3(0.16f, 0.21f, 0.03f), blush);
+        Blob("Shell sheen", new Vector3(-0.21f, 0.47f, -0.33f), new Vector3(0.075f, 0.13f, 0.015f), oat);
         Rod("Tip crease", new Vector3(0, 0.73f, -0.05f), new Vector3(0.03f, 0.84f, 0), 0.025f, bark);
     }
 
     private static void NutBag()
     {
-        var bag = RoundedBox("Plump cloth pouch", new Vector3(0, 0.46f, 0), new Vector3(0.88f, 0.83f, 0.57f), 0.15f, sage);
+        var bag = RoundedBox("Plump cloth pouch", new Vector3(0, 0.46f, 0), new Vector3(0.88f, 0.83f, 0.63f), 0.24f, sage);
         bag.localRotation = Quaternion.Euler(0, -7, -3);
         RoundedBox("Gathered neck", new Vector3(0, 0.87f, 0), new Vector3(0.58f, 0.22f, 0.4f), 0.1f, sage);
         Torus("Drawstring", new Vector3(0, 0.84f, 0), 0.27f, 0.023f, oat, Quaternion.identity);
@@ -141,11 +141,11 @@ public static class ItemWorkshopModels_TEMP
 
     private static void Cotton()
     {
-        Blob("Central cotton", new Vector3(0, 0.37f, 0), new Vector3(0.9f, 0.65f, 0.75f), ivory, 10, 6);
+        Blob("Central cotton", new Vector3(0, 0.37f, 0), new Vector3(0.9f, 0.65f, 0.75f), ivory, 24, 16);
         for (int i = 0; i < 5; i++)
         {
             float angle = i * Mathf.PI * 2 / 5;
-            Blob("Cloud tuft", new Vector3(Mathf.Cos(angle) * 0.29f, 0.3f + (i % 2) * 0.16f, Mathf.Sin(angle) * 0.23f), new Vector3(0.51f, 0.47f, 0.49f), i % 2 == 0 ? ivory : oat, 9, 6);
+            Blob("Cloud tuft", new Vector3(Mathf.Cos(angle) * 0.25f, 0.3f + (i % 2) * 0.13f, Mathf.Sin(angle) * 0.21f), new Vector3(0.57f, 0.53f, 0.54f), ivory, 24, 16);
         }
         Blob("Top tuft", new Vector3(0.03f, 0.66f, -0.02f), new Vector3(0.42f, 0.31f, 0.38f), ivory);
     }
@@ -172,7 +172,7 @@ public static class ItemWorkshopModels_TEMP
     {
         Torus("Continuous gold band", new Vector3(0, 0.43f, 0), 0.32f, 0.075f, brass, Quaternion.Euler(90, 0, 0));
         Cylinder("Gem setting", new Vector3(0, 0.78f, 0), 0.19f, 0.1f, brass, 8);
-        var gem = Lathe("Faceted mint gemstone", new[] { new Vector2(0.02f, 0), new Vector2(0.21f, 0.13f), new Vector2(0.17f, 0.25f), new Vector2(0.08f, 0.29f) }, teal, 8);
+        var gem = Lathe("Cut mint gemstone", new[] { new Vector2(0.02f, 0), new Vector2(0.21f, 0.13f), new Vector2(0.17f, 0.25f), new Vector2(0.08f, 0.29f) }, teal, 8, false);
         gem.localPosition = new Vector3(0, 0.76f, 0);
         for (int i = -1; i <= 1; i += 2) Rod("Gem claw", new Vector3(i * 0.15f, 0.8f, -0.08f), new Vector3(i * 0.15f, 0.97f, -0.08f), 0.025f, brass);
     }
@@ -232,7 +232,7 @@ public static class ItemWorkshopModels_TEMP
         Cylinder("Weighted stand", new Vector3(0, 0.07f, 0), 0.31f, 0.13f, ink, 16);
         Cylinder("Stand trim", new Vector3(0, 0.13f, 0), 0.25f, 0.045f, brass, 16);
         Rod("Stand pole", new Vector3(0, 0.15f, 0), new Vector3(0, 0.65f, 0), 0.035f, brass);
-        Blob("Mirror ball core", new Vector3(0, 1, 0), Vector3.one * 0.83f, steel, 16, 10);
+        Blob("Mirror ball core", new Vector3(0, 1, 0), Vector3.one * 0.83f, steel, 28, 18);
         for (int row = 1; row < 8; row++)
         {
             float latitude = row * Mathf.PI / 8;
@@ -340,15 +340,17 @@ public static class ItemWorkshopModels_TEMP
         }
     }
 
-    private static Transform Blob(string name, Vector3 position, Vector3 scale, Material material, int sides = 12, int rings = 8)
+    private static Transform Blob(string name, Vector3 position, Vector3 scale, Material material, int sides = 24, int rings = 16)
     {
+        sides = Mathf.Max(16, sides);
+        rings = Mathf.Max(10, rings);
         var profile = new Vector2[rings + 1];
         for (int i = 0; i <= rings; i++)
         {
             float angle = i * Mathf.PI / rings;
             profile[i] = new Vector2(Mathf.Max(0.001f, Mathf.Sin(angle) * 0.5f), -Mathf.Cos(angle) * 0.5f);
         }
-        var part = Lathe(name, profile, material, sides);
+        var part = Lathe(name, profile, material, sides, true, false);
         part.localPosition = position;
         part.localScale = scale;
         return part;
@@ -384,8 +386,13 @@ public static class ItemWorkshopModels_TEMP
         return rod;
     }
 
-    private static Transform Lathe(string name, Vector2[] profile, Material material, int sides = 12)
+    private static Transform Lathe(string name, Vector2[] profile, Material material, int sides = 24, bool smooth = true, bool refineProfile = true)
     {
+        if (smooth)
+        {
+            sides = Mathf.Max(16, sides);
+            if (refineProfile) profile = RoundedProfile(profile);
+        }
         var vertices = new List<Vector3>();
         var triangles = new List<int>();
         for (int row = 0; row < profile.Length; row++)
@@ -397,44 +404,87 @@ public static class ItemWorkshopModels_TEMP
         JoinRings(triangles, profile.Length, sides);
         Cap(triangles, vertices, 0, sides, true);
         Cap(triangles, vertices, (profile.Length - 1) * sides, sides, false);
-        return MeshPart(name, vertices, triangles, material);
+        return MeshPart(name, vertices, triangles, material, null, !smooth);
+    }
+
+    private static Vector2[] RoundedProfile(Vector2[] source)
+    {
+        var result = new List<Vector2>();
+        const int subdivisions = 3;
+        for (int segment = 0; segment < source.Length - 1; segment++)
+        {
+            Vector2 before = source[Mathf.Max(0, segment - 1)];
+            Vector2 start = source[segment];
+            Vector2 end = source[segment + 1];
+            Vector2 after = source[Mathf.Min(source.Length - 1, segment + 2)];
+            for (int sample = 0; sample < subdivisions; sample++)
+            {
+                float t = (float)sample / subdivisions;
+                float radius = 0.5f * (2f * start.x + (-before.x + end.x) * t +
+                    (2f * before.x - 5f * start.x + 4f * end.x - after.x) * t * t +
+                    (-before.x + 3f * start.x - 3f * end.x + after.x) * t * t * t);
+                radius = Mathf.Clamp(radius, 0.001f, Mathf.Max(start.x, end.x) * 1.02f);
+                result.Add(new Vector2(radius, Mathf.Lerp(start.y, end.y, t)));
+            }
+        }
+        result.Add(source[source.Length - 1]);
+        return result.ToArray();
     }
 
     private static Transform RoundedBox(string name, Vector3 position, Vector3 size, float bevel, Material material)
     {
-        bevel = Mathf.Min(bevel, Mathf.Min(size.x, Mathf.Min(size.y, size.z)) * 0.49f);
+        bevel = Mathf.Clamp(bevel, 0.001f, Mathf.Min(size.x, Mathf.Min(size.y, size.z)) * 0.49f);
+        Vector3 half = size * 0.5f;
+        Vector3 core = half - Vector3.one * bevel;
         var vertices = new List<Vector3>();
+        var normals = new List<Vector3>();
         var triangles = new List<int>();
-        float[] heights = { -size.y * 0.5f, -size.y * 0.5f + bevel, size.y * 0.5f - bevel, size.y * 0.5f };
-        for (int row = 0; row < 4; row++)
+        var directions = new[] { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
+        foreach (var face in directions)
         {
-            float inset = row == 0 || row == 3 ? bevel * 0.65f : 0;
-            float halfX = size.x * 0.5f - inset;
-            float halfZ = size.z * 0.5f - inset;
-            float corner = Mathf.Min(bevel * 1.4f, Mathf.Min(halfX, halfZ) * 0.7f);
-            for (int quadrant = 0; quadrant < 4; quadrant++)
-                for (int step = 0; step < 3; step++)
+            Vector3 horizontal = Mathf.Abs(face.y) > 0.5f ? Vector3.right : Vector3.up;
+            Vector3 vertical = Vector3.Cross(face, horizontal);
+            float faceExtent = Mathf.Abs(Vector3.Dot(face, half));
+            float width = Mathf.Abs(Vector3.Dot(horizontal, half));
+            float height = Mathf.Abs(Vector3.Dot(vertical, half));
+            float[] columns = RoundedCoordinates(width, bevel);
+            float[] rows = RoundedCoordinates(height, bevel);
+            int first = vertices.Count;
+            for (int row = 0; row < rows.Length; row++)
+                for (int column = 0; column < columns.Length; column++)
                 {
-                    float angle = (quadrant * 90 + step * 45) * Mathf.Deg2Rad;
-                    float centerX = quadrant == 0 || quadrant == 3 ? halfX - corner : -halfX + corner;
-                    float centerZ = quadrant < 2 ? halfZ - corner : -halfZ + corner;
-                    vertices.Add(new Vector3(centerX + Mathf.Cos(angle) * corner, heights[row], centerZ + Mathf.Sin(angle) * corner));
+                    Vector3 point = face * faceExtent + horizontal * columns[column] + vertical * rows[row];
+                    Vector3 nearest = new Vector3(Mathf.Clamp(point.x, -core.x, core.x),
+                        Mathf.Clamp(point.y, -core.y, core.y), Mathf.Clamp(point.z, -core.z, core.z));
+                    Vector3 normal = (point - nearest).normalized;
+                    vertices.Add(nearest + normal * bevel);
+                    normals.Add(normal);
+                }
+            for (int row = 0; row < rows.Length - 1; row++)
+                for (int column = 0; column < columns.Length - 1; column++)
+                {
+                    int a = first + row * columns.Length + column;
+                    int b = a + 1;
+                    int c = a + columns.Length;
+                    int d = c + 1;
+                    triangles.AddRange(new[] { a, b, c, b, d, c });
                 }
         }
-        JoinRings(triangles, 4, 12);
-        Cap(triangles, vertices, 0, 12, true);
-        Cap(triangles, vertices, 36, 12, false);
-        var part = MeshPart(name, vertices, triangles, material);
+        var part = MeshPart(name, vertices, triangles, material, normals);
         part.localPosition = position;
         return part;
     }
 
+    private static float[] RoundedCoordinates(float halfExtent, float radius)
+        => new[] { -halfExtent, -halfExtent + radius * 0.5f, -halfExtent + radius,
+            halfExtent - radius, halfExtent - radius * 0.5f, halfExtent };
+
     private static Transform Torus(string name, Vector3 position, float radius, float tubeRadius, Material material, Quaternion rotation)
     {
         var points = new List<Vector3>();
-        for (int i = 0; i <= 24; i++)
+        for (int i = 0; i <= 48; i++)
         {
-            float angle = i * Mathf.PI * 2 / 24;
+            float angle = i * Mathf.PI * 2 / 48;
             points.Add(new Vector3(Mathf.Cos(angle) * radius, 0, Mathf.Sin(angle) * radius));
         }
         var part = Tube(name, points, tubeRadius, material);
@@ -445,12 +495,14 @@ public static class ItemWorkshopModels_TEMP
 
     private static Transform Tube(string name, List<Vector3> path, float radius, Material material)
     {
-        const int sides = 6;
+        const int sides = 10;
         var vertices = new List<Vector3>();
         var triangles = new List<int>();
+        bool closed = (path[0] - path[path.Count - 1]).sqrMagnitude < 0.000001f;
         for (int row = 0; row < path.Count; row++)
         {
             var tangent = path[Mathf.Min(row + 1, path.Count - 1)] - path[Mathf.Max(row - 1, 0)];
+            if (closed && (row == 0 || row == path.Count - 1)) tangent = path[1] - path[path.Count - 2];
             var frame = Quaternion.FromToRotation(Vector3.up, tangent.normalized);
             for (int col = 0; col < sides; col++)
             {
@@ -459,8 +511,11 @@ public static class ItemWorkshopModels_TEMP
             }
         }
         JoinRings(triangles, path.Count, sides);
-        Cap(triangles, vertices, 0, sides, true);
-        Cap(triangles, vertices, (path.Count - 1) * sides, sides, false);
+        if (!closed)
+        {
+            Cap(triangles, vertices, 0, sides, true);
+            Cap(triangles, vertices, (path.Count - 1) * sides, sides, false);
+        }
         return MeshPart(name, vertices, triangles, material);
     }
 
@@ -482,30 +537,42 @@ public static class ItemWorkshopModels_TEMP
     {
         Vector3 center = Vector3.zero;
         for (int i = 0; i < count; i++) center += vertices[start + i];
+        // Duplicate the rim to retain a flat end face beside the curved side wall.
+        int capStart = vertices.Count;
+        for (int i = 0; i < count; i++) vertices.Add(vertices[start + i]);
         int middle = vertices.Count;
         vertices.Add(center / count);
         for (int i = 0; i < count; i++)
         {
-            int current = start + i;
-            int next = start + (i + 1) % count;
+            int current = capStart + i;
+            int next = capStart + (i + 1) % count;
             triangles.AddRange(bottom ? new[] { middle, current, next } : new[] { middle, next, current });
         }
     }
 
-    private static Transform MeshPart(string name, List<Vector3> sharedVertices, List<int> indices, Material material)
+    private static Transform MeshPart(string name, List<Vector3> sharedVertices, List<int> indices, Material material,
+        List<Vector3> normals = null, bool flatShading = false)
     {
-        // Split vertices so each triangle has a deliberate low-poly face normal.
-        var vertices = new Vector3[indices.Count];
-        var triangles = new int[indices.Count];
-        for (int i = 0; i < indices.Count; i++)
-        {
-            vertices[i] = sharedVertices[indices[i]];
-            triangles[i] = i;
-        }
         var mesh = new Mesh { name = name };
-        mesh.vertices = vertices;
-        mesh.triangles = triangles;
-        mesh.RecalculateNormals();
+        if (flatShading)
+        {
+            var vertices = new Vector3[indices.Count];
+            var triangles = new int[indices.Count];
+            for (int i = 0; i < indices.Count; i++)
+            {
+                vertices[i] = sharedVertices[indices[i]];
+                triangles[i] = i;
+            }
+            mesh.vertices = vertices;
+            mesh.triangles = triangles;
+        }
+        else
+        {
+            mesh.SetVertices(sharedVertices);
+            mesh.SetTriangles(indices, 0);
+        }
+        if (normals != null) mesh.SetNormals(normals);
+        else mesh.RecalculateNormals();
         mesh.RecalculateBounds();
         string path = Root + "/Models/" + itemId + "_" + (meshNumber++).ToString("D3") + ".asset";
         var persistent = AssetDatabase.LoadAssetAtPath<Mesh>(path);
@@ -516,10 +583,17 @@ public static class ItemWorkshopModels_TEMP
         }
         else
         {
-            EditorUtility.CopySerialized(mesh, persistent);
+            // Mesh setters refresh native vertex buffers as well as the saved asset.
+            persistent.Clear();
+            persistent.name = mesh.name;
+            persistent.SetVertices(mesh.vertices);
+            persistent.SetTriangles(mesh.triangles, 0);
+            persistent.SetNormals(mesh.normals);
+            persistent.RecalculateBounds();
             UnityEngine.Object.DestroyImmediate(mesh);
             EditorUtility.SetDirty(persistent);
         }
+        persistent.UploadMeshData(false);
         var part = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
         part.transform.SetParent(parent, false);
         part.GetComponent<MeshFilter>().sharedMesh = persistent;

@@ -29,25 +29,39 @@ public static class ItemWorkshopBuilder_TEMP
         var floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
         floor.name = "Workshop floor";
         floor.transform.position = new Vector3(7.5f, -0.15f, 4f);
-        floor.transform.localScale = new Vector3(25, 0.3f, 18);
-        floor.GetComponent<Renderer>().sharedMaterial = Material("Workshop Ground", new Color(0.68f, 0.72f, 0.65f));
+        floor.transform.localScale = new Vector3(100, 0.3f, 100);
+        floor.GetComponent<Renderer>().sharedMaterial = Material("Workshop Ground", new Color(0.56f, 0.72f, 0.40f));
         var cameraObject = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
         cameraObject.tag = "MainCamera";
-        cameraObject.transform.rotation = Quaternion.Euler(55, 0, 0);
-        cameraObject.transform.position = new Vector3(4f, 0, 4) - cameraObject.transform.forward * 20;
+        cameraObject.transform.rotation = Quaternion.Euler(35, 0, 0);
+        cameraObject.transform.position = new Vector3(1.2f, 0.7f, -0.4f) - cameraObject.transform.forward * 8.5f;
         var camera = cameraObject.GetComponent<Camera>();
-        camera.orthographic = true;
-        camera.orthographicSize = 6.7f;
+        camera.orthographic = false;
+        camera.fieldOfView = 38f;
+        camera.nearClipPlane = 0.1f;
         camera.clearFlags = CameraClearFlags.SolidColor;
-        camera.backgroundColor = new Color(0.79f, 0.83f, 0.77f);
+        camera.backgroundColor = new Color(0.69f, 0.84f, 0.91f);
+        var cameraData = cameraObject.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+        cameraData.renderPostProcessing = true;
+        cameraData.antialiasing = UnityEngine.Rendering.Universal.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+        cameraData.antialiasingQuality = UnityEngine.Rendering.Universal.AntialiasingQuality.High;
         var light = new GameObject("Sun", typeof(Light)).GetComponent<Light>();
         light.type = LightType.Directional;
-        light.intensity = 1.1f;
-        light.color = new Color(1f, 0.95f, 0.86f);
+        light.intensity = 1.15f;
+        light.color = new Color(1f, 0.97f, 0.91f);
         light.shadows = LightShadows.Soft;
-        light.transform.rotation = Quaternion.Euler(50, -35, 0);
+        light.shadowStrength = 0.38f;
+        light.shadowBias = 0.03f;
+        light.shadowNormalBias = 0.2f;
+        light.transform.rotation = Quaternion.Euler(62, -30, 0);
+        var fill = new GameObject("Soft sky fill", typeof(Light)).GetComponent<Light>();
+        fill.type = LightType.Directional;
+        fill.intensity = 0.3f;
+        fill.color = new Color(0.84f, 0.93f, 1f);
+        fill.shadows = LightShadows.None;
+        fill.transform.rotation = Quaternion.Euler(32, 155, 0);
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-        RenderSettings.ambientLight = new Color(0.64f, 0.67f, 0.65f);
+        RenderSettings.ambientLight = new Color(0.76f, 0.81f, 0.80f);
         var font = AssetDatabase.LoadAssetAtPath<Font>("Assets/_Project/Prefabs/UI/Art/Fonts/Jua-Regular.ttf");
         var ids = new[] { "acorn", "chestnut", "mixed_nuts", "screw", "cloth", "cotton", "nail", "gold_watch", "ring", "picture_frame", "jukebox", "turntable", "mirror_ball", "jack_in_the_box", "game_console", "squeaky_shoes", "quiet_shoes", "boots_of_swiftness" };
         var profiles = new System.Collections.Generic.List<ItemEquipmentProfile>();
@@ -81,12 +95,6 @@ public static class ItemWorkshopBuilder_TEMP
             UnityEngine.Object.DestroyImmediate(root);
             var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
             instance.transform.position = new Vector3(index % 6 * 3, 0, index / 6 * 4);
-            var pad = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            pad.name = "Display pad " + id;
-            pad.transform.position = instance.transform.position + Vector3.down * 0.015f;
-            pad.transform.localScale = new Vector3(1.8f, 0.045f, 1.6f);
-            pad.GetComponent<Renderer>().sharedMaterial = Material("Display Stone", new Color(0.84f, 0.85f, 0.76f));
-            UnityEngine.Object.DestroyImmediate(pad.GetComponent<Collider>());
             if (data.category == ItemCategory.Gear)
             {
                 string profilePath = Root + "/Equipment/" + id + ".asset";
@@ -136,15 +144,62 @@ public static class ItemWorkshopBuilder_TEMP
         movementSettings.ApplyModifiedPropertiesWithoutUndo();
         var cameraSettings = new SerializedObject(cameraObject.AddComponent<ItemWorkshopCamera_TEMP>());
         cameraSettings.FindProperty("player").objectReferenceValue = player.transform;
-        cameraSettings.FindProperty("maxZoom").floatValue = camera.orthographicSize;
+        cameraSettings.FindProperty("minZoom").floatValue = 5f;
+        cameraSettings.FindProperty("maxZoom").floatValue = 22f;
         cameraSettings.ApplyModifiedPropertiesWithoutUndo();
         AddInventoryUI(inventory);
         var body = new GameObject("Player model TEMP").transform;
         body.SetParent(player.transform, false);
         Part(body, "Body", PrimitiveType.Capsule, new Vector3(0, 0.85f, 0), new Vector3(0.5f, 0.5f, 0.5f), green);
         PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/Common/EventSystem.prefab"));
+        UpdateFootwearIcons();
         AssetDatabase.SaveAssets();
         EditorSceneManager.SaveScene(scene, "Assets/_Project/Scenes/Sandbox/Sandbox_Items.unity");
+    }
+
+    public static void UpdateFootwearIcons()
+    {
+        const string folder = "Assets/_Project/Prefabs/UI/Art/Equipment";
+        Directory.CreateDirectory(folder);
+        foreach (string id in new[] { "squeaky_shoes", "quiet_shoes", "boots_of_swiftness" })
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(Root + "/Prefabs/World_" + id + "_TEMP.prefab");
+            var model = UnityEngine.Object.Instantiate(prefab.transform.Find("Model_TEMP").gameObject);
+            model.transform.position = new Vector3(1000, 0, 1000);
+            foreach (var child in model.GetComponentsInChildren<Transform>()) child.gameObject.layer = 31;
+            var cameraObject = new GameObject("Equipment icon camera");
+            var iconCamera = cameraObject.AddComponent<Camera>();
+            iconCamera.clearFlags = CameraClearFlags.SolidColor;
+            iconCamera.backgroundColor = Color.clear;
+            iconCamera.cullingMask = 1 << 31;
+            iconCamera.orthographic = true;
+            iconCamera.orthographicSize = 0.72f;
+            iconCamera.transform.position = new Vector3(1001.1f, 1.4f, 998.2f);
+            iconCamera.transform.LookAt(new Vector3(1000, 0.42f, 1000));
+            var target = new RenderTexture(256, 256, 24, RenderTextureFormat.ARGB32);
+            var previous = RenderTexture.active;
+            var image = new Texture2D(256, 256, TextureFormat.RGBA32, false);
+            string path = folder + "/" + id + ".png";
+            try
+            {
+                iconCamera.targetTexture = target;
+                iconCamera.Render();
+                RenderTexture.active = target;
+                image.ReadPixels(new Rect(0, 0, 256, 256), 0, 0);
+                image.Apply();
+                File.WriteAllBytes(path, image.EncodeToPNG());
+            }
+            finally
+            {
+                iconCamera.targetTexture = null;
+                RenderTexture.active = previous;
+                UnityEngine.Object.DestroyImmediate(cameraObject);
+                UnityEngine.Object.DestroyImmediate(model);
+                UnityEngine.Object.DestroyImmediate(target);
+                UnityEngine.Object.DestroyImmediate(image);
+            }
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+        }
     }
 
     public static void AddInventoryUI(PlayerInventory inventory)
