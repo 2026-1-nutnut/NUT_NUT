@@ -24,7 +24,7 @@ public class PlayerPushState : State<PlayerController>
             return;
         }
 
-        if (target == null)
+        if (target == null) // groundedState랑 같은 조건 검사. 
         {
             Machine.ChangeState<PlayerGroundedState>();
             return;
@@ -37,8 +37,12 @@ public class PlayerPushState : State<PlayerController>
             Vector3.Dot(move.normalized, pushDirection) >= threshold;
 
         if(keepPushing){
-            target.Move(pushDirection,deltaTime);
-            Owner.Move(pushDirection*target.CurrentSpeed, deltaTime);
+            float allowedDistance = target.Move(pushDirection, deltaTime);
+            if (deltaTime > 0f) // 0이 분모로 들어가지않도록
+            {
+                float allowedSpeed = allowedDistance / deltaTime;
+                Owner.Move(pushDirection * allowedSpeed, deltaTime);
+            }
         } else {
             Machine.ChangeState<PlayerGroundedState>();
             return;

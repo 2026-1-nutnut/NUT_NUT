@@ -6,7 +6,10 @@ public class Pushable : MonoBehaviour
     [SerializeField] private float maxSpeed = 2f;
     [SerializeField] private float timeToMaxSpeed = 2f;
     [SerializeField] private float startSpeed = 0.3f;
+    [SerializeField] private float clearance = 0.01f;
     [SerializeField] private Rigidbody rb;
+    [SerializeField] private BoxCollider box;
+    [SerializeField] private LayerMask obstacleMask;
     private float currentSpeed = 0f;
     public float CurrentSpeed => currentSpeed;
     Vector3 horizontalVelocity;
@@ -15,37 +18,67 @@ public class Pushable : MonoBehaviour
         if(rb == null){
             rb = GetComponent<Rigidbody>();
         }
+        if(box == null){
+            box = GetComponent<BoxCollider>();
+        }
     }
 
     private void UpdatePushSpeed(float deltaTime)
     {
+        float limit = Mathf.Max(0f, maxSpeed);
+        float start = Mathf.Clamp(startSpeed, 0f, limit);
+
+        if (timeToMaxSpeed <= 0f)
+        {
+            currentSpeed = limit;
+            return;
+        }
+
         pushTime += deltaTime;
-
         float progress = Mathf.Clamp01(pushTime / timeToMaxSpeed);
+        float speedRatio = progress;
 
-        // 시작 속도에서 최대 속도까지 올라갈 전체 폭 중,
-        // 최대 속도의 절반에 도달하기까지 채워야 하는 비율
-        float halfSpeedRatio = (maxSpeed * 0.5f - startSpeed)
-                            / (maxSpeed - startSpeed);
+        float halfSpeed = limit * 0.5f;
+        if (start < halfSpeed)
+        {
+            float halfSpeedRatio = (halfSpeed - start) / (limit - start);
+            float exponent = Mathf.Log(halfSpeedRatio) / Mathf.Log(0.7f);
+            speedRatio = Mathf.Pow(progress, exponent);
+        }
 
-        float exponent = Mathf.Log(halfSpeedRatio) / Mathf.Log(0.7f);
-        float speedRatio = Mathf.Pow(progress, exponent);
-
-        currentSpeed = Mathf.Lerp(startSpeed, maxSpeed, speedRatio);
+        currentSpeed = Mathf.Lerp(start, limit, speedRatio);
     }
-
-    public void ResetSpeed(){
+ 
+    public void ResetSpeed(){ // 속도 리셋
         currentSpeed = startSpeed;
         pushTime = 0f;
     }
 
-    public void Move(Vector3 pushDirection, float deltaTime){
+    private float GetAllowedDistance(Vector3 direction, float requestedDistance) // Pushable의 미는 경로에서 뒤에 장애물이 있는지 확인하고, 장애물과 pushable 사이가 clearance(간격) 보다 작아지지 않도록 allowedData를 반환
+    {
+        Vector3 center = box.transform.TransformPoint(box.center);
+        Vector3 halfExtents = Vector3.Scale(box.size, box.transform.lossyScale) * 0.5f;
+
+        if (Physics.BoxCast(center, halfExtents, direction,
+                            out RaycastHit hit, box.transform.rotation,
+                            requestedDistance + clearance,
+                            obstacleMask, QueryTriggerInteraction.Ignore))
+        {
+            return Mathf.Clamp(hit.distance - clearance, 0f, requestedDistance); // 여유간격을 뺀다음 결과를 0부터 requestDistance 사이로 계산 ex 벽까지 5cm, 여유간격 1cm, 요청거리 6cm, 반환값 4cm.
+        }
+
+        return requestedDistance;
+    }
+
+    public float Move(Vector3 pushDirection, float deltaTime)
+    {
         UpdatePushSpeed(deltaTime);
-        horizontalVelocity = pushDirection * currentSpeed;
-        rb.linearVelocity = new Vector3(
-        horizontalVelocity.x,
-        rb.linearVelocity.y, // 중력·낙하에 의한 수직 속도 유지
-        horizontalVelocity.z
-        );
+
+        Vector3 direction = pushDirection.normalized;
+        float requestedDistance = CurrentSpeed * deltaTime;
+        float allowedDistance = GetAllowedDistance(direction, requestedDistance);
+
+        rb.MovePosition(rb.position + direction * allowedDistance);
+        return allowedDistance;
     }
 }

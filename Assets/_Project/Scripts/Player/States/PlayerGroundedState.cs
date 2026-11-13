@@ -2,8 +2,12 @@ using UnityEngine;
 
 public class PlayerGroundedState : State<PlayerController>
 {
-    public PlayerGroundedState(PlayerController owner) : base(owner) { }
+    private readonly PlayerPusher pusher;
+    public PlayerGroundedState(PlayerController owner) : base(owner) { 
+        pusher = owner.Pusher;
+    }
     public override string Name => "Grounded";
+    
 
     public override void Enter(State<PlayerController> previous)
     {
@@ -33,7 +37,7 @@ public class PlayerGroundedState : State<PlayerController>
         }
 
         Owner.VerticalVelocity = Owner.GroundStickVelocity;
-        PlayerPusher pusher = Owner.Pusher;
+        
         pusher?.ClearPushContact();
         Owner.Move(Owner.MoveDirection * Owner.GroundedSpeed, deltaTime);
         if(pusher != null && pusher.TryGetPushContact(out Pushable target, out Vector3 normal)){

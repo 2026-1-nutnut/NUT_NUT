@@ -538,7 +538,7 @@ GameObject:
   - component: {fileID: 834602373}
   - component: {fileID: 834602372}
   - component: {fileID: 834602371}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: TEMP_CameraWall
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -786,7 +786,12 @@ MonoBehaviour:
   maxSpeed: 3
   timeToMaxSpeed: 2
   startSpeed: 0.5
-  rb: {fileID: 0}
+  clearance: 0.01
+  rb: {fileID: 1341656856}
+  box: {fileID: 1341656853}
+  obstacleMask:
+    serializedVersion: 2
+    m_Bits: 8
 --- !u!23 &1341656852
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -903,8 +908,8 @@ Rigidbody:
   m_ImplicitCom: 1
   m_ImplicitTensor: 1
   m_UseGravity: 1
-  m_IsKinematic: 0
-  m_Interpolate: 0
+  m_IsKinematic: 1
+  m_Interpolate: 1
   m_Constraints: 32
   m_CollisionDetection: 0
 --- !u!1001 &1555002432
