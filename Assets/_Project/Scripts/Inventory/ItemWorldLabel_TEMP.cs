@@ -1,0 +1,42 @@
+using UnityEngine;
+
+[RequireComponent(typeof(WorldItem))]
+public sealed class ItemWorldLabel_TEMP : MonoBehaviour
+{
+    [SerializeField] private Font font;
+    [SerializeField] private Vector3 offset = new Vector3(0f, 1.65f, 0f);
+    private WorldItem worldItem;
+    private InventoryToggle inventoryToggle;
+    private GUIStyle style;
+
+    private void Awake()
+    {
+        worldItem = GetComponent<WorldItem>();
+        inventoryToggle = FindFirstObjectByType<InventoryToggle>();
+    }
+
+    private void OnGUI()
+    {
+        var camera = Camera.main;
+        if (camera == null || worldItem == null || worldItem.Item == null) return;
+        if (inventoryToggle != null && inventoryToggle.IsVisible) return;
+        var point = camera.WorldToScreenPoint(transform.position + offset);
+        if (point.z <= 0f) return;
+        if (style == null)
+        {
+            style = new GUIStyle(GUI.skin.label);
+            style.font = font;
+            style.fontSize = 16;
+            style.alignment = TextAnchor.MiddleCenter;
+            style.normal.textColor = new Color(0.23f, 0.19f, 0.14f);
+        }
+        var content = new GUIContent(worldItem.Item.displayName);
+        var size = style.CalcSize(content) + new Vector2(16f, 8f);
+        var area = new Rect(point.x - size.x * 0.5f, Screen.height - point.y - size.y, size.x, size.y);
+        var previousColor = GUI.color;
+        GUI.color = new Color(1f, 0.97f, 0.87f, 0.94f);
+        GUI.DrawTexture(area, Texture2D.whiteTexture);
+        GUI.color = previousColor;
+        GUI.Label(area, content, style);
+    }
+}

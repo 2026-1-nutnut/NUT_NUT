@@ -15,33 +15,39 @@ public static class ItemWorkshopBuilder_TEMP
         Directory.CreateDirectory(Root + "/Prefabs");
         Directory.CreateDirectory(Root + "/Materials");
         Directory.CreateDirectory(Root + "/Equipment");
+        Directory.CreateDirectory(Root + "/Models");
         AssetDatabase.Refresh();
-        brown = Material("Wood", new Color(0.42f, 0.22f, 0.10f));
-        dark = Material("Charcoal", new Color(0.07f, 0.09f, 0.12f));
-        cream = Material("Cream", new Color(0.94f, 0.85f, 0.62f));
-        gold = Material("Gold", new Color(1f, 0.66f, 0.12f), 0.8f);
-        metal = Material("Steel", new Color(0.6f, 0.7f, 0.78f), 0.85f);
-        red = Material("Coral", new Color(0.9f, 0.2f, 0.16f));
-        blue = Material("Blue", new Color(0.1f, 0.42f, 0.8f));
-        green = Material("Green", new Color(0.23f, 0.55f, 0.28f));
+        brown = Material("Wood", new Color(0.47f, 0.28f, 0.16f));
+        dark = Material("Charcoal", new Color(0.17f, 0.23f, 0.24f));
+        cream = Material("Cream", new Color(0.87f, 0.74f, 0.52f));
+        gold = Material("Gold", new Color(0.83f, 0.59f, 0.23f), 0.35f);
+        metal = Material("Steel", new Color(0.54f, 0.65f, 0.68f), 0.3f);
+        red = Material("Coral", new Color(0.78f, 0.34f, 0.29f));
+        blue = Material("Blue", new Color(0.25f, 0.53f, 0.60f));
+        green = Material("Green", new Color(0.39f, 0.57f, 0.39f));
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
         floor.name = "Workshop floor";
         floor.transform.position = new Vector3(7.5f, -0.15f, 4f);
         floor.transform.localScale = new Vector3(25, 0.3f, 18);
-        floor.GetComponent<Renderer>().sharedMaterial = cream;
+        floor.GetComponent<Renderer>().sharedMaterial = Material("Workshop Ground", new Color(0.68f, 0.72f, 0.65f));
         var cameraObject = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
         cameraObject.tag = "MainCamera";
-        cameraObject.transform.position = new Vector3(7.5f, 18, -13);
-        cameraObject.transform.rotation = Quaternion.Euler(48, 0, 0);
+        cameraObject.transform.rotation = Quaternion.Euler(55, 0, 0);
+        cameraObject.transform.position = new Vector3(4f, 0, 4) - cameraObject.transform.forward * 20;
         var camera = cameraObject.GetComponent<Camera>();
         camera.orthographic = true;
-        camera.orthographicSize = 12;
+        camera.orthographicSize = 6.7f;
+        camera.clearFlags = CameraClearFlags.SolidColor;
+        camera.backgroundColor = new Color(0.79f, 0.83f, 0.77f);
         var light = new GameObject("Sun", typeof(Light)).GetComponent<Light>();
         light.type = LightType.Directional;
-        light.intensity = 1.6f;
+        light.intensity = 1.1f;
+        light.color = new Color(1f, 0.95f, 0.86f);
+        light.shadows = LightShadows.Soft;
         light.transform.rotation = Quaternion.Euler(50, -35, 0);
-        RenderSettings.ambientLight = new Color(0.6f, 0.65f, 0.72f);
+        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+        RenderSettings.ambientLight = new Color(0.64f, 0.67f, 0.65f);
         var font = AssetDatabase.LoadAssetAtPath<Font>("Assets/_Project/Prefabs/UI/Art/Fonts/Jua-Regular.ttf");
         var ids = new[] { "acorn", "chestnut", "mixed_nuts", "screw", "cloth", "cotton", "nail", "gold_watch", "ring", "picture_frame", "jukebox", "turntable", "mirror_ball", "jack_in_the_box", "game_console", "squeaky_shoes", "quiet_shoes", "boots_of_swiftness" };
         var profiles = new System.Collections.Generic.List<ItemEquipmentProfile>();
@@ -55,6 +61,9 @@ public static class ItemWorkshopBuilder_TEMP
             var serialized = new SerializedObject(world);
             serialized.FindProperty("item").objectReferenceValue = data;
             serialized.ApplyModifiedPropertiesWithoutUndo();
+            var labelSettings = new SerializedObject(root.AddComponent<ItemWorldLabel_TEMP>());
+            labelSettings.FindProperty("font").objectReferenceValue = font;
+            labelSettings.ApplyModifiedPropertiesWithoutUndo();
             var collider = root.AddComponent<BoxCollider>();
             collider.center = new Vector3(0, 0.55f, 0);
             collider.size = new Vector3(1.3f, 1.1f, 1.1f);
@@ -62,21 +71,22 @@ public static class ItemWorkshopBuilder_TEMP
             var model = new GameObject("Model_TEMP").transform;
             model.SetParent(root.transform, false);
             BuildModel(model, id);
+            float modelTop = 0f;
+            foreach (var renderer in model.GetComponentsInChildren<Renderer>())
+                modelTop = Mathf.Max(modelTop, renderer.bounds.max.y);
+            labelSettings.FindProperty("offset").vector3Value = new Vector3(0f, modelTop + 0.25f, 0f);
+            labelSettings.ApplyModifiedPropertiesWithoutUndo();
             string path = Root + "/Prefabs/World_" + id + "_TEMP.prefab";
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
             UnityEngine.Object.DestroyImmediate(root);
             var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
             instance.transform.position = new Vector3(index % 6 * 3, 0, index / 6 * 4);
-            var label = new GameObject("Label", typeof(TextMesh)).GetComponent<TextMesh>();
-            label.transform.position = instance.transform.position + new Vector3(0, 1.6f, 0);
-            label.transform.rotation = cameraObject.transform.rotation;
-            label.text = data.displayName;
-            label.font = font;
-            label.GetComponent<Renderer>().sharedMaterial = font.material;
-            label.fontSize = 42;
-            label.characterSize = 0.055f;
-            label.anchor = TextAnchor.MiddleCenter;
-            label.color = Color.black;
+            var pad = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            pad.name = "Display pad " + id;
+            pad.transform.position = instance.transform.position + Vector3.down * 0.015f;
+            pad.transform.localScale = new Vector3(1.8f, 0.045f, 1.6f);
+            pad.GetComponent<Renderer>().sharedMaterial = Material("Display Stone", new Color(0.84f, 0.85f, 0.76f));
+            UnityEngine.Object.DestroyImmediate(pad.GetComponent<Collider>());
             if (data.category == ItemCategory.Gear)
             {
                 string profilePath = Root + "/Equipment/" + id + ".asset";
@@ -124,6 +134,10 @@ public static class ItemWorkshopBuilder_TEMP
         var movementSettings = new SerializedObject(movement);
         movementSettings.FindProperty("font").objectReferenceValue = font;
         movementSettings.ApplyModifiedPropertiesWithoutUndo();
+        var cameraSettings = new SerializedObject(cameraObject.AddComponent<ItemWorkshopCamera_TEMP>());
+        cameraSettings.FindProperty("player").objectReferenceValue = player.transform;
+        cameraSettings.FindProperty("maxZoom").floatValue = camera.orthographicSize;
+        cameraSettings.ApplyModifiedPropertiesWithoutUndo();
         AddInventoryUI(inventory);
         var body = new GameObject("Player model TEMP").transform;
         body.SetParent(player.transform, false);
@@ -165,6 +179,7 @@ public static class ItemWorkshopBuilder_TEMP
         }
         material.color = color;
         material.SetFloat("_Metallic", metallic);
+        material.SetFloat("_Smoothness", 0.28f);
         EditorUtility.SetDirty(material);
         return material;
     }
@@ -181,115 +196,9 @@ public static class ItemWorkshopBuilder_TEMP
         return part.transform;
     }
 
-    private static void Box(Transform parent, string name, float x, float y, float z, float sx, float sy, float sz, Material material)
-        => Part(parent, name, PrimitiveType.Cube, new Vector3(x, y, z), new Vector3(sx, sy, sz), material);
-
-    private static void Ball(Transform parent, string name, float x, float y, float z, float sx, float sy, float sz, Material material)
-        => Part(parent, name, PrimitiveType.Sphere, new Vector3(x, y, z), new Vector3(sx, sy, sz), material);
-
-    private static void Disc(Transform parent, string name, float x, float y, float z, float radius, float halfHeight, Material material)
-        => Part(parent, name, PrimitiveType.Cylinder, new Vector3(x, y, z), new Vector3(radius, halfHeight, radius), material);
-
-    private static void Ring(Transform parent, float y, float radius, Material material)
+    private static void BuildModel(Transform model, string id)
     {
-        for (int i = 0; i < 20; i++)
-        {
-            float angle = i * Mathf.PI * 2 / 20;
-            var segment = Part(parent, "Ring segment", PrimitiveType.Cube,
-                new Vector3(Mathf.Sin(angle) * radius, y + Mathf.Cos(angle) * radius, 0), new Vector3(radius * 0.33f, 0.09f, 0.13f), material);
-            segment.localRotation = Quaternion.Euler(0, 0, -angle * Mathf.Rad2Deg);
-        }
-    }
-
-    private static void BuildModel(Transform m, string id)
-    {
-        switch (id)
-        {
-            case "acorn":
-                Ball(m, "Nut", 0, 0.4f, 0, 0.55f, 0.7f, 0.55f, brown);
-                Ball(m, "Cap", 0, 0.69f, 0, 0.66f, 0.25f, 0.66f, dark);
-                Disc(m, "Stem", 0, 0.86f, 0, 0.1f, 0.1f, brown); break;
-            case "chestnut":
-                Ball(m, "Chestnut", 0, 0.4f, 0, 0.85f, 0.65f, 0.75f, brown);
-                Ball(m, "Pale base", 0, 0.15f, -0.1f, 0.65f, 0.2f, 0.55f, cream); break;
-            case "mixed_nuts":
-                Box(m, "Pouch", 0, 0.45f, 0, 0.75f, 0.8f, 0.4f, red);
-                Box(m, "Sealed top", 0, 0.9f, 0, 0.85f, 0.12f, 0.12f, gold);
-                Ball(m, "Nut label", 0, 0.45f, -0.22f, 0.35f, 0.35f, 0.05f, cream); break;
-            case "screw":
-            case "nail":
-                Disc(m, "Shaft", 0, 0.4f, 0, 0.12f, 0.35f, metal);
-                Disc(m, "Head", 0, 0.8f, 0, 0.45f, 0.08f, metal);
-                if (id == "screw")
-                {
-                    Box(m, "Head slot", 0, 0.89f, 0, 0.3f, 0.01f, 0.05f, dark);
-                    for (int i = 0; i < 6; i++) Disc(m, "Thread", 0, 0.15f + i * 0.1f, 0, 0.22f, 0.02f, metal);
-                }
-                break;
-            case "cloth":
-                for (int i = 0; i < 3; i++) Box(m, "Fold", 0.02f * i, 0.1f + i * 0.1f, 0, 0.9f, 0.09f, 0.7f, blue);
-                Box(m, "Stitch", 0, 0.36f, -0.25f, 0.75f, 0.02f, 0.025f, cream); break;
-            case "cotton":
-                for (int i = 0; i < 7; i++) Ball(m, "Cotton puff", Mathf.Sin(i * 2f) * 0.3f, 0.3f + (i % 2) * 0.18f, Mathf.Cos(i * 2f) * 0.25f, 0.6f, 0.5f, 0.6f, cream);
-                break;
-            case "gold_watch":
-                Box(m, "Strap", 0, 0.1f, 0, 0.35f, 0.16f, 1.2f, brown);
-                Disc(m, "Case", 0, 0.24f, 0, 0.8f, 0.1f, gold);
-                Disc(m, "Dial", 0, 0.35f, 0, 0.65f, 0.02f, cream);
-                Box(m, "Minute hand", 0, 0.38f, 0.12f, 0.035f, 0.02f, 0.25f, dark);
-                Box(m, "Hour hand", 0.1f, 0.38f, 0, 0.2f, 0.02f, 0.035f, dark); break;
-            case "ring":
-                Ring(m, 0.45f, 0.32f, gold);
-                var gem = Part(m, "Gem", PrimitiveType.Cube, new Vector3(0, 0.87f, 0), Vector3.one * 0.25f, blue);
-                gem.localRotation = Quaternion.Euler(0, 45, 45); break;
-            case "picture_frame":
-                Box(m, "Picture", 0, 0.65f, 0.03f, 1.1f, 0.8f, 0.08f, blue);
-                Box(m, "Top", 0, 1.1f, 0, 1.4f, 0.15f, 0.18f, gold);
-                Box(m, "Bottom", 0, 0.2f, 0, 1.4f, 0.15f, 0.18f, gold);
-                for (int i = -1; i <= 1; i += 2) Box(m, "Side", i * 0.63f, 0.65f, 0, 0.15f, 0.9f, 0.18f, gold);
-                Ball(m, "Portrait", 0, 0.65f, -0.04f, 0.4f, 0.5f, 0.05f, cream); break;
-            case "jukebox":
-                Box(m, "Cabinet", 0, 0.65f, 0, 1.1f, 1.3f, 0.6f, brown);
-                Ball(m, "Arch", 0, 1.25f, 0, 1.1f, 0.7f, 0.6f, red);
-                Box(m, "Selection panel", 0, 0.9f, -0.32f, 0.8f, 0.35f, 0.04f, gold);
-                for (int i = 0; i < 5; i++) Box(m, "Speaker grille", 0, 0.25f + i * 0.1f, -0.32f, 0.8f, 0.04f, 0.04f, dark);
-                break;
-            case "turntable":
-                Box(m, "Deck", 0, 0.15f, 0, 1.25f, 0.3f, 0.9f, brown);
-                Disc(m, "Vinyl", -0.15f, 0.33f, 0, 0.8f, 0.02f, dark);
-                Disc(m, "Label", -0.15f, 0.36f, 0, 0.2f, 0.01f, red);
-                Box(m, "Tone arm", 0.4f, 0.4f, 0, 0.04f, 0.04f, 0.65f, metal); break;
-            case "mirror_ball":
-                Disc(m, "Stand", 0, 0.08f, 0, 0.7f, 0.06f, dark);
-                Disc(m, "Stem", 0, 0.35f, 0, 0.05f, 0.3f, metal);
-                Ball(m, "Mirror ball", 0, 0.9f, 0, 0.8f, 0.8f, 0.8f, metal);
-                for (int i = 0; i < 12; i++)
-                    Box(m, "Mirror tile", Mathf.Sin(i * Mathf.PI / 6) * 0.4f, 0.9f, Mathf.Cos(i * Mathf.PI / 6) * 0.4f, 0.12f, 0.18f, 0.12f, i % 2 == 0 ? blue : gold);
-                break;
-            case "jack_in_the_box":
-                Box(m, "Box", 0, 0.35f, 0, 0.8f, 0.7f, 0.8f, red);
-                Box(m, "Lid", 0, 0.85f, 0.4f, 0.85f, 0.8f, 0.1f, gold);
-                for (int i = 0; i < 4; i++) Disc(m, "Spring", 0, 0.8f + i * 0.08f, 0, 0.2f, 0.025f, metal);
-                Ball(m, "Surprise face", 0, 1.2f, 0, 0.4f, 0.4f, 0.4f, cream); break;
-            case "game_console":
-                Box(m, "Console", 0, 0.4f, 0, 1.2f, 0.65f, 0.2f, dark);
-                Box(m, "Screen", 0, 0.45f, -0.11f, 0.7f, 0.4f, 0.02f, blue);
-                Box(m, "D pad vertical", -0.47f, 0.4f, -0.12f, 0.05f, 0.18f, 0.02f, cream);
-                Box(m, "D pad horizontal", -0.47f, 0.4f, -0.12f, 0.18f, 0.05f, 0.02f, cream);
-                Ball(m, "Button", 0.47f, 0.4f, -0.12f, 0.13f, 0.13f, 0.04f, red); break;
-            default:
-                bool boots = id == "boots_of_swiftness";
-                var color = boots ? blue : id == "quiet_shoes" ? dark : red;
-                for (int i = -1; i <= 1; i += 2)
-                {
-                    Ball(m, "Toe", i * 0.24f, 0.18f, -0.16f, 0.38f, 0.3f, 0.72f, color);
-                    Box(m, "Sole", i * 0.24f, 0.06f, -0.05f, 0.4f, 0.1f, 0.8f, cream);
-                    Box(m, "Upper", i * 0.24f, boots ? 0.43f : 0.26f, 0.18f, 0.32f, boots ? 0.65f : 0.3f, 0.35f, color);
-                    for (int lace = 0; lace < 3; lace++) Box(m, "Lace", i * 0.24f, 0.33f, -0.2f + lace * 0.1f, 0.25f, 0.025f, 0.03f, gold);
-                    if (id == "squeaky_shoes") Ball(m, "Squeaker", i * 0.24f, 0.35f, -0.35f, 0.13f, 0.1f, 0.13f, gold);
-                }
-                break;
-        }
+        ItemWorkshopModels_TEMP.Build(model, id);
     }
 
     private static AudioClip CreateStepClip(string name, float frequency, float slide)
