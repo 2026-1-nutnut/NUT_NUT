@@ -16,6 +16,7 @@ public class PlayerController : MonoBehaviour
 
     private CharacterController character;
     private PlayerInputReader inputReader;
+    private ItemEquipment equipment;
     private float nextDashTime;
     private readonly RaycastHit[] groundHits = new RaycastHit[8];
 
@@ -55,6 +56,7 @@ public class PlayerController : MonoBehaviour
     {
         character = GetComponent<CharacterController>();
         inputReader = GetComponent<PlayerInputReader>();
+        equipment = GetComponent<ItemEquipment>();
         AirborneSpeed = moveSpeed;
         Machine = new StateMachine<PlayerController>();
         Machine.Register(new PlayerGroundedState(this));
@@ -115,7 +117,13 @@ public class PlayerController : MonoBehaviour
 
     private void Move(Vector3 horizontalVelocity, float deltaTime, float verticalMoveVelocity)
     {
+        if (equipment == null) equipment = GetComponent<ItemEquipment>();
+        var activeEquipment = equipment != null && equipment.isActiveAndEnabled ? equipment : null;
+        if (activeEquipment != null) horizontalVelocity *= activeEquipment.SpeedMultiplier;
+        var before = transform.position;
         var flags = character.Move((horizontalVelocity + Vector3.up * verticalMoveVelocity) * deltaTime);
+        if (activeEquipment != null)
+            activeEquipment.RecordMovement(Vector3.ProjectOnPlane(transform.position - before, Vector3.up).magnitude);
         if ((flags & CollisionFlags.Above) != 0 && VerticalVelocity > 0f)
             VerticalVelocity = 0f;
 

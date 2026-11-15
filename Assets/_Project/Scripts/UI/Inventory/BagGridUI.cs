@@ -38,6 +38,11 @@ public sealed class BagGridUI : MonoBehaviour
     private bool dropToPouch;
     private BagSlotUI pouchDragView;
     private RectTransform dropHint;
+    private RectTransform scrollViewport;
+    private RectTransform scrollFrame;
+    private ScrollRect scrollRect;
+    private Scrollbar horizontalScrollbar;
+    private Scrollbar verticalScrollbar;
 
     private void Update()
     {
@@ -182,7 +187,8 @@ public sealed class BagGridUI : MonoBehaviour
         Vector2 freePosition = ScreenLocal(lastPointerPosition) - grabOffset;
         dropPosition = new Vector2Int(Mathf.RoundToInt(freePosition.x / Pitch.x), Mathf.RoundToInt(freePosition.y / Pitch.y));
         dropToPouch = pouchSlot != null && pouchSlot.Contains(lastPointerPosition, eventCamera);
-        bool insideGrid = RectTransformUtility.RectangleContainsScreenPoint((RectTransform)transform, lastPointerPosition, eventCamera);
+        bool insideGrid = RectTransformUtility.RectangleContainsScreenPoint((RectTransform)transform, lastPointerPosition, eventCamera) &&
+            (scrollViewport == null || RectTransformUtility.RectangleContainsScreenPoint(scrollViewport, lastPointerPosition, eventCamera));
         validDrop = dropToPouch ? (dragFromPouch || inventory.CanMoveToPouch(dragOrigin.Id)) :
             insideGrid && (dragFromPouch ? inventory.CanMoveFromPouch(dropPosition, dragRotated) :
                 inventory.CanMove(dragOrigin.Id, dropPosition, dragRotated));
@@ -344,9 +350,8 @@ public sealed class BagGridUI : MonoBehaviour
         var rect = (RectTransform)transform;
         rect.sizeDelta = new Vector2(width * cellSize.x + Mathf.Max(0, width - 1) * spacing.x,
             height * cellSize.y + Mathf.Max(0, height - 1) * spacing.y);
-        float fitX = Mathf.Max(1f, maxDisplaySize.x) / Mathf.Max(1f, rect.sizeDelta.x);
-        float fitY = Mathf.Max(1f, maxDisplaySize.y) / Mathf.Max(1f, rect.sizeDelta.y);
-        rect.localScale = Vector3.one * Mathf.Min(1f, Mathf.Min(fitX, fitY));
+        rect.localScale = Vector3.one;
+        ConfigureScrolling(rect);
         if (slotPrefab == null)
             return;
         for (int i = 0; i < width * height; i++)
@@ -355,5 +360,98 @@ public sealed class BagGridUI : MonoBehaviour
             slot.name = $"BagSlot_TEMP_{i % width}_{i / width}";
             slots.Add(slot);
         }
+    }
+
+    private void ConfigureScrolling(RectTransform content)
+    {
+        Vector2 displaySize = Vector2.Min(content.sizeDelta, maxDisplaySize);
+        bool needsHorizontal = content.sizeDelta.x > displaySize.x;
+        bool needsVertical = content.sizeDelta.y > displaySize.y;
+        if (scrollFrame == null && !needsHorizontal && !needsVertical) return;
+
+        if (scrollFrame == null)
+        {
+            var frameObject = new GameObject("BagScrollFrame", typeof(RectTransform), typeof(ScrollRect));
+            scrollFrame = (RectTransform)frameObject.transform;
+            scrollFrame.SetParent(content.parent, false);
+            scrollFrame.SetSiblingIndex(content.GetSiblingIndex());
+            scrollFrame.anchorMin = content.anchorMin;
+            scrollFrame.anchorMax = content.anchorMax;
+            scrollFrame.pivot = content.pivot;
+            scrollFrame.anchoredPosition = content.anchoredPosition;
+
+            var viewportObject = new GameObject("Viewport", typeof(RectTransform), typeof(Image), typeof(RectMask2D));
+            scrollViewport = (RectTransform)viewportObject.transform;
+            scrollViewport.SetParent(scrollFrame, false);
+            scrollViewport.anchorMin = Vector2.zero;
+            scrollViewport.anchorMax = Vector2.one;
+            viewportObject.GetComponent<Image>().color = new Color(1f, 1f, 1f, 0.01f);
+
+            content.SetParent(scrollViewport, false);
+            content.anchorMin = content.anchorMax = content.pivot = new Vector2(0f, 1f);
+            content.anchoredPosition = Vector2.zero;
+            scrollRect = frameObject.GetComponent<ScrollRect>();
+            scrollRect.content = content;
+            scrollRect.viewport = scrollViewport;
+            scrollRect.movementType = ScrollRect.MovementType.Clamped;
+            scrollRect.inertia = false;
+            scrollRect.scrollSensitivity = 32f;
+            scrollRect.onValueChanged.AddListener(OnGridScrolled);
+            horizontalScrollbar = CreateScrollbar("Horizontal scrollbar", false);
+            verticalScrollbar = CreateScrollbar("Vertical scrollbar", true);
+            scrollRect.horizontalScrollbar = horizontalScrollbar;
+            scrollRect.verticalScrollbar = verticalScrollbar;
+        }
+
+        const float thickness = 14f;
+        scrollFrame.sizeDelta = displaySize;
+        // Either scrollbar reduces the other axis's available viewport area.
+        needsHorizontal |= needsVertical && content.sizeDelta.x > displaySize.x - thickness;
+        needsVertical |= needsHorizontal && content.sizeDelta.y > displaySize.y - thickness;
+        scrollViewport.offsetMin = new Vector2(0f, needsHorizontal ? thickness : 0f);
+        scrollViewport.offsetMax = new Vector2(needsVertical ? -thickness : 0f, 0f);
+        horizontalScrollbar.gameObject.SetActive(needsHorizontal);
+        verticalScrollbar.gameObject.SetActive(needsVertical);
+        scrollRect.horizontal = needsHorizontal;
+        scrollRect.vertical = needsVertical;
+        ((RectTransform)horizontalScrollbar.transform).offsetMax = new Vector2(needsVertical ? -thickness : 0f, thickness);
+        ((RectTransform)verticalScrollbar.transform).offsetMin = new Vector2(-thickness, needsHorizontal ? thickness : 0f);
+        content.anchoredPosition = Vector2.zero;
+        scrollRect.StopMovement();
+    }
+
+    private Scrollbar CreateScrollbar(string name, bool vertical)
+    {
+        var barObject = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Scrollbar));
+        var barRect = (RectTransform)barObject.transform;
+        barRect.SetParent(scrollFrame, false);
+        barRect.anchorMin = vertical ? new Vector2(1f, 0f) : Vector2.zero;
+        barRect.anchorMax = vertical ? Vector2.one : new Vector2(1f, 0f);
+        barRect.offsetMin = vertical ? new Vector2(-14f, 0f) : Vector2.zero;
+        barRect.offsetMax = vertical ? Vector2.zero : new Vector2(0f, 14f);
+        barObject.GetComponent<Image>().color = new Color(0.78f, 0.72f, 0.59f, 0.65f);
+
+        var track = new GameObject("Sliding area", typeof(RectTransform)).GetComponent<RectTransform>();
+        track.SetParent(barRect, false);
+        track.anchorMin = Vector2.zero;
+        track.anchorMax = Vector2.one;
+        track.offsetMin = Vector2.one * 2f;
+        track.offsetMax = Vector2.one * -2f;
+        var handle = new GameObject("Handle", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
+        handle.SetParent(track, false);
+        handle.anchorMin = Vector2.zero;
+        handle.anchorMax = Vector2.one;
+        handle.offsetMin = handle.offsetMax = Vector2.zero;
+        handle.GetComponent<Image>().color = new Color(0.35f, 0.49f, 0.39f);
+        var scrollbar = barObject.GetComponent<Scrollbar>();
+        scrollbar.handleRect = handle;
+        scrollbar.targetGraphic = handle.GetComponent<Image>();
+        scrollbar.direction = vertical ? Scrollbar.Direction.BottomToTop : Scrollbar.Direction.LeftToRight;
+        return scrollbar;
+    }
+
+    private void OnGridScrolled(Vector2 position)
+    {
+        if (IsDragging) UpdateDragPreview();
     }
 }

@@ -7,18 +7,13 @@ public sealed class PlayerInteractor : MonoBehaviour
 {
     [SerializeField, Min(0.01f)] private float interactRadius = 1.5f;
     [SerializeField] private LayerMask itemMask = ~0;
-    [SerializeField, Min(0.01f)] private float minPickupTime = 0.3f;
-    [SerializeField, Min(0f)] private float weightTimePerUnit = 0.5f;
-    [SerializeField, Tooltip("TEMP: show the pickup target and progress without a UI canvas.")]
+    [SerializeField, Tooltip("TEMP: show the pickup target without a UI canvas.")]
     private bool showDebugPrompt = true;
 
     private readonly Collider[] nearbyColliders = new Collider[128];
     private InputAction interactAction;
     private WorldItem pickingTarget;
     private ItemData pickingItem;
-    private float pickupStartedAt;
-    private float pickupDuration;
-    private bool requiresRelease;
     private bool reportedFullBuffer;
 
     public WorldItem Target { get; private set; }
@@ -35,7 +30,6 @@ public sealed class PlayerInteractor : MonoBehaviour
         if (interactAction == null)
             interactAction = new InputAction("Pickup", InputActionType.Button, "<Keyboard>/e");
         interactAction.Enable();
-        requiresRelease = false;
     }
 
     private void OnDisable()
@@ -43,7 +37,6 @@ public sealed class PlayerInteractor : MonoBehaviour
         interactAction?.Disable();
         ResetPickup();
         SetTarget(null);
-        requiresRelease = false;
     }
 
     private void OnDestroy() => interactAction?.Dispose();
@@ -57,27 +50,7 @@ public sealed class PlayerInteractor : MonoBehaviour
             SetTarget(nearest);
         }
 
-        if (!interactAction.IsPressed())
-        {
-            requiresRelease = false;
-            ResetPickup();
-            return;
-        }
-
-        if (IsPicking)
-        {
-            if (pickingTarget == null || !pickingTarget.isActiveAndEnabled ||
-                pickingTarget.Item != pickingItem)
-            {
-                ResetPickup();
-                return;
-            }
-
-            SetProgress(Mathf.Clamp01((Time.time - pickupStartedAt) / pickupDuration));
-            if (Progress >= 1f)
-                CompletePickup();
-        }
-        else if (!requiresRelease && Target != null)
+        if (interactAction.WasPressedThisFrame() && Target != null)
         {
             BeginPickup();
         }
@@ -126,8 +99,7 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     private void BeginPickup()
     {
-        // One attempt per hold, including failures and target-change cancellations.
-        requiresRelease = true;
+        // Each press attempts one item, including inventory rejection.
         ItemData item = Target.Item;
         IInventory inventory = InventoryProvider.Current;
         if (inventory == null)
@@ -143,10 +115,9 @@ public sealed class PlayerInteractor : MonoBehaviour
 
         pickingTarget = Target;
         pickingItem = item;
-        pickupDuration = Mathf.Max(minPickupTime, item.openTime + item.weight * weightTimePerUnit);
-        pickupStartedAt = Time.time;
         IsPicking = true;
-        SetProgress(0f);
+        SetProgress(1f);
+        CompletePickup();
     }
 
     private void CompletePickup()
@@ -154,6 +125,11 @@ public sealed class PlayerInteractor : MonoBehaviour
         WorldItem worldItem = pickingTarget;
         ItemData item = pickingItem;
         IsPicking = false;
+        if (worldItem == null || !worldItem.isActiveAndEnabled || worldItem.Item != item)
+        {
+            ResetPickup();
+            return;
+        }
         IInventory inventory = InventoryProvider.Current;
         if (inventory == null)
         {
@@ -213,8 +189,6 @@ public sealed class PlayerInteractor : MonoBehaviour
     private void OnValidate()
     {
         interactRadius = Mathf.Max(0.01f, interactRadius);
-        minPickupTime = Mathf.Max(0.01f, minPickupTime);
-        weightTimePerUnit = Mathf.Max(0f, weightTimePerUnit);
     }
 
     private void OnGUI()
@@ -222,8 +196,7 @@ public sealed class PlayerInteractor : MonoBehaviour
         // TEMP feedback for Sandbox/manual verification; replace through the events later.
         if (!showDebugPrompt || Target == null || Target.Item == null)
             return;
-        string instruction = requiresRelease && !IsPicking ? "Release E, then hold E" : "Hold E";
         GUI.Box(new Rect(16f, 70f, 440f, 56f),
-            $"TEMP Pickup: {Target.Item.displayName}\n{instruction} | {Progress:P0}");
+            $"TEMP Pickup: {Target.Item.displayName}\nPress E to pick up");
     }
 }
