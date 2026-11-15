@@ -45,6 +45,22 @@ public class TownPlayerTemp : MonoBehaviour
         }
     }
 
+    // 순간 이동(둥지 출입, 취침 후 기상). CharacterController가 켜진 채로 위치를 바꾸면 되돌아갈 수 있어
+    // 잠시 끄고 옮긴 뒤 다시 켠다. 낙하 속도는 0으로 초기화한다.
+    public void Teleport(Vector3 position, Quaternion rotation)
+    {
+        if (controller == null)
+        {
+            controller = GetComponent<CharacterController>();
+        }
+
+        bool wasEnabled = controller.enabled;
+        controller.enabled = false;
+        transform.SetPositionAndRotation(position, rotation);
+        controller.enabled = wasEnabled;
+        verticalVelocity = 0f;
+    }
+
     private void OnDisable()
     {
         // 디버그로 건 잠금이 남지 않게 한다.
