@@ -178,8 +178,9 @@ public class ShopController : MonoBehaviour
         {
             Toggle();
         }
-        else if (isOpen && keyboard.escapeKey.wasPressedThisFrame)
+        else if (isOpen && keyboard.escapeKey.wasPressedThisFrame && !DebugPanel_TEMP.BlocksEscape)
         {
+            // TEMP 디버그 패널이 열려 있으면 Esc는 디버그 패널이 먼저 닫는다.
             Close();
         }
     }

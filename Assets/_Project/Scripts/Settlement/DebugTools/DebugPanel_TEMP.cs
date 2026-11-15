@@ -1,0 +1,364 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+
+// TEMP: 마을 테스트용 디버그 패널. F1로 열고 닫으며 아이템 추가와 도토리 추가만 한다.
+// 인벤토리는 InventoryProvider.Current(IInventory)로만 접근한다(PlayerInventory/GridInventory 직접 참조 금지).
+// 고정 UI는 DebugCanvas_TEMP(에디터 메뉴 NutNut > Town > Setup Debug Panel (TEMP))이고 아이템 행만 실행 중에 만든다.
+// 릴리스 빌드에서는 Awake에서 스스로 꺼진다. 테스트가 끝나면 DebugCanvas_TEMP와 함께 지운다.
+public class DebugPanel_TEMP : MonoBehaviour
+{
+    private static int openCount;
+    private static int escapeClosedFrame = -1;
+
+    [Header("루트")]
+    [SerializeField] private GameObject panelRoot;
+
+    [Header("도토리")]
+    [SerializeField] private Text acornText;
+    [SerializeField] private Button add10Button;
+    [SerializeField] private Button add100Button;
+    [SerializeField] private Button add1000Button;
+    [SerializeField] private Button zeroButton;
+
+    [Header("아이템 (에디터 메뉴가 Data/Items, Data/Shop의 ItemData로 채운다)")]
+    [SerializeField] private ItemData[] items;
+    [SerializeField] private RectTransform listContent;
+    [SerializeField, Min(20f)] private float rowHeight = 56f;
+
+    [Header("기타")]
+    [SerializeField] private Text statusText;
+    [SerializeField] private Button closeButton;
+    [SerializeField] private Font font;
+
+    [Header("문구")]
+    [SerializeField] private string noInventoryMessage = "인벤토리 없음 (InventoryProvider.Current = null)";
+    [SerializeField] private string bagFullMessage = "가방 공간 없음";
+    [SerializeField] private string pouchFullMessage = "볼주머니가 이미 차 있음";
+
+    private bool isOpen;
+    private bool holdsLock;
+    private bool rowsBuilt;
+    private int shownAcorns = int.MinValue;
+
+    // 디버그 패널이 열려 있거나 이번 프레임에 Esc로 닫혔으면 true. 다른 패널은 이때 Esc를 무시한다.
+    public static bool BlocksEscape => openCount > 0 || escapeClosedFrame == Time.frameCount;
+
+    public bool IsOpen => isOpen;
+
+    public void Open()
+    {
+        if (isOpen)
+        {
+            return;
+        }
+
+        isOpen = true;
+        openCount++;
+        if (!holdsLock)
+        {
+            holdsLock = true;
+            TownInputLock.Lock();
+        }
+
+        BuildRows();
+        SetStatus(InventoryProvider.Current == null ? noInventoryMessage : string.Empty);
+        shownAcorns = int.MinValue;
+        RefreshAcorns();
+        if (panelRoot != null)
+        {
+            panelRoot.SetActive(true);
+        }
+    }
+
+    public void Close()
+    {
+        if (!isOpen)
+        {
+            return;
+        }
+
+        isOpen = false;
+        openCount = Mathf.Max(0, openCount - 1);
+        if (panelRoot != null)
+        {
+            panelRoot.SetActive(false);
+        }
+
+        if (holdsLock)
+        {
+            holdsLock = false;
+            TownInputLock.Unlock();
+        }
+    }
+
+    private void Awake()
+    {
+        if (panelRoot != null)
+        {
+            panelRoot.SetActive(false);
+        }
+
+        // 릴리스 빌드 보호: 개발 빌드/에디터가 아니면 패널을 쓰지 않는다.
+        if (!Debug.isDebugBuild)
+        {
+            enabled = false;
+            return;
+        }
+
+        if (font == null)
+        {
+            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        }
+
+        Bind(add10Button, () => AddAcorns(10));
+        Bind(add100Button, () => AddAcorns(100));
+        Bind(add1000Button, () => AddAcorns(1000));
+        Bind(zeroButton, ZeroAcorns);
+        Bind(closeButton, Close);
+    }
+
+    private void OnDisable()
+    {
+        Close();
+    }
+
+    private void Update()
+    {
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard != null)
+        {
+            if (keyboard.f1Key.wasPressedThisFrame)
+            {
+                if (isOpen)
+                {
+                    Close();
+                }
+                else
+                {
+                    Open();
+                }
+            }
+            else if (isOpen && keyboard.escapeKey.wasPressedThisFrame)
+            {
+                // 같은 프레임에 다른 패널이 Esc로 닫히지 않게 표시해 둔다.
+                escapeClosedFrame = Time.frameCount;
+                Close();
+            }
+        }
+
+        if (isOpen)
+        {
+            RefreshAcorns();
+        }
+    }
+
+    private void AddAcorns(int amount)
+    {
+        IInventory inventory = InventoryProvider.Current;
+        if (inventory == null)
+        {
+            SetStatus(noInventoryMessage);
+            return;
+        }
+
+        inventory.AddAcorns(amount);
+        SetStatus($"도토리 +{amount} → {inventory.Acorns}");
+        RefreshAcorns();
+    }
+
+    private void ZeroAcorns()
+    {
+        IInventory inventory = InventoryProvider.Current;
+        if (inventory == null)
+        {
+            SetStatus(noInventoryMessage);
+            return;
+        }
+
+        if (inventory.Acorns > 0)
+        {
+            inventory.SpendAcorns(inventory.Acorns);
+        }
+
+        SetStatus($"도토리 0으로 → {inventory.Acorns}");
+        RefreshAcorns();
+    }
+
+    private void AddItem(ItemData item)
+    {
+        IInventory inventory = InventoryProvider.Current;
+        if (inventory == null)
+        {
+            SetStatus(noInventoryMessage);
+            return;
+        }
+
+        if (item == null)
+        {
+            return;
+        }
+
+        SetStatus(inventory.TryAdd(item) ? $"가방 +1 {ItemName(item)}" : bagFullMessage);
+    }
+
+    private void SetPouch(ItemData item)
+    {
+        IInventory inventory = InventoryProvider.Current;
+        if (inventory == null)
+        {
+            SetStatus(noInventoryMessage);
+            return;
+        }
+
+        if (item == null)
+        {
+            return;
+        }
+
+        if (inventory.GetPouch() != null)
+        {
+            SetStatus(pouchFullMessage);
+            return;
+        }
+
+        SetStatus(inventory.TrySetPouch(item) ? $"볼주머니 ← {ItemName(item)}" : pouchFullMessage);
+    }
+
+    private void RefreshAcorns()
+    {
+        if (acornText == null)
+        {
+            return;
+        }
+
+        IInventory inventory = InventoryProvider.Current;
+        int acorns = inventory != null ? inventory.Acorns : -1;
+        if (acorns == shownAcorns)
+        {
+            return;
+        }
+
+        shownAcorns = acorns;
+        acornText.text = inventory != null ? $"도토리 {acorns}" : "도토리 -";
+    }
+
+    private void SetStatus(string message)
+    {
+        if (statusText != null)
+        {
+            statusText.text = message ?? string.Empty;
+        }
+    }
+
+    private void BuildRows()
+    {
+        if (rowsBuilt || listContent == null)
+        {
+            return;
+        }
+
+        rowsBuilt = true;
+        int count = items != null ? items.Length : 0;
+        int row = 0;
+        for (int i = 0; i < count; i++)
+        {
+            ItemData item = items[i];
+            if (item == null)
+            {
+                continue;
+            }
+
+            CreateRow(item, row);
+            row++;
+        }
+
+        listContent.sizeDelta = new Vector2(listContent.sizeDelta.x, row * rowHeight);
+    }
+
+    private void CreateRow(ItemData item, int index)
+    {
+        var rowObject = new GameObject($"Row_{index}", typeof(RectTransform), typeof(Image));
+        var rect = (RectTransform)rowObject.transform;
+        rect.SetParent(listContent, false);
+        rect.anchorMin = new Vector2(0f, 1f);
+        rect.anchorMax = new Vector2(1f, 1f);
+        rect.pivot = new Vector2(0.5f, 1f);
+        rect.offsetMin = new Vector2(6f, -(index + 1) * rowHeight + 3f);
+        rect.offsetMax = new Vector2(-6f, -index * rowHeight - 3f);
+        rowObject.GetComponent<Image>().color = index % 2 == 0
+            ? new Color(0.2f, 0.2f, 0.22f, 0.95f)
+            : new Color(0.16f, 0.16f, 0.18f, 0.95f);
+
+        CreateText(rect, ItemName(item), 12f, 330f, TextAnchor.MiddleLeft);
+        CreateText(rect, item.category.ToString(), 350f, 120f, TextAnchor.MiddleLeft);
+        CreateText(rect, $"원가 {item.baseValue}", 475f, 130f, TextAnchor.MiddleLeft);
+        CreateButton(rect, "+1", 615f, 70f, () => AddItem(item));
+        CreateButton(rect, "주머니", 695f, 100f, () => SetPouch(item));
+    }
+
+    private Text CreateText(RectTransform parent, string value, float x, float width, TextAnchor anchor)
+    {
+        var textObject = new GameObject("Text", typeof(RectTransform), typeof(Text));
+        var textRect = (RectTransform)textObject.transform;
+        textRect.SetParent(parent, false);
+        textRect.anchorMin = new Vector2(0f, 0f);
+        textRect.anchorMax = new Vector2(0f, 1f);
+        textRect.pivot = new Vector2(0f, 0.5f);
+        textRect.anchoredPosition = new Vector2(x, 0f);
+        textRect.sizeDelta = new Vector2(width, 0f);
+        Text text = textObject.GetComponent<Text>();
+        text.font = font;
+        text.fontSize = 24;
+        text.alignment = anchor;
+        text.color = Color.white;
+        text.raycastTarget = false;
+        text.horizontalOverflow = HorizontalWrapMode.Wrap;
+        text.verticalOverflow = VerticalWrapMode.Truncate;
+        text.text = value;
+        return text;
+    }
+
+    private void CreateButton(RectTransform parent, string label, float x, float width, UnityEngine.Events.UnityAction action)
+    {
+        var buttonObject = new GameObject($"Button_{label}", typeof(RectTransform), typeof(Image), typeof(Button));
+        var buttonRect = (RectTransform)buttonObject.transform;
+        buttonRect.SetParent(parent, false);
+        buttonRect.anchorMin = buttonRect.anchorMax = new Vector2(0f, 0.5f);
+        buttonRect.pivot = new Vector2(0f, 0.5f);
+        buttonRect.anchoredPosition = new Vector2(x, 0f);
+        buttonRect.sizeDelta = new Vector2(width, rowHeight - 14f);
+        var image = buttonObject.GetComponent<Image>();
+        image.color = new Color(0.35f, 0.45f, 0.3f);
+        var button = buttonObject.GetComponent<Button>();
+        button.targetGraphic = image;
+        button.onClick.AddListener(action);
+        Text text = CreateText(buttonRect, label, 0f, width, TextAnchor.MiddleCenter);
+        var textRect = (RectTransform)text.transform;
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        textRect.offsetMin = Vector2.zero;
+        textRect.offsetMax = Vector2.zero;
+    }
+
+    private static string ItemName(ItemData item)
+    {
+        return string.IsNullOrEmpty(item.displayName) ? item.name : item.displayName;
+    }
+
+    private static void Bind(Button button, UnityEngine.Events.UnityAction action)
+    {
+        if (button != null)
+        {
+            button.onClick.AddListener(action);
+        }
+    }
+
+    // 도메인 리로드를 끈 설정에서도 Play마다 깨끗하게 시작한다.
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        openCount = 0;
+        escapeClosedFrame = -1;
+    }
+}

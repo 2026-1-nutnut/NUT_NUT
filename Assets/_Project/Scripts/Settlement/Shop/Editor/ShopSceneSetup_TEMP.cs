@@ -313,7 +313,7 @@ public static class ShopSceneSetup_TEMP
         RectTransform right = Box("RightArea_TEMP", panel, new Vector2(290f, 0f), new Vector2(1240f, 980f), new Color(0.14f, 0.12f, 0.1f, 0.95f));
 
         // 좌측 상단 카테고리.
-        Button sellCategory = TextButton("Category_Sell", right, "매입", new Vector2(-545f, 440f), new Vector2(130f, 64f), 34);
+        Button sellCategory = TextButton("Category_Sell", right, "판매", new Vector2(-545f, 440f), new Vector2(130f, 64f), 34);
         Button buyCategory = TextButton("Category_Buy", right, "구입", new Vector2(-405f, 440f), new Vector2(130f, 64f), 34);
         RectTransform buyTabs = Empty("BuyTabs", right, new Vector2(-400f, 370f), new Vector2(420f, 56f));
         Button gearTab = TextButton("Tab_Gear", buyTabs, "약탈 아이템", new Vector2(-105f, 0f), new Vector2(200f, 52f), 28);
