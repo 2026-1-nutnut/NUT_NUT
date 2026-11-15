@@ -40,9 +40,9 @@
   - `TryPurchase(NestUpgradeData upgrade, out string reason)`: 다음 레벨의 비용을 낸다. **전부 성공하거나 아무것도 바뀌지 않아야 한다.** 도토리를 먼저 쓰고 재료 제거가 실패하면 도토리를 되돌리는 방식이 아니라, **모든 조건을 먼저 확인한 뒤** 도토리 차감과 재료 제거를 실행한다. 성공하면 `NestState`의 레벨을 올린다.
   - 재료는 `IInventory.Remove(item)`을 개수만큼 호출해 제거한다.
 - 업그레이드 에셋 2개 (`Data/Nest/`):
-  - 창고 확장: `maxLevel` 2, 단계별 도토리 비용과 재료(기존 `Data/Items/TEMP_Test*` 중 `Material` 아이템 사용), `effectValue`는 추가 창고 칸 수
-  - 지붕 수리: `maxLevel` 1, 도토리 비용과 재료, `effectValue`는 1(수리됨)
-  - 비용과 효과값은 **임시 초기 값**이며 총명의 아이템 기획 후 조정한다. 에셋 이름에 TEMP를 표시한다.
+  - 창고 확장: `maxLevel` 2, 단계별 도토리 비용과 재료(총명님이 `Data/Items/`에 올린 실제 수리 재료 `Item_screw`(나사)와 `Item_nail`(못)를 **참조만** 한다), `effectValue`는 추가 창고 칸 수. 초기 값: 1단계 도토리 100 + 나사 2 + 못 2(효과값 2), 2단계 도토리 200 + 나사 4 + 못 4(효과값 4)
+  - 지붕 수리: `maxLevel` 1, 도토리 비용과 재료, `effectValue`는 1(수리됨). 초기 값: 도토리 150 + `Item_cloth`(헝겊) 2 + `Item_cotton`(솜) 2
+  - 비용과 효과값은 **임시 초기 값**이다(밸런스는 이후 조정). 재료는 에셋 참조이므로 총명님이 아이템 값을 바꿔도 업그레이드 에셋은 그대로 쓴다. `Data/Items/`의 에셋은 읽기만 하고 수정하지 않는다. 업그레이드 에셋 이름에 TEMP를 표시한다.
 - 효과는 **값 조회만** 제공한다: `NestUpgradeData.GetEffect(int level)`. 실제로 창고 용량이나 취침 이벤트에 반영하는 일은 이후 단계다.
 - 확인용 `NestPurchaseDebug_TEMP` (`MonoBehaviour`, 컨텍스트 메뉴 시나리오): 업그레이드를 구매 시도하고 결과와 사유를 콘솔에 기록한다. 이름과 주석에 TEMP를 표시한다.
 
@@ -67,7 +67,7 @@
   10. 구매 코드가 `PlayerInventory`·`GridInventory`를 직접 참조하지 않는다.
   11. 콘솔에 의도한 실패 로그 외의 오류·경고가 없다.
 - 검증 방법(에디터 재생, 테스트, 수동 확인 등):
-  - Unity MCP로 Play하고 임시 `PlayerInventory`(검증용, 저장하지 않음)에 도토리와 재료를 넣어 시나리오를 실행한다. 결과와 도토리·재료 수치를 보고서에 붙인다.
+  - Unity MCP로 Play하고 임시 `PlayerInventory`(검증용, 저장하지 않음)에 도토리와 재료를 넣어 시나리오를 실행한다. `03_Settlement`의 F1 디버그 패널로 도토리와 재료(`Item_screw` 등)를 넣어도 된다(씬은 저장하거나 변경하지 않는다). 결과와 도토리·재료 수치를 보고서에 붙인다.
   - **CLI 컴파일 통과만으로 검증으로 보고하지 않는다.**
 
 ## SM 결정이 필요한 항목
@@ -99,7 +99,7 @@ NutNut 프로젝트 병현 2주차 W2-1(둥지 상태와 업그레이드 구매 
 - Scripts/Settlement/Nest/: NestUpgradeData(ScriptableObject: id, displayName, description, maxLevel, 단계별 acornCost + materials(ItemData, count), effectValue, GetEffect(level)), NestState(레벨 보관, OnUpgradeLevelChanged), NestStateProvider(정적, SubsystemRegistration 초기화), NestUpgradeService(CanPurchase / TryPurchase).
 - TryPurchase 는 모든 조건(최대 레벨, 인벤토리 존재, 도토리, 재료)을 먼저 확인한 뒤 SpendAcorns 와 Remove 를 실행. 부분 차감 금지. 실패 시 사유 문자열을 돌려준다.
 - 인벤토리는 InventoryProvider.Current(IInventory)로만 접근. PlayerInventory/GridInventory 직접 참조 금지.
-- Data/Nest/ 에 업그레이드 에셋 2개(창고 확장 maxLevel 2, 지붕 수리 maxLevel 1, TEMP 비용·재료는 Data/Items/TEMP_Test* 사용). 확인용 NestPurchaseDebug_TEMP(컨텍스트 메뉴 시나리오).
+- Data/Nest/ 에 업그레이드 에셋 2개(창고 확장 maxLevel 2, 지붕 수리 maxLevel 1, 초기 비용·재료는 Data/Items 의 실제 수리 재료를 참조만 한다(수정 금지): 창고 확장 1단계 도토리 100 + Item_screw 2 + Item_nail 2(효과값 2), 2단계 도토리 200 + Item_screw 4 + Item_nail 4(효과값 4) / 지붕 수리 도토리 150 + Item_cloth 2 + Item_cotton 2(효과값 1)). 확인용 NestPurchaseDebug_TEMP(컨텍스트 메뉴 시나리오).
 
 [범위 밖]
 - 01_Nest 씬 수정, 상호작용·UI, 창고, 취침 이벤트, 효과를 게임에 반영, 월세, 상점 로직
