@@ -58,6 +58,20 @@ public class TownCamera : MonoBehaviour
         ApplyProjection();
     }
 
+    // 순간 이동 직후 보간 없이 대상 위치로 바로 옮긴다(먼 거리를 훑으며 따라가지 않게).
+    public void Snap()
+    {
+        if (target == null)
+        {
+            return;
+        }
+
+        focusPoint = target.position + targetOffset;
+        focusVelocity = Vector3.zero;
+        hasFocus = true;
+        ApplyPose(focusPoint);
+    }
+
     // 에디터에서 값을 바꿀 때도 씬 뷰에서 바로 확인할 수 있게 한 번 적용한다.
     private void OnValidate()
     {
