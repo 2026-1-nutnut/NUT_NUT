@@ -3,8 +3,10 @@ using UnityEngine;
 public class PlayerGroundedState : State<PlayerController>
 {
     private readonly PlayerPusher pusher;
+    private readonly PlayerClimber climber;
     public PlayerGroundedState(PlayerController owner) : base(owner) { 
         pusher = owner.Pusher;
+        climber = owner.Climber;
     }
     public override string Name => "Grounded";
     
@@ -39,6 +41,7 @@ public class PlayerGroundedState : State<PlayerController>
         Owner.VerticalVelocity = Owner.GroundStickVelocity;
         
         pusher?.ClearPushContact();
+        climber?.ClearClimbContact();
         Owner.Move(Owner.MoveDirection * Owner.GroundedSpeed, deltaTime);
         if(pusher != null && pusher.TryGetPushContact(out Pushable target, out Vector3 normal)){
             Vector3 inward = new Vector3(-normal.x, 0f, -normal.z);
@@ -55,7 +58,21 @@ public class PlayerGroundedState : State<PlayerController>
                 }
             }
         }
+        if(climber != null && climber.TryGetClimbContact(out ClimbableSurface climbTarget, out Vector3 climbNormal)){
+            Vector3 inward = new Vector3(-climbNormal.x, 0f, -climbNormal.z);
+            Vector3 move = Owner.MoveDirection;
+            if(inward.sqrMagnitude > 0.0001f && move.sqrMagnitude > 0.0001f){
+                float dot = Vector3.Dot(inward.normalized, move.normalized);
+                float threshold = Mathf.Cos(30f * Mathf.Deg2Rad);
 
+                bool isClimbingTowardBox = dot >= threshold;
+                if(isClimbingTowardBox){
+                    Owner.PrepareClimb(climbTarget, inward.normalized);
+                    Machine.ChangeState<PlayerClimbState>();
+                    return;
+                }
+            }
+        }
         if (!Owner.IsGrounded)
         {
             Machine.ChangeState<PlayerAirborneState>();

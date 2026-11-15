@@ -17,6 +17,7 @@ public class PlayerController : MonoBehaviour
     private CharacterController character;
     private PlayerInputReader inputReader;
     private PlayerPusher playerPusher;
+    private PlayerClimber playerClimber;
     private ItemEquipment equipment;
     private float nextDashTime;
     private readonly RaycastHit[] groundHits = new RaycastHit[8];
@@ -24,9 +25,11 @@ public class PlayerController : MonoBehaviour
     public StateMachine<PlayerController> Machine { get; private set; }
 
     private PlayerPushState pushState;
+    private PlayerClimbState climbState;
     public MoveInput CurrentInput { get; private set; }
     public string CurrentStateName => Machine?.CurrentStateName ?? string.Empty;
     public PlayerPusher Pusher => playerPusher;
+    public PlayerClimber Climber => playerClimber;
     public bool IsQuiet => Machine?.Current is PlayerGroundedState && CurrentInput.SneakHeld;
     public bool IsGrounded => character.isGrounded || HasGroundContact();
     public float GroundedSpeed => CurrentInput.SneakHeld ? sneakSpeed : moveSpeed;
@@ -37,6 +40,22 @@ public class PlayerController : MonoBehaviour
     public float DashCooldownRemaining => Mathf.Max(0f, nextDashTime - Time.time);
     public float VerticalVelocity { get; internal set; }
     public float AirborneSpeed { get; internal set; }
+    internal Vector3 WallJumpVelocity { get; set; }
+    public float FeetY => character.bounds.min.y;
+    // PlayerController
+    public float CapsuleRadius => Mathf.Min(character.bounds.extents.x, character.bounds.extents.z);
+    public float CapsuleHeight => character.bounds.size.y;
+    // PlayerController.cs
+    [SerializeField] private LayerMask climbObstacleMask = Physics.DefaultRaycastLayers;
+    private readonly Collider[] climbHits = new Collider[16];
+    public Vector3 FeetPosition
+    {
+        get
+        {
+            var bounds = character.bounds;
+            return new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
+        }
+    }
 
     public Vector3 MoveDirection
     {
@@ -61,6 +80,7 @@ public class PlayerController : MonoBehaviour
         character = GetComponent<CharacterController>();
         inputReader = GetComponent<PlayerInputReader>();
         playerPusher = GetComponent<PlayerPusher>();
+        playerClimber = GetComponent<PlayerClimber>();
         equipment = GetComponent<ItemEquipment>();
         AirborneSpeed = moveSpeed;
         Machine = new StateMachine<PlayerController>();
@@ -69,6 +89,8 @@ public class PlayerController : MonoBehaviour
         Machine.Register(new PlayerDashState(this));
         pushState = new PlayerPushState(this);
         Machine.Register(pushState);
+        climbState = new PlayerClimbState(this);
+        Machine.Register(climbState);
         Machine.Start<PlayerGroundedState>();
 
     }
@@ -111,23 +133,24 @@ public class PlayerController : MonoBehaviour
         return false;
     }
 
-    internal void Move(Vector3 horizontalVelocity, float deltaTime)
+    internal void Move(Vector3 horizontalVelocity, float deltaTime, bool applyEquipmentSpeed = true)
     {
-        Move(horizontalVelocity, deltaTime, VerticalVelocity);
+        Move(horizontalVelocity, deltaTime, VerticalVelocity, applyEquipmentSpeed);
     }
 
-    internal void MoveWithGravity(Vector3 horizontalVelocity, float deltaTime)
+    internal void MoveWithGravity(Vector3 horizontalVelocity, float deltaTime, bool applyEquipmentSpeed = true)
     {
         float initialVelocity = VerticalVelocity;
         VerticalVelocity += gravity * deltaTime;
-        Move(horizontalVelocity, deltaTime, (initialVelocity + VerticalVelocity) * 0.5f);
+        Move(horizontalVelocity, deltaTime, (initialVelocity + VerticalVelocity) * 0.5f, applyEquipmentSpeed);
     }
 
-    private void Move(Vector3 horizontalVelocity, float deltaTime, float verticalMoveVelocity)
+    private void Move(Vector3 horizontalVelocity, float deltaTime, float verticalMoveVelocity, bool applyEquipmentSpeed)
     {
         if (equipment == null) equipment = GetComponent<ItemEquipment>();
         var activeEquipment = equipment != null && equipment.isActiveAndEnabled ? equipment : null;
-        if (activeEquipment != null) horizontalVelocity *= activeEquipment.SpeedMultiplier;
+        if (applyEquipmentSpeed && activeEquipment != null)
+            horizontalVelocity *= activeEquipment.SpeedMultiplier;
         var before = transform.position;
         var flags = character.Move((horizontalVelocity + Vector3.up * verticalMoveVelocity) * deltaTime);
         if (activeEquipment != null)
@@ -141,8 +164,44 @@ public class PlayerController : MonoBehaviour
             transform.rotation = Quaternion.RotateTowards(transform.rotation, target, turnSpeed * deltaTime);
         }
     }
+    internal CollisionFlags MoveForClimb(Vector3 displacement)
+    {
+        return character.Move(displacement);
+    }
+
+    internal void FaceClimbWall(Vector3 inward, float deltaTime)
+    {
+        var facing = Quaternion.LookRotation(inward, Vector3.up);
+        transform.rotation = Quaternion.RotateTowards(transform.rotation, facing, turnSpeed * deltaTime);
+    }
+
+    internal bool CanStandAt(Vector3 feet)
+    {
+        float radius = CapsuleRadius;
+        var lowerCenter = feet + Vector3.up * radius;
+        var upperCenter = feet + Vector3.up * Mathf.Max(radius, CapsuleHeight - radius);
+        int mask = climbObstacleMask.value == 0 ? Physics.DefaultRaycastLayers : climbObstacleMask.value;
+        int count = Physics.OverlapCapsuleNonAlloc(
+            lowerCenter, upperCenter, radius, climbHits, mask, QueryTriggerInteraction.Ignore);
+        if (count == climbHits.Length)
+            return false;
+
+        for (int i = 0; i < count; i++)
+        {
+            if (!climbHits[i].transform.IsChildOf(transform))
+                return false;
+        }
+
+        return true;
+    }
 
     internal void PreparePush(Pushable target, Vector3 direction){
         pushState.SetTarget(target, direction);
     }
+
+    internal void PrepareClimb(ClimbableSurface target, Vector3 direction){
+        climbState.SetTarget(target, direction);
+    }
+
+
 }

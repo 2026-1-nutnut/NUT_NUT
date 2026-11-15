@@ -41,7 +41,7 @@ public class PlayerPushState : State<PlayerController>
             if (deltaTime > 0f) // 0이 분모로 들어가지않도록
             {
                 float allowedSpeed = allowedDistance / deltaTime;
-                Owner.Move(pushDirection * allowedSpeed, deltaTime);
+                Owner.Move(pushDirection * allowedSpeed, deltaTime, applyEquipmentSpeed: false);
             }
         } else {
             Machine.ChangeState<PlayerGroundedState>();
