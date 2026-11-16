@@ -28,8 +28,8 @@ public class NestAppearanceController : MonoBehaviour
     [SerializeField, Min(1f)] private float storageStepScale = 1.3f;
     [Tooltip("연기가 시작된 뒤 크기를 바꾸기까지의 시간(초).")]
     [SerializeField, Min(0f)] private float scaleDelay = 0.25f;
-    [Tooltip("개조 화면이 닫힌 뒤 연기 시작까지 멈추는 시간(초). 이 동안 연기·크기 변화가 없고 조작이 잠긴다.")]
-    [SerializeField, Min(0f)] private float smokeDelayAfterClose = 1f;
+    [Tooltip("개조 화면이 닫힌 뒤 연기 시작까지 추가로 멈추는 시간(초). 기본 0(W2-5: 멈춤은 개조 화면이 열린 채로 한다). 값을 키우면 닫힌 뒤 지연되고 그 동안 조작이 잠긴다.")]
+    [SerializeField, Min(0f)] private float smokeDelayAfterClose = 0f;
     [Tooltip("집 연기 링 반지름 = 새 바닥 반지름 × 이 값.")]
     [SerializeField, Range(0.1f, 1.2f)] private float houseSmokeRadiusRatio = 0.9f;
     [Tooltip("창고 연기 상자가 창고보다 넓은 여유(m).")]
