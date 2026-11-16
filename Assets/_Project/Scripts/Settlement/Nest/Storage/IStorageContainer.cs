@@ -26,6 +26,14 @@ public interface IStorageContainer
     // 같은 ItemData 하나를 꺼낸다(위쪽·왼쪽 우선).
     bool Remove(ItemData item);
 
+    // fromCell을 차지한 물건을 toOrigin(왼쪽 위 칸)으로 옮길 수 있으면 true.
+    // 검사할 때 그 물건 자신이 차지한 칸은 빈 칸으로 본다(자기 자신과 겹치는 이동 가능).
+    bool CanMove(Vector2Int fromCell, Vector2Int toOrigin);
+
+    // 성공하면 OnChanged가 한 번 발생한다. 실패하면 아무것도 바뀌지 않고 이벤트도 없다.
+    // 같은 위치로 옮기면 true를 돌려주되 변경으로 취급하지 않는다(이벤트 없음).
+    bool TryMove(Vector2Int fromCell, Vector2Int toOrigin);
+
     // 성공한 변경 뒤에만 발생한다.
     event Action OnChanged;
 }

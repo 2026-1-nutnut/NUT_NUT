@@ -112,12 +112,65 @@ public class NestStorage : IStorageContainer
         return true;
     }
 
-    private HashSet<Vector2Int> Occupied()
+    public bool CanMove(Vector2Int fromCell, Vector2Int toOrigin)
+    {
+        int index = IndexAt(fromCell);
+        if (index < 0)
+        {
+            return false;
+        }
+
+        StoredItem stored = items[index];
+        return StorageGridLayout.Fits(Occupied(index), toOrigin, StorageGridLayout.SizeOf(stored.item), columns, Rows);
+    }
+
+    public bool TryMove(Vector2Int fromCell, Vector2Int toOrigin)
+    {
+        int index = IndexAt(fromCell);
+        if (index < 0)
+        {
+            return false;
+        }
+
+        StoredItem stored = items[index];
+        if (stored.origin == toOrigin)
+        {
+            return true; // 같은 위치: 변경 아님(이벤트 없음)
+        }
+
+        if (!StorageGridLayout.Fits(Occupied(index), toOrigin, StorageGridLayout.SizeOf(stored.item), columns, Rows))
+        {
+            return false;
+        }
+
+        items[index] = new StoredItem(stored.item, toOrigin);
+        OnChanged?.Invoke();
+        return true;
+    }
+
+    private int IndexAt(Vector2Int cell)
+    {
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (Covers(items[i], cell))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    // skipIndex의 물건은 빈 칸으로 본다(-1이면 모두 포함).
+    private HashSet<Vector2Int> Occupied(int skipIndex = -1)
     {
         var occupied = new HashSet<Vector2Int>();
         for (int i = 0; i < items.Count; i++)
         {
-            StorageGridLayout.Occupy(occupied, items[i].origin, StorageGridLayout.SizeOf(items[i].item));
+            if (i != skipIndex)
+            {
+                StorageGridLayout.Occupy(occupied, items[i].origin, StorageGridLayout.SizeOf(items[i].item));
+            }
         }
 
         return occupied;

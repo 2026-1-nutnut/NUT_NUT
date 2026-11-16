@@ -24,6 +24,8 @@ public class StorageController : MonoBehaviour
     [SerializeField] private string storageFullMessage = "창고가 가득 찼어.";
     [SerializeField] private string bagFullMessage = "가방이 가득 찼어.";
     [SerializeField] private string cannotMoveMessage = "옮길 수 없어.";
+    [Tooltip("드래그로 놓은 창고 칸에 놓을 수 없을 때(다른 물건과 겹침, 범위 밖).")]
+    [SerializeField] private string cannotPlaceMessage = "거기엔 놓을 수 없어.";
     [SerializeField, Min(0.1f)] private float statusSeconds = 2f;
 
     [Header("TEMP 디버그")]
@@ -101,6 +103,7 @@ public class StorageController : MonoBehaviour
             storageView.StorageItemClicked += HandleStorageItemClicked;
             storageView.BagItemClicked += HandleBagItemClicked;
             storageView.CloseClicked += Close;
+            storageView.ItemDropped += HandleItemDropped;
             storageView.SetOpen(false);
         }
 
@@ -126,6 +129,7 @@ public class StorageController : MonoBehaviour
             storageView.StorageItemClicked -= HandleStorageItemClicked;
             storageView.BagItemClicked -= HandleBagItemClicked;
             storageView.CloseClicked -= Close;
+            storageView.ItemDropped -= HandleItemDropped;
         }
 
         if (storagePoint != null)
@@ -287,6 +291,82 @@ public class StorageController : MonoBehaviour
         inventory.Remove(stored.item);
         ShowStatus(cannotMoveMessage);
         Debug.LogWarning($"[Storage] 창고에서 꺼내지 못해 가방에서 되돌렸습니다: {ItemName(stored.item)}", this);
+    }
+
+    // ───────── 드래그 드롭 ─────────
+
+    private void HandleItemDropped(StorageArea from, int index, StorageArea to, Vector2Int origin)
+    {
+        if (!isOpen || to == StorageArea.None)
+        {
+            return; // 두 영역 밖: 취소(문구 없음)
+        }
+
+        if (from == StorageArea.Bag && to == StorageArea.Storage)
+        {
+            DropBagToStorage(index, origin);
+        }
+        else if (from == StorageArea.Storage && to == StorageArea.Storage)
+        {
+            DropStorageToStorage(index, origin);
+        }
+        else if (from == StorageArea.Storage && to == StorageArea.Bag)
+        {
+            // 클릭 이동과 같은 규칙(CanAdd → TryAdd → 창고에서 꺼내기, 실패 시 되돌리기).
+            HandleStorageItemClicked(index);
+        }
+
+        // 가방 → 가방: 아무 일도 없다(가방 안 재배치는 가방 쪽이 한다).
+    }
+
+    // 가방 → 창고 칸: CanPlace 확인 → TryPlace → 가방에서 Remove. Remove가 거부하면 그 자리에서 되돌린다.
+    private void DropBagToStorage(int index, Vector2Int origin)
+    {
+        IInventory inventory = InventoryProvider.Current;
+        if (inventory == null || index < 0 || index >= bagSnapshot.Count || bagSnapshot[index] == null)
+        {
+            return;
+        }
+
+        ItemData item = bagSnapshot[index];
+        if (!storage.CanPlace(item, origin) || !storage.TryPlace(item, origin))
+        {
+            ShowStatus(cannotPlaceMessage);
+            return;
+        }
+
+        if (inventory.Remove(item))
+        {
+            Debug.Log($"[Storage] 드래그 가방 → 창고: {ItemName(item)} ({origin.x},{origin.y})", this);
+            return;
+        }
+
+        storage.RemoveAt(origin);
+        ShowStatus(cannotMoveMessage);
+        Debug.Log($"[Storage] 드래그 가방 → 창고 거부: {ItemName(item)}", this);
+    }
+
+    // 창고 → 창고 칸: TryMove. 같은 자리면 아무 일도 없다.
+    private void DropStorageToStorage(int index, Vector2Int origin)
+    {
+        if (index < 0 || index >= storageSnapshot.Count)
+        {
+            return;
+        }
+
+        StoredItem stored = storageSnapshot[index];
+        if (stored.origin == origin)
+        {
+            return;
+        }
+
+        if (!storage.TryMove(stored.origin, origin))
+        {
+            ShowStatus(cannotPlaceMessage);
+            return;
+        }
+
+        Debug.Log($"[Storage] 드래그 창고 재배치: {ItemName(stored.item)} ({stored.origin.x},{stored.origin.y}) → ({origin.x},{origin.y})", this);
     }
 
     private void ShowStatus(string message)
