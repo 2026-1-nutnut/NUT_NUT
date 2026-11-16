@@ -108,14 +108,14 @@ public static class NestRoomSceneSetup_TEMP
             BuildInterior(root.transform);
         }
 
-        nestSpawn = root.transform.Find("NestSpawn");
-        bedPoint = root.transform.Find("InteractPoint_Bed").GetComponent<TownInteractable>();
-        exitPoint = root.transform.Find("InteractPoint_NestExit").GetComponent<TownInteractable>();
+        nestSpawn = FindDeep(root.transform, "NestSpawn");
+        bedPoint = FindDeep(root.transform, "InteractPoint_Bed").GetComponent<TownInteractable>();
+        exitPoint = FindDeep(root.transform, "InteractPoint_NestExit").GetComponent<TownInteractable>();
 
         RoofHideZone_TEMP zone = GetOrAdd<RoofHideZone_TEMP>(root);
         var so = new SerializedObject(zone);
         so.FindProperty("playerRef").objectReferenceValue = player;
-        so.FindProperty("roof").objectReferenceValue = root.transform.Find("Roof_TEMP").gameObject;
+        so.FindProperty("roof").objectReferenceValue = FindDeep(root.transform, "Roof_TEMP").gameObject;
         so.FindProperty("zoneCenter").objectReferenceValue = root.transform;
         so.FindProperty("radius").floatValue = FloorRadius + 0.5f;
         so.ApplyModifiedPropertiesWithoutUndo();
@@ -309,6 +309,20 @@ public static class NestRoomSceneSetup_TEMP
         labelRect.offsetMin = Vector2.zero;
         labelRect.offsetMax = Vector2.zero;
         return button;
+    }
+
+    // W2-3에서 일부 오브젝트가 HouseShell_TEMP, Bed_TEMP 아래로 옮겨졌으므로 이름으로 하위 전체에서 찾는다.
+    private static Transform FindDeep(Transform parent, string objectName)
+    {
+        foreach (Transform child in parent.GetComponentsInChildren<Transform>(true))
+        {
+            if (child != parent && child.name == objectName)
+            {
+                return child;
+            }
+        }
+
+        return null;
     }
 
     private static T GetOrAdd<T>(GameObject go) where T : Component

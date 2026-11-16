@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -20,6 +21,13 @@ public class RenovationController : MonoBehaviour
     [Tooltip("TEMP: B 키로 개조 화면을 열고 닫는다. 다른 화면이 입력을 잠그고 있으면 열지 않는다.")]
     [SerializeField] private bool debugToggleKey = true;
 
+    [Header("구매 성공 뒤 화면 닫기 (W2-3)")]
+    [Tooltip("켜져 있으면 구매 성공 대사를 closeDelay 동안 보여준 뒤 화면을 닫는다(닫힌 뒤 연기가 보이게). 실패 구매는 닫지 않는다.")]
+    [SerializeField] private bool closeScreenOnUpgrade = true;
+    [SerializeField, Min(0f)] private float closeDelay = 0.5f;
+
+    private Coroutine closeRoutine;
+
     private readonly List<RenovationRowData> rowData = new List<RenovationRowData>();
     private readonly List<RenovationMaterialText> materialBuffer = new List<RenovationMaterialText>();
 
@@ -30,6 +38,9 @@ public class RenovationController : MonoBehaviour
     private bool holdsLock;
 
     public bool IsOpen => isOpen;
+
+    // W2-3: 구매 성공 뒤 화면을 닫는지. 외형 컨트롤러가 연기 시작을 미룰지 정할 때 쓴다.
+    public bool CloseScreenOnUpgrade => closeScreenOnUpgrade;
 
     // 업그레이드 구매가 성공했을 때 한 번 발생한다(업그레이드 id).
     public event Action<string> OnUpgradePurchased;
@@ -55,6 +66,13 @@ public class RenovationController : MonoBehaviour
 
     public void Close()
     {
+        // 예약된 자동 닫기가 있으면 취소한다(직접 닫은 뒤 다시 연 화면을 닫지 않게).
+        if (closeRoutine != null)
+        {
+            StopCoroutine(closeRoutine);
+            closeRoutine = null;
+        }
+
         if (!isOpen)
         {
             return;
@@ -202,6 +220,7 @@ public class RenovationController : MonoBehaviour
             Say(dialogue.PickSuccess(upgrade.id));
             Debug.Log($"[Renovation] Purchase {upgrade.id}: 성공 → Lv {level}", this);
             OnUpgradePurchased?.Invoke(upgrade.id);
+            ScheduleCloseAfterUpgrade();
         }
         else
         {
@@ -224,6 +243,28 @@ public class RenovationController : MonoBehaviour
         }
 
         RefreshAll();
+    }
+
+    private void ScheduleCloseAfterUpgrade()
+    {
+        if (!closeScreenOnUpgrade || !isOpen)
+        {
+            return;
+        }
+
+        if (closeRoutine != null)
+        {
+            StopCoroutine(closeRoutine);
+        }
+
+        closeRoutine = StartCoroutine(CloseAfterDelay());
+    }
+
+    private IEnumerator CloseAfterDelay()
+    {
+        yield return new WaitForSeconds(closeDelay);
+        closeRoutine = null;
+        Close();
     }
 
     private void Say(string line)
