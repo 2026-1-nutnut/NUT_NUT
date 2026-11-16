@@ -39,7 +39,7 @@ public sealed class InventoryDebugHarness_TEMP : MonoBehaviour
         Action changed = null;
         try
         {
-            Require(player.CurrentBag == null && player.BagWidth == 5 && player.BagHeight == 3, "Five-column fallback failed.");
+            Require(player.CurrentBag == null && player.BagWidth == 10 && player.BagHeight == 3, "Ten-column fallback failed.");
             Require(player.TryEquipBag(starter) && player.TryAdd(bar), "Starter setup failed.");
             long id = player.Placements[0].Id;
             Require(player.TryMove(id, new Vector2Int(1, 0), true) && player.TrySetPouch(pouch), "Rotated/pouch setup failed.");
@@ -52,21 +52,21 @@ public sealed class InventoryDebugHarness_TEMP : MonoBehaviour
             player.OnInventoryChanged += changed;
             player.OnBagChanged += bag => bagEvents++;
             Require(player.CanEquipBag(larger) && inventoryEvents == 0 && bagEvents == 0, "CanEquipBag changed state.");
-            Require(player.TryEquipBag(larger) && player.BagWidth == 5 && player.BagHeight == 5 &&
+            Require(player.TryEquipBag(larger) && player.BagWidth == 10 && player.BagHeight == 5 &&
                 player.Placements[0].Equals(before) && inventoryEvents == 1 && bagEvents == 1, "Expansion changed placement or event counts.");
             BagResizePassedChecks++;
-            Require(player.TryMove(id, new Vector2Int(4, 3), true), "Edge placement failed.");
+            Require(player.TryMove(id, new Vector2Int(9, 3), true), "Edge placement failed.");
             before = player.Placements[0];
             inventoryEvents = bagEvents = 0;
             Require(!player.CanEquipBag(starter) && !player.TryEquipBag(starter) &&
-                player.CurrentBag == larger && player.BagWidth == 5 && player.BagHeight == 5 &&
+                player.CurrentBag == larger && player.BagWidth == 10 && player.BagHeight == 5 &&
                 player.Placements[0].Equals(before) && inventoryEvents == 0 && bagEvents == 0, "Rejected shrink mutated state.");
             Require(!player.TryEquipBag(null) && !player.TryEquipBag(invalid) && inventoryEvents == 0 && bagEvents == 0, "Invalid resize mutated state.");
             BagResizePassedChecks++;
             Require(player.TryMove(id, Vector2Int.zero, true), "Return move failed.");
             before = player.Placements[0];
             inventoryEvents = bagEvents = 0;
-            Require(player.TryEquipBag(starter) && player.CurrentBag == starter && player.BagWidth == 5 && player.BagHeight == 3 &&
+            Require(player.TryEquipBag(starter) && player.CurrentBag == starter && player.BagWidth == 10 && player.BagHeight == 3 &&
                 player.Placements[0].Equals(before) && inventoryEvents == 1 && bagEvents == 1, "Valid shrink failed.");
             BagResizePassedChecks++;
             Require(player.PouchPlacement.Equals(pouchBefore) && ReferenceEquals(player.GetPouch(), pouch) && player.Acorns == 17, "Resize changed pouch/currency.");
@@ -393,8 +393,8 @@ public sealed class InventoryDebugHarness_TEMP : MonoBehaviour
         var minimum = new GridInventory(0, -1);
         Require(minimum.BagWidth == 1 && minimum.BagHeight == 1 && minimum.TryAdd(unit) && !minimum.TryAdd(unit), "Minimum size not clamped to 1x1.");
         Require(!new GridInventory(1, 2).TryAdd(bar), "Item was incorrectly rotated.");
-        CheckPlayerInventory(standardInventory, 5, 3, unit);
-        CheckPlayerInventory(smallInventory, 5, 2, unit);
+        CheckPlayerInventory(standardInventory, 10, 3, unit);
+        CheckPlayerInventory(smallInventory, 10, 2, unit);
         CheckPlayerInventory(largeInventory, largeInventory.BagWidth, largeInventory.BagHeight, unit);
     }
 

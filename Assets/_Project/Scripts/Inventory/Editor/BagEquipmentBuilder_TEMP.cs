@@ -142,12 +142,13 @@ public static class BagEquipmentBuilder_TEMP
                 if (old != null) Object.DestroyImmediate(old.gameObject);
             }
             var shoes = parent.Find("FootwearEquipmentPanel");
+            ((RectTransform)shoes).anchoredPosition = new Vector2(629, 0);
             shoes.Find("Heading").gameObject.SetActive(false);
             var font = AssetDatabase.LoadAssetAtPath<Font>("Assets/_Project/Prefabs/UI/Art/Fonts/Jua-Regular.ttf");
             var rounded = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_Project/Prefabs/UI/Art/CozyRound_TEMP.png");
             var card = Rect("BagEquipmentPanel", parent, Vector2.zero, new Vector2(260, 584));
             card.anchorMin = card.anchorMax = card.pivot = Vector2.one * 0.5f;
-            card.anchoredPosition = new Vector2(479, 0);
+            card.anchoredPosition = new Vector2(629, 0);
             card.gameObject.SetActive(false);
             Background(card, new Color(1f, 0.98f, 0.89f), rounded);
             TextAt("Slot heading", card, "착용한 가방", font, 17, 20, 65, 220, 24);
@@ -190,7 +191,7 @@ public static class BagEquipmentBuilder_TEMP
             card.gameObject.SetActive(true);
             var tabs = Rect("Equipment Tabs", parent, Vector2.zero, new Vector2(224, 38));
             tabs.anchorMin = tabs.anchorMax = tabs.pivot = Vector2.one * 0.5f;
-            tabs.anchoredPosition = new Vector2(479, 251);
+            tabs.anchoredPosition = new Vector2(629, 251);
             var bagTab = ButtonAt("Bags", tabs, "가방", font, 0, 0, 108, 38, rounded);
             var shoeTab = ButtonAt("Shoes", tabs, "신발", font, 116, 0, 108, 38, rounded);
             var tabSettings = new SerializedObject(tabs.gameObject.AddComponent<EquipmentTabsUI>());

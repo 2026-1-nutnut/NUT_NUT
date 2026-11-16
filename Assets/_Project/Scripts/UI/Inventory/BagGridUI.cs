@@ -11,7 +11,7 @@ public sealed class BagGridUI : MonoBehaviour
     [SerializeField] private GridLayoutGroup layout;
     [SerializeField] private Vector2 cellSize = new Vector2(84f, 84f);
     [SerializeField] private Vector2 spacing = new Vector2(1.5f, 1.5f);
-    [SerializeField] private Vector2 maxDisplaySize = new Vector2(568f, 348f);
+    [SerializeField] private Vector2 maxDisplaySize = new Vector2(868f, 348f);
     [SerializeField] private Text capacityLabel;
     [SerializeField] private Text interactionLabel;
     [SerializeField] private PouchSlotUI pouchSlot;
