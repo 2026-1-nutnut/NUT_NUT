@@ -29,7 +29,7 @@
 ### 해야 할 것
 - `NestUpgradeData` (`Scripts/Settlement/Nest/`, `ScriptableObject`, `[CreateAssetMenu(menuName = "NutNut/Nest Upgrade")]`): 업그레이드 한 종류를 정의한다.
   - `id`(고유 문자열), `displayName`, `description`(`TextArea`), `icon`(`Sprite`, 비어 있어도 된다. 개조 화면(W2-2)이 쓴다), `maxLevel`(≥1)
-- `NestUpgradeIds` (정적 클래스, 상수 `StorageExpand = "storage_expand"`, `RoofRepair = "roof_repair"`): W2-2, W2-3이 업그레이드를 id로 찾을 때 쓴다. 두 에셋의 `id`는 이 값과 같다.
+- `NestUpgradeIds` (정적 클래스, 상수 `StorageExpand = "storage_expand"`, `RoofRepair = "roof_repair"`): W2-2~W2-4가 업그레이드를 id로 찾을 때 쓴다. 두 에셋의 `id`는 이 값과 같다.
   - 단계별 비용 목록 `levels`: 각 단계에 `acornCost`(≥0)와 `materials`(재료 `ItemData`와 개수 쌍의 목록)
   - 단계별 효과값 `effectValue`(float). 그 단계에 **도달했을 때의 누적 값**이다(0단계는 0). 의미는 업그레이드마다 다르다(창고 확장은 누적 추가 행 수, 지붕 수리는 수리 여부).
 - `NestState` (일반 C# 클래스, 네임스페이스 없음): 업그레이드 `id`별 현재 레벨을 보관한다.
@@ -42,7 +42,7 @@
   - 재료는 `IInventory.Remove(item)`을 개수만큼 호출해 제거한다.
   - 실패 원인을 값으로도 돌려준다(W2-2의 대사 선택용): `[Flags] enum NestPurchaseBlock { None = 0, MaxLevel = 1, NoInventory = 2, NotEnoughAcorns = 4, NotEnoughMaterials = 8 }`와 `NestPurchaseBlock GetBlock(NestUpgradeData upgrade)`. `None`이면 구매할 수 있다. `CanPurchase`·`TryPurchase`의 사유 문자열은 이 값에서 만든다. 도토리만 부족하면 "도토리 부족", 재료만 부족하면 "재료 부족", 둘 다 부족하면 "도토리 부족, 재료 부족"이다.
 - 업그레이드 에셋 2개 (`Data/Nest/`):
-  - 창고 확장: `maxLevel` 2, 단계별 도토리 비용과 재료(총명님이 `Data/Items/`에 올린 실제 수리 재료 `Item_screw`(나사)와 `Item_nail`(못)를 **참조만** 한다), `effectValue`는 누적 추가 행 수(창고 그리드는 가로 12칸 고정이고 단계마다 2행이 늘어난다. 칸 수는 W2-3이 정한다). 값(병현 확정): 1단계 도토리 300 + 나사 3 + 못 5(효과값 2), 2단계 도토리 1000 + 나사 5 + 못 8(효과값 4)
+  - 창고 확장: `maxLevel` 2, 단계별 도토리 비용과 재료(총명님이 `Data/Items/`에 올린 실제 수리 재료 `Item_screw`(나사)와 `Item_nail`(못)를 **참조만** 한다), `effectValue`는 누적 추가 행 수(창고 그리드는 가로 10칸 고정이고 단계마다 2행이 늘어난다. 칸 수는 W2-4가 정한다). 값(병현 확정): 1단계 도토리 300 + 나사 3 + 못 5(효과값 2), 2단계 도토리 1000 + 나사 5 + 못 8(효과값 4)
   - 지붕 수리: `maxLevel` 1, 도토리 비용과 재료, `effectValue`는 1(수리됨). 값(병현 확정): 도토리 1000 + `Item_cloth`(헝겊) 4 + `Item_cotton`(솜) 8
   - 비용과 효과값은 병현이 정한 초기 값이다(밸런스는 이후 조정). 재료는 에셋 참조이므로 총명님이 아이템 값을 바꿔도 업그레이드 에셋은 그대로 쓴다. `Data/Items/`의 에셋은 읽기만 하고 수정하지 않는다. 업그레이드 에셋 이름에 TEMP를 표시한다.
 - 효과는 **값 조회만** 제공한다: `NestUpgradeData.GetEffect(int level)`. 실제로 창고 용량이나 취침 이벤트에 반영하는 일은 이후 단계다.
