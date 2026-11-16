@@ -21,10 +21,11 @@ public class RenovationController : MonoBehaviour
     [Tooltip("TEMP: B 키로 개조 화면을 열고 닫는다. 다른 화면이 입력을 잠그고 있으면 열지 않는다.")]
     [SerializeField] private bool debugToggleKey = true;
 
-    [Header("구매 성공 뒤 화면 닫기 (W2-3)")]
-    [Tooltip("켜져 있으면 구매 성공 대사를 closeDelay 동안 보여준 뒤 화면을 닫는다(닫힌 뒤 연기가 보이게). 실패 구매는 닫지 않는다.")]
+    [Header("구매 성공 뒤 화면 닫기 (W2-3, W2-5 프리징)")]
+    [Tooltip("켜져 있으면 구매 성공 뒤 창을 연 채로 closeDelay 동안 멈춘(프리징) 다음 화면을 닫는다(닫힌 뒤 연기가 보이게). 실패 구매는 멈추지도 닫지도 않는다.")]
     [SerializeField] private bool closeScreenOnUpgrade = true;
-    [SerializeField, Min(0f)] private float closeDelay = 0.5f;
+    [Tooltip("프리징 시간(초). 구매 성공 뒤 창을 연 채로 멈추는 시간이며, 이 동안 행 클릭·[닫기]·B·Esc 입력을 무시한다. 끝나면 화면을 닫는다.")]
+    [SerializeField, Min(0f)] private float closeDelay = 1f;
 
     private Coroutine closeRoutine;
 
@@ -41,6 +42,9 @@ public class RenovationController : MonoBehaviour
 
     // W2-3: 구매 성공 뒤 화면을 닫는지. 외형 컨트롤러가 연기 시작을 미룰지 정할 때 쓴다.
     public bool CloseScreenOnUpgrade => closeScreenOnUpgrade;
+
+    // W2-5: 구매 성공 뒤 창을 연 채로 멈춘 상태(예약된 자동 닫기가 남아 있는 동안). 사용자 입력을 무시한다.
+    public bool IsFrozen => closeRoutine != null;
 
     // 업그레이드 구매가 성공했을 때 한 번 발생한다(업그레이드 id).
     public event Action<string> OnUpgradePurchased;
@@ -102,7 +106,7 @@ public class RenovationController : MonoBehaviour
         if (renovationView != null)
         {
             renovationView.PurchaseClicked += HandlePurchaseClicked;
-            renovationView.CloseClicked += Close;
+            renovationView.CloseClicked += HandleCloseClicked;
             renovationView.SetOpen(false);
         }
 
@@ -125,7 +129,7 @@ public class RenovationController : MonoBehaviour
         if (renovationView != null)
         {
             renovationView.PurchaseClicked -= HandlePurchaseClicked;
-            renovationView.CloseClicked -= Close;
+            renovationView.CloseClicked -= HandleCloseClicked;
         }
 
         if (workbenchPoint != null)
@@ -143,6 +147,12 @@ public class RenovationController : MonoBehaviour
         Keyboard keyboard = Keyboard.current;
         if (keyboard == null)
         {
+            return;
+        }
+
+        if (isOpen && IsFrozen)
+        {
+            // 프리징 중에는 B·Esc를 무시한다(자동 닫기를 기다린다).
             return;
         }
 
@@ -192,8 +202,25 @@ public class RenovationController : MonoBehaviour
         Open();
     }
 
+    // [닫기] 버튼(사용자 입력). 프리징 중에는 무시한다.
+    private void HandleCloseClicked()
+    {
+        if (IsFrozen)
+        {
+            return;
+        }
+
+        Close();
+    }
+
     private void HandlePurchaseClicked(int index)
     {
+        // 프리징 중에는 추가 구매·대사 변경 없이 무시한다(TryPurchase를 다시 부르지 않는다).
+        if (IsFrozen)
+        {
+            return;
+        }
+
         if (!isOpen || upgrades == null || index < 0 || index >= upgrades.Length || upgrades[index] == null)
         {
             return;
@@ -260,10 +287,13 @@ public class RenovationController : MonoBehaviour
         closeRoutine = StartCoroutine(CloseAfterDelay());
     }
 
+    // 프리징: 창을 연 채로 closeDelay 동안 멈춘 뒤 닫는다. closeRoutine이 남아 있는 동안 IsFrozen이다.
     private IEnumerator CloseAfterDelay()
     {
+        Debug.Log($"[Renovation] Freeze start t={Time.time:0.000}", this);
         yield return new WaitForSeconds(closeDelay);
         closeRoutine = null;
+        Debug.Log($"[Renovation] Freeze end, close t={Time.time:0.000}", this);
         Close();
     }
 

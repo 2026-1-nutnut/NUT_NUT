@@ -59,6 +59,22 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
     public event Action<int> StorageItemClicked;
     public event Action<int> BagItemClicked;
     public event Action CloseClicked;
+    public event Action<StorageArea, int, StorageArea, Vector2Int> ItemDropped;
+
+    [Header("드래그")]
+    [Tooltip("드래그 중 고스트의 불투명도.")]
+    [SerializeField, Range(0.1f, 1f)] private float ghostAlpha = 0.6f;
+    [Tooltip("드래그 중 원래 자리 물건의 불투명도.")]
+    [SerializeField, Range(0f, 1f)] private float sourceDimAlpha = 0.35f;
+
+    // 진행 중인 드래그(없으면 dragging=false).
+    private bool dragging;
+    private int dragPointerId;
+    private StorageArea dragFrom;
+    private int dragIndex;
+    private Vector2 dragGrabOffset;     // 패널 좌표: 포인터 - 물건 칸 영역의 왼쪽 위
+    private RectTransform dragGhost;
+    private CanvasGroup dragSourceGroup;
 
     public float CellSize => cellSize;
 
@@ -89,8 +105,15 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
 
         if (!open)
         {
+            CancelDrag();
             HideStatus();
         }
+    }
+
+    private void OnDisable()
+    {
+        // 화면이 꺼지거나 파괴되면 진행 중인 드래그를 취소한다(고스트 제거).
+        CancelDrag();
     }
 
     public void ShowStorage(int columns, int rows, IReadOnlyList<StorageViewItem> items)
@@ -109,7 +132,7 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
         }
 
         EnsureCells(storageGrid, new Vector2Int(storageColumns, storageRows), ref storageCellsBuilt);
-        RebuildItems(storageGrid, items, storageItemObjects, index => StorageItemClicked?.Invoke(index));
+        RebuildItems(storageGrid, items, storageItemObjects, StorageArea.Storage, index => StorageItemClicked?.Invoke(index));
         Relayout();
     }
 
@@ -124,7 +147,7 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
 
         bagContent.sizeDelta = new Vector2(bagColumns * cellSize, bagRows * cellSize);
         EnsureCells(bagContent, new Vector2Int(bagColumns, bagRows), ref bagCellsBuilt);
-        RebuildItems(bagContent, items, bagItemObjects, index => BagItemClicked?.Invoke(index));
+        RebuildItems(bagContent, items, bagItemObjects, StorageArea.Bag, index => BagItemClicked?.Invoke(index));
         Relayout();
     }
 
@@ -228,8 +251,14 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
         built = dims;
     }
 
-    private void RebuildItems(RectTransform grid, IReadOnlyList<StorageViewItem> items, List<GameObject> objects, Action<int> onLeftClick)
+    private void RebuildItems(RectTransform grid, IReadOnlyList<StorageViewItem> items, List<GameObject> objects, StorageArea area, Action<int> onLeftClick)
     {
+        // 드래그 중에 목록이 다시 그려지면 끌던 물건 오브젝트가 사라지고 순서가 바뀔 수 있으므로 드래그를 취소한다.
+        if (dragging)
+        {
+            CancelDrag();
+        }
+
         foreach (GameObject go in objects)
         {
             if (go != null)
@@ -284,8 +313,155 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
                     onLeftClick(index);
                 }
             };
+
+            // 드래그(좌클릭만). 임계값을 넘으면 EventSystem이 클릭 대신 드래그를 보낸다.
+            Vector2Int footprint = data.size;
+            click.DragBegan += e => BeginItemDrag(e, area, index, rect, footprint, data);
+            click.Dragged += UpdateItemDrag;
+            click.DragEnded += EndItemDrag;
             objects.Add(rect.gameObject);
         }
+    }
+
+    // ───────── 드래그 ─────────
+
+    private void BeginItemDrag(PointerEventData e, StorageArea area, int index, RectTransform source, Vector2Int footprint, StorageViewItem data)
+    {
+        // 좌클릭만 드래그. 이미 드래그 중이면(다른 포인터) 무시한다.
+        if (e.button != PointerEventData.InputButton.Left || dragging || panelRoot == null || source == null)
+        {
+            return;
+        }
+
+        var panel = (RectTransform)panelRoot.transform;
+        // 물건이 차지한 칸 영역(사각형은 3px 안쪽으로 그렸다)의 왼쪽 위.
+        Vector2 footprintTopLeft = ToLocal(panel, source.TransformPoint(new Vector3(source.rect.xMin - 3f, source.rect.yMax + 3f, 0f)));
+        // 잡은 위치는 처음 누른 곳(pressPosition)으로 정한다. 드래그는 임계값을 넘은 뒤 시작되므로
+        // 그 시점의 포인터를 쓰면 이동한 만큼 오프셋이 어긋난다.
+        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(panel, e.pressPosition, null, out Vector2 pressed)
+            || !RectTransformUtility.ScreenPointToLocalPointInRectangle(panel, e.position, null, out Vector2 pointer))
+        {
+            return;
+        }
+
+        dragging = true;
+        dragPointerId = e.pointerId;
+        dragFrom = area;
+        dragIndex = index;
+        dragGrabOffset = pressed - footprintTopLeft;
+
+        // 원래 자리는 흐리게.
+        dragSourceGroup = source.GetComponent<CanvasGroup>();
+        if (dragSourceGroup == null)
+        {
+            dragSourceGroup = source.gameObject.AddComponent<CanvasGroup>();
+        }
+
+        dragSourceGroup.alpha = sourceDimAlpha;
+
+        // 고스트: 물건 모양, 반투명, 클릭을 받지 않는다. 패널 맨 위에 그린다.
+        dragGhost = Box("DragGhost_TEMP", panel, LabelColor(data.label));
+        dragGhost.anchorMin = dragGhost.anchorMax = new Vector2(0.5f, 0.5f);
+        dragGhost.pivot = new Vector2(0f, 1f);
+        dragGhost.sizeDelta = new Vector2(footprint.x * cellSize - 6f, footprint.y * cellSize - 6f);
+        if (data.icon != null)
+        {
+            RectTransform iconRect = Box("Icon", dragGhost, Color.white);
+            Stretch(iconRect);
+            iconRect.offsetMin = new Vector2(4f, 4f);
+            iconRect.offsetMax = new Vector2(-4f, -4f);
+            Image icon = iconRect.GetComponent<Image>();
+            icon.sprite = data.icon;
+            icon.preserveAspect = true;
+        }
+
+        Text label = Label("Label", dragGhost, data.label, 18, TextAnchor.LowerCenter, new Color(0.1f, 0.08f, 0.05f));
+        Stretch((RectTransform)label.transform);
+        CanvasGroup ghostGroup = dragGhost.gameObject.AddComponent<CanvasGroup>();
+        ghostGroup.alpha = ghostAlpha;
+        ghostGroup.blocksRaycasts = false;
+        ghostGroup.interactable = false;
+        dragGhost.SetAsLastSibling();
+        MoveGhost(pointer);
+    }
+
+    private void UpdateItemDrag(PointerEventData e)
+    {
+        if (!dragging || e.pointerId != dragPointerId || panelRoot == null)
+        {
+            return;
+        }
+
+        if (RectTransformUtility.ScreenPointToLocalPointInRectangle((RectTransform)panelRoot.transform, e.position, null, out Vector2 pointer))
+        {
+            MoveGhost(pointer);
+        }
+    }
+
+    private void EndItemDrag(PointerEventData e)
+    {
+        if (!dragging || e.pointerId != dragPointerId || panelRoot == null)
+        {
+            return;
+        }
+
+        var panel = (RectTransform)panelRoot.transform;
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(panel, e.position, null, out Vector2 pointer);
+        Vector2 ghostTopLeft = pointer - dragGrabOffset;
+
+        // 놓은 영역은 포인터 위치로 정한다.
+        StorageArea to = StorageArea.None;
+        Vector2Int origin = default;
+        if (storageGrid != null && RectTransformUtility.RectangleContainsScreenPoint(storageGrid, e.position, null))
+        {
+            to = StorageArea.Storage;
+            // 고스트 왼쪽 위 모서리에 가장 가까운 창고 칸(일부가 밖으로 나가면 범위 밖 칸이 된다).
+            Vector2 local = ToLocal(storageGrid, panel.TransformPoint(ghostTopLeft));
+            Rect r = storageGrid.rect;
+            origin = new Vector2Int(Mathf.RoundToInt((local.x - r.xMin) / cellSize), Mathf.RoundToInt((r.yMax - local.y) / cellSize));
+        }
+        else if (bagArea != null && RectTransformUtility.RectangleContainsScreenPoint(bagArea, e.position, null))
+        {
+            to = StorageArea.Bag;
+        }
+
+        StorageArea from = dragFrom;
+        int index = dragIndex;
+        // 표시를 먼저 원래대로 돌린 뒤 결과를 알린다(결과 처리로 목록이 다시 그려져도 안전하다).
+        CancelDrag();
+        ItemDropped?.Invoke(from, index, to, origin);
+    }
+
+    public void CancelDrag()
+    {
+        if (dragGhost != null)
+        {
+            Destroy(dragGhost.gameObject);
+        }
+
+        if (dragSourceGroup != null)
+        {
+            dragSourceGroup.alpha = 1f;
+        }
+
+        dragGhost = null;
+        dragSourceGroup = null;
+        dragging = false;
+    }
+
+    private void MoveGhost(Vector2 pointer)
+    {
+        if (dragGhost != null)
+        {
+            // 패널은 화면 전체(가운데 기준)이므로 패널 로컬 좌표 = 고스트 anchoredPosition(앵커 가운데).
+            dragGhost.anchoredPosition = pointer - dragGrabOffset + new Vector2(3f, -3f);
+        }
+    }
+
+    private static Vector2 ToLocal(RectTransform target, Vector3 world)
+    {
+        Vector3 local = target.InverseTransformPoint(world);
+        return new Vector2(local.x, local.y);
     }
 
     // 이름으로 정한 임시 색(실행마다 같은 색).
