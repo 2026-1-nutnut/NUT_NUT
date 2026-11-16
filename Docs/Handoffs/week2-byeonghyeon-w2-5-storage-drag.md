@@ -1,7 +1,7 @@
 # 작업 지시서 (Kiro → Codex) — 병현 2주차 W2-5: 창고 드래그 이동과 재배치
 
 ## Issue 번호 / 목표
-- Issue: 미발행 (발행 후 번호를 적는다)
+- Issue: #84
 - 목표: W2-4의 창고 화면에 **드래그 이동**을 더한다.
   - 가방 → 창고: 물건을 끌어 창고의 **원하는 칸**에 놓는다.
   - 창고 → 창고: 창고 안에서 물건을 끌어 **다른 칸으로 재배치**한다.
@@ -86,7 +86,7 @@ NutNut 프로젝트 병현 2주차 W2-5(창고 드래그 이동과 재배치) �
 
 [먼저 읽을 것]
 - AGENTS.md (특히 6장 씬 통합 규칙)
-- GitHub Issue(W2-5) 본문과 최신 댓글
+- GitHub Issue #84 본문과 최신 댓글
 - Docs/Handoffs/week2-byeonghyeon-w2-5-storage-drag.md
 - Docs/Handoffs/week2-byeonghyeon-w2-4-storage.md, week2-dev-roadmap.md
 - 참고 구현: Scripts/Settlement/Nest/Storage/ (W2-4)
@@ -115,5 +115,5 @@ NutNut 프로젝트 병현 2주차 W2-5(창고 드래그 이동과 재배치) �
 
 [커밋 / 보고]
 - dev/Nest 커밋·push
-- 완료 후 result-template.md 양식 보고서를 W2-5 Issue 댓글에 올림. 미검증 항목 명시.
+- 완료 후 result-template.md 양식 보고서를 Issue #84 댓글에 올림. 미검증 항목 명시.
 ```

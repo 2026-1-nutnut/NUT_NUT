@@ -1,7 +1,7 @@
 # 작업 지시서 (Kiro → Codex) — 병현 2주차 W2-2: 작업대와 개조 화면
 
 ## Issue 번호 / 목표
-- Issue: 미발행 (발행 후 번호를 적는다)
+- Issue: #81
 - 목표: 둥지 안 **작업대**에서 열리는 **개조 화면**을 만들어, 업그레이드 2종(창고 확장, 지붕 수리)을 구매할 수 있게 한다.
   - 개조 화면은 상점 화면과 같은 구조다(왼쪽 안내 자리, 오른쪽 목록, 행에 올리면 커지고 좌클릭으로 구매). 왼쪽 자리에는 두더지 대신 올려 둔 업그레이드의 아이콘과 설명이 뜨고, 구매 실패·성공 대사는 병현(다람쥐)의 말투로 그 아래에 뜬다.
   - 이 단계에서 구매는 `NestState`의 레벨만 바꾼다. **집·창고의 겉모습 변화와 연기는 W2-3이다.**
@@ -94,7 +94,7 @@
   - **CLI 컴파일 통과만으로 검증으로 보고하지 않는다.**
 
 ## SM 결정이 필요한 항목
-- 없음. (둥지는 `03_Settlement` 안의 내부 공간을 쓰고, 마을 쪽 결정은 병현이 한다. `GameManager`와의 연결은 병현이 따로 한다.)
+- 없음. (둥지는 `03_Settlement` 안의 내부 공간을 쓰고, 마을 쪽 결정은 병현이 한다. `GameManager` 개편과 마을 연결은 3주차 W3-1(#75), W3-2에서 한다.)
 
 ## 에셋(모델·텍스처·머티리얼) 처리
 - 모델·텍스처 없음. 기본 프리미티브와 UGUI 기본 요소로 만든다. 이름에 TEMP를 표시한다(`Workbench_TEMP`, `RenovationView_TEMP`, `RenovationCanvas_TEMP`).
@@ -107,7 +107,7 @@ NutNut 프로젝트 병현 2주차 W2-2(작업대와 개조 화면) 작업을 �
 
 [먼저 읽을 것]
 - AGENTS.md (특히 6장 씬 통합 규칙)
-- GitHub Issue(W2-2) 본문과 최신 댓글
+- GitHub Issue #81 본문과 최신 댓글
 - Docs/Handoffs/week2-byeonghyeon-w2-2-renovation.md
 - Docs/Handoffs/week2-byeonghyeon-w2-1-nest-upgrade.md, Docs/Handoffs/week2-dev-roadmap.md
 - 참고 구현: Scripts/Settlement/Shop/(ShopView_TEMP, ShopController, ShopRowHover_TEMP, Editor/ShopSceneSetup_TEMP), Scripts/Settlement/NestRoom/
@@ -137,5 +137,5 @@ NutNut 프로젝트 병현 2주차 W2-2(작업대와 개조 화면) 작업을 �
 
 [커밋 / 보고]
 - dev/Nest 커밋·push
-- 완료 후 result-template.md 양식 보고서를 W2-2 Issue 댓글에 올림. 미검증 항목 명시.
+- 완료 후 result-template.md 양식 보고서를 Issue #81 댓글에 올림. 미검증 항목 명시.
 ```

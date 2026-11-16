@@ -1,7 +1,7 @@
 # 작업 지시서 (Kiro → Codex) — 병현 2주차 W2-3: 집·창고 외형 변화와 연기 효과
 
 ## Issue 번호 / 목표
-- Issue: 미발행 (발행 후 번호를 적는다)
+- Issue: #82
 - 목표: 업그레이드를 구매하면 둥지의 **겉모습(크기)** 이 바뀌고, 바뀌는 순간 **연기**가 피어올라 크기 변화를 가린다. 크기가 바뀌면 가구를 벽 쪽에 다시 배치한다.
   - **지붕 수리**(레벨 0 → 1): 집 전체(바닥, 벽, 출구 문, 지붕)가 **1.3배**가 된다. 침대와 작업대는 크기를 바꾸지 않는다.
   - **창고 확장**(레벨 0 → 1 → 2): 창고 오브젝트가 단계마다 1.3배가 된다(1.0 → 1.3 → 1.69). 두 번째는 첫 번째 크기에서 다시 1.3배다.
@@ -53,7 +53,7 @@
 - 연기는 씬 시작·재로드 때와 `TEMP: Set Levels`에서는 재생하지 않는다(레벨이 실제로 구매로 바뀔 때만).
 
 #### 4. 구매 성공 뒤 화면 닫기 (W2-2 `RenovationController`에 작은 추가)
-- 상점과 같은 개조 화면은 **화면 전체를 약 88% 불투명으로 덮기** 때문에, 화면이 열려 있으면 뒤에서 피어오르는 연기가 거의 보이지 않는다. 그래서 `RenovationController`에 `closeScreenOnUpgrade`(기본 true)와 `closeDelay`(기본 0.9초)를 둔다. 켜져 있으면 **구매 성공 대사를 `closeDelay` 동안 보여준 뒤** 화면을 `Close()`로 닫고, 닫히면 연기와 크기 변화를 보여준다(`NestAppearanceController`는 `OnUpgradeLevelChanged`를 받으면 곧바로 연기를 시작하되, 개조 화면이 열려 있으면 화면이 닫힐 때까지 시작을 미룬다). 꺼져 있으면 화면을 닫지 않고 바로 연기를 재생한다(가려져 보일 수 있음).
+- 상점과 같은 개조 화면은 **화면 전체를 약 88% 불투명으로 덮기** 때문에, 화면이 열려 있으면 뒤에서 피어오르는 연기가 거의 보이지 않는다. 그래서 `RenovationController`에 `closeScreenOnUpgrade`(기본 true)와 `closeDelay`(기본 0.5초)를 둔다. 켜져 있으면 **구매 성공 대사를 `closeDelay` 동안 보여준 뒤** 화면을 `Close()`로 닫고, 닫히면 연기와 크기 변화를 보여준다(`NestAppearanceController`는 `OnUpgradeLevelChanged`를 받으면 곧바로 연기를 시작하되, 개조 화면이 열려 있으면 화면이 닫힐 때까지 시작을 미룬다). 꺼져 있으면 화면을 닫지 않고 바로 연기를 재생한다(가려져 보일 수 있음).
 - 닫기는 구매가 성공했을 때만이다(실패 구매는 화면을 닫지 않는다). `closeDelay` 동안 `TownInputLock`은 유지되고 닫을 때 정확히 한 번 해제된다. 닫기 직전에 사용자가 직접 닫아도 중복 해제가 없다.
 - 확인용 디버그: `NestAppearanceController`의 컨텍스트 메뉴 `TEMP: Set Levels`(인스펙터에서 창고 0~2, 지붕 0~1을 정해 `NestState`를 거치지 않고 외형만 즉시 적용)를 둔다. 이름과 주석에 TEMP를 표시한다.
 
@@ -93,7 +93,7 @@ NutNut 프로젝트 병현 2주차 W2-3(집·창고 외형 변화와 연기 효�
 
 [먼저 읽을 것]
 - AGENTS.md (특히 6장 씬 통합 규칙)
-- GitHub Issue(W2-3) 본문과 최신 댓글
+- GitHub Issue #82 본문과 최신 댓글
 - Docs/Handoffs/week2-byeonghyeon-w2-3-appearance.md
 - Docs/Handoffs/week2-byeonghyeon-w2-2-renovation.md, week2-byeonghyeon-w2-1-nest-upgrade.md, week2-dev-roadmap.md
 - 참고 구현: Scripts/Settlement/NestRoom/(NestRoomSceneSetup_TEMP, RoofHideZone_TEMP), Scripts/Settlement/Nest/Renovation/
@@ -109,7 +109,7 @@ NutNut 프로젝트 병현 2주차 W2-3(집·창고 외형 변화와 연기 효�
 - 계층 정리(부모만 변경, 이름·컴포넌트·참조 유지): HouseShell_TEMP(새 빈 오브젝트)에 Visual_Floor_TEMP, Walls_TEMP, Visual_ExitDoor_TEMP, Roof_TEMP, InteractPoint_NestExit 를 묶는다. Storage_TEMP 루트 크기는 1 로 두고 보이는 부분(Visual_Body_TEMP, Visual_Front_TEMP)을 새 자식 Visuals 로 옮긴다. InteractPoint_Bed 와 NestSpawn 은 Bed_TEMP 자식으로(월드 위치·방향 유지).
 - NestAppearanceController: NestStateProvider 레벨을 OnEnable/Start 에 연기 없이 즉시 적용하고, OnUpgradeLevelChanged 에는 연기와 함께 적용(OnDisable 에서 구독 해제). roofRepairScale 1.3, storageStepScale 1.3, scaleDelay 0.25 는 인스펙터 값. 지붕 수리 레벨 1이면 HouseShell_TEMP 크기 1.3(침대·작업대는 크기 1 유지, RoofHideZone_TEMP 반경도 같은 비율, 출구 지점은 interactRadius 1.5 명시). 창고 확장은 Storage_TEMP/Visuals 크기 1.0 → 1.3 → 1.69(첫 크기에서 다시 1.3배). 크기가 바뀔 때마다 침대·창고·작업대를 벽 안쪽 면과의 간격이 기본 상태 값과 같도록 다시 배치(침대·창고는 서로 마주 보고 중심을 지나는 직선 위, 작업대는 창고 옆 벽 쪽이고 창고와 겹치지 않음). 플레이어가 끼면 TownPlayerTemp.Teleport 로 InteractPoint_Workbench 앞으로. 컨텍스트 메뉴 TEMP: Set Levels(외형만 즉시, 연기 없음).
 - 연기: HouseSmoke_TEMP(NestInterior_TEMP 자식, 집 가장자리 링 모양, 새 바닥 반지름의 약 90%)와 StorageSmoke_TEMP(Storage_TEMP 루트 자식, 창고를 감싸는 상자 모양) 파티클. 버스트 약 40개, 수명 1.2~1.8초, 시작 크기 1.0~1.8m에서 커지며 투명해짐, 밝은 회백색, 천천히 상승, 한 번 재생. URP Particles/Unlit 임시 머티리얼. 순서: 연기 시작 → scaleDelay 뒤 크기 변경과 재배치 → 연기 소멸. 재생 중 재구매하면 연기를 다시 시작하고 최신 레벨로 적용. 씬 로드와 Set Levels 에서는 연기 없음.
-- RenovationController(W2-2)에 closeScreenOnUpgrade(기본 true), closeDelay(기본 0.9초) 추가: 구매 성공 대사를 closeDelay 동안 보여준 뒤 Close() 하고, 닫힌 뒤 연기를 시작(NestAppearanceController 는 개조 화면이 열려 있으면 닫힐 때까지 시작을 미룸). 실패 구매는 닫지 않음. TownInputLock 은 정확히 한 번 해제. 옵션 off 면 닫지 않고 바로 재생. 이 추가 외에 W2-2 코드는 바꾸지 않는다.
+- RenovationController(W2-2)에 closeScreenOnUpgrade(기본 true), closeDelay(기본 0.5초) 추가: 구매 성공 대사를 closeDelay 동안 보여준 뒤 Close() 하고, 닫힌 뒤 연기를 시작(NestAppearanceController 는 개조 화면이 열려 있으면 닫힐 때까지 시작을 미룸). 실패 구매는 닫지 않음. TownInputLock 은 정확히 한 번 해제. 옵션 off 면 닫지 않고 바로 재생. 이 추가 외에 W2-2 코드는 바꾸지 않는다.
 - RoofHideZone_TEMP 와 NestRoomSceneSetup_TEMP(Editor)는 필요한 최소 수정만.
 
 [범위 밖]
@@ -122,5 +122,5 @@ NutNut 프로젝트 병현 2주차 W2-3(집·창고 외형 변화와 연기 효�
 
 [커밋 / 보고]
 - dev/Nest 커밋·push
-- 완료 후 result-template.md 양식 보고서를 W2-3 Issue 댓글에 올림. 미검증 항목 명시.
+- 완료 후 result-template.md 양식 보고서를 Issue #82 댓글에 올림. 미검증 항목 명시.
 ```

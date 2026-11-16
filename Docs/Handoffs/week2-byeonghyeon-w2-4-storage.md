@@ -1,7 +1,7 @@
 # 작업 지시서 (Kiro → Codex) — 병현 2주차 W2-4: 창고 그리드와 화면, 클릭 이동
 
 ## Issue 번호 / 목표
-- Issue: 미발행 (발행 후 번호를 적는다)
+- Issue: #83
 - 목표: 둥지의 **창고**를 실제로 쓸 수 있게 한다. **가로 10칸 그리드 창고**(기본 5행, 창고 확장 1단계마다 2행 추가, 최대 9행)를 만들고, 창고 화면에서 **클릭으로 가방과 창고 사이에 물건을 넣고 뺄 수 있게** 한다. 드래그 이동은 W2-5다.
   - 창고 화면: 위에 창고 그리드, 아래에 가방. 최대로 확장해도(9행) 한 화면에 다 보이고 스크롤이 필요 없다.
   - 가방과 창고의 기본 크기는 모두 **10 × 5**다. 이 씬의 임시 인벤토리(`PlayerInventory_TEMP`)를 10 × 5로 바꾼다.
@@ -108,7 +108,7 @@ NutNut 프로젝트 병현 2주차 W2-4(창고 그리드와 화면, 클릭 이�
 
 [먼저 읽을 것]
 - AGENTS.md (특히 6장 씬 통합 규칙)
-- GitHub Issue(W2-4) 본문과 최신 댓글
+- GitHub Issue #83 본문과 최신 댓글
 - Docs/Handoffs/week2-byeonghyeon-w2-4-storage.md
 - Docs/Handoffs/week2-byeonghyeon-w2-1-nest-upgrade.md, week2-byeonghyeon-w2-3-appearance.md, week2-dev-roadmap.md
 - 참고 구현: Scripts/Settlement/Shop/(ShopView_TEMP 의 UGUI 구성, 입력 잠금, Esc 처리), Scripts/Core/Inventory/IInventory.cs, Scripts/Core/Items/ItemData.cs(iconSize)
@@ -141,5 +141,5 @@ NutNut 프로젝트 병현 2주차 W2-4(창고 그리드와 화면, 클릭 이�
 
 [커밋 / 보고]
 - dev/Nest 커밋·push
-- 완료 후 result-template.md 양식 보고서를 W2-4 Issue 댓글에 올림. 미검증 항목 명시.
+- 완료 후 result-template.md 양식 보고서를 Issue #83 댓글에 올림. 미검증 항목 명시.
 ```
