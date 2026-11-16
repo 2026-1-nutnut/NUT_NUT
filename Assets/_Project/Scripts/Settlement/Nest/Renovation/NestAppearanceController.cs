@@ -28,6 +28,8 @@ public class NestAppearanceController : MonoBehaviour
     [SerializeField, Min(1f)] private float storageStepScale = 1.3f;
     [Tooltip("연기가 시작된 뒤 크기를 바꾸기까지의 시간(초).")]
     [SerializeField, Min(0f)] private float scaleDelay = 0.25f;
+    [Tooltip("개조 화면이 닫힌 뒤 연기 시작까지 멈추는 시간(초). 이 동안 연기·크기 변화가 없고 조작이 잠긴다.")]
+    [SerializeField, Min(0f)] private float smokeDelayAfterClose = 1f;
     [Tooltip("집 연기 링 반지름 = 새 바닥 반지름 × 이 값.")]
     [SerializeField, Range(0.1f, 1.2f)] private float houseSmokeRadiusRatio = 0.9f;
     [Tooltip("창고 연기 상자가 창고보다 넓은 여유(m).")]
@@ -58,6 +60,7 @@ public class NestAppearanceController : MonoBehaviour
     private Coroutine sequence;
     private bool pendingHouseSmoke;
     private bool pendingStorageSmoke;
+    private bool holdsLock;
 
     public float HouseScale { get; private set; } = 1f;
     public float StorageScale { get; private set; } = 1f;
@@ -83,7 +86,30 @@ public class NestAppearanceController : MonoBehaviour
 
         pendingHouseSmoke = false;
         pendingStorageSmoke = false;
+        ReleaseLock();
         Subscribe(null);
+    }
+
+    private void AcquireLock()
+    {
+        if (holdsLock)
+        {
+            return;
+        }
+
+        holdsLock = true;
+        TownInputLock.Lock();
+    }
+
+    private void ReleaseLock()
+    {
+        if (!holdsLock)
+        {
+            return;
+        }
+
+        holdsLock = false;
+        TownInputLock.Unlock();
     }
 
     private void Subscribe(NestState state)
@@ -120,21 +146,38 @@ public class NestAppearanceController : MonoBehaviour
             return;
         }
 
-        // 재생 중에 또 바뀌면 연기를 다시 시작하고 최신 레벨로 적용한다.
+        // 구매 뒤 화면을 닫는 설정이고 개조 화면이 열려 있으면: 화면이 닫힐 때까지 → smokeDelayAfterClose 멈춤 → 연기.
+        // 이 연출 동안 조작을 잠근다(받은 즉시 한 번만 걸고, 크기가 바뀐 직후 한 번만 푼다).
+        // 설정이 꺼져 있으면 기존처럼 지연·잠금 없이 바로 연기를 시작한다.
+        bool staged = renovation != null && renovation.CloseScreenOnUpgrade && renovation.IsOpen;
+        if (staged)
+        {
+            AcquireLock();
+        }
+
+        // 재생 중에 또 바뀌면 연기를 다시 시작하고 최신 레벨로 적용한다(잠금은 이미 걸려 있으면 그대로 하나).
         if (sequence != null)
         {
             StopCoroutine(sequence);
         }
 
-        sequence = StartCoroutine(PlaySequence());
+        sequence = StartCoroutine(PlaySequence(staged));
     }
 
-    private IEnumerator PlaySequence()
+    private IEnumerator PlaySequence(bool staged)
     {
-        // 구매 뒤 화면을 닫는 설정이면, 개조 화면이 닫힐 때까지 기다린다(꺼져 있으면 바로 재생).
-        while (renovation != null && renovation.CloseScreenOnUpgrade && renovation.IsOpen)
+        if (staged)
         {
-            yield return null;
+            while (renovation != null && renovation.IsOpen)
+            {
+                yield return null;
+            }
+
+            Debug.Log($"[NestAppearance] Screen closed t={Time.time:0.000}", this);
+            if (smokeDelayAfterClose > 0f)
+            {
+                yield return new WaitForSeconds(smokeDelayAfterClose);
+            }
         }
 
         NestState state = NestStateProvider.Current;
@@ -164,6 +207,7 @@ public class NestAppearanceController : MonoBehaviour
         ApplyCurrentLevels();
         Debug.Log($"[NestAppearance] Apply t={Time.time:0.000} house x{HouseScale:0.###}, storage x{StorageScale:0.###}", this);
         sequence = null;
+        ReleaseLock();
     }
 
     private void ApplyCurrentLevels()
