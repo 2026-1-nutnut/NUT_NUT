@@ -311,6 +311,12 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
     {
         if (panelRoot != null)
         {
+            // 이미 만들어진 화면 보정: [닫기]가 클릭을 받게 한다.
+            if (closeButton != null && closeButton.targetGraphic != null)
+            {
+                closeButton.targetGraphic.raycastTarget = true;
+            }
+
             return;
         }
 
@@ -346,6 +352,7 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
         AnchorTop(close, new Vector2(1f, 1f), new Vector2(-90f, -50f), new Vector2(120f, 60f));
         closeButton = close.gameObject.AddComponent<Button>();
         closeButton.targetGraphic = close.GetComponent<Image>();
+        closeButton.targetGraphic.raycastTarget = true; // Box()는 레이캐스트를 끄므로 버튼은 다시 켠다.
         Text closeLabel = Label("Text", close, "닫기", 30, TextAnchor.MiddleCenter, Color.white);
         Stretch((RectTransform)closeLabel.transform);
 
