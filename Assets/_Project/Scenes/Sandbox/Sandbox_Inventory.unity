@@ -2158,6 +2158,9 @@ MonoBehaviour:
   - {fileID: 1974750759}
   statusLabel: {fileID: 983986148}
   testHud: {fileID: 1571300868}
+  starterBag: {fileID: 11400000, guid: 66629cc7b01d4a1e81d0c79b0c980f74, type: 2}
+  mediumBag: {fileID: 11400000, guid: 57e1ae6606b74781b1ca6700923311e6, type: 2}
+  largeBag: {fileID: 11400000, guid: 47c68dc5037247d8a9fc86614fabcca5, type: 2}
 --- !u!4 &1540255575
 Transform:
   m_ObjectHideFlags: 0
@@ -2387,6 +2390,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PlayerInventory
   bagWidth: 6
   bagHeight: 4
+  startingBag: {fileID: 11400000, guid: 66629cc7b01d4a1e81d0c79b0c980f74, type: 2}
 --- !u!4 &1855993452
 Transform:
   m_ObjectHideFlags: 0

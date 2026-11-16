@@ -6,10 +6,44 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
 {
     [SerializeField, Min(1)] private int bagWidth = 4;
     [SerializeField, Min(1)] private int bagHeight = 3;
+    [SerializeField] private BagData startingBag;
     private GridInventory inventory;
+    private BagData currentBag;
 
     // Lazy creation also supports another component subscribing before our Awake.
-    private GridInventory Inventory => inventory ?? (inventory = new GridInventory(bagWidth, bagHeight));
+    private GridInventory Inventory
+    {
+        get
+        {
+            if (inventory == null)
+            {
+                currentBag = startingBag;
+                inventory = new GridInventory(startingBag != null ? startingBag.width : bagWidth,
+                    startingBag != null ? startingBag.height : bagHeight);
+            }
+            return inventory;
+        }
+    }
+
+    public BagData CurrentBag
+    {
+        get { _ = Inventory; return currentBag; }
+    }
+
+    public event Action<BagData> OnBagChanged;
+
+    public bool CanEquipBag(BagData bag) => bag != null && Inventory.CanResizeBag(bag.width, bag.height);
+
+    public bool TryEquipBag(BagData bag)
+    {
+        if (!CanEquipBag(bag)) return false;
+        // Publish the bag identity before the resize notification so subscribers
+        // observe the new bag and dimensions together.
+        currentBag = bag;
+        Inventory.TryResizeBag(bag.width, bag.height);
+        OnBagChanged?.Invoke(bag);
+        return true;
+    }
 
     public int BagWidth => Inventory.BagWidth;
     public int BagHeight => Inventory.BagHeight;

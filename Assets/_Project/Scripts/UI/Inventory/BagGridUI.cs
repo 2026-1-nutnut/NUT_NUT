@@ -9,8 +9,8 @@ public sealed class BagGridUI : MonoBehaviour
 {
     [SerializeField] private BagSlotUI slotPrefab;
     [SerializeField] private GridLayoutGroup layout;
-    [SerializeField] private Vector2 cellSize = new Vector2(112f, 112f);
-    [SerializeField] private Vector2 spacing = new Vector2(2f, 2f);
+    [SerializeField] private Vector2 cellSize = new Vector2(84f, 84f);
+    [SerializeField] private Vector2 spacing = new Vector2(1.5f, 1.5f);
     [SerializeField] private Vector2 maxDisplaySize = new Vector2(568f, 348f);
     [SerializeField] private Text capacityLabel;
     [SerializeField] private Text interactionLabel;
@@ -348,6 +348,15 @@ public sealed class BagGridUI : MonoBehaviour
         layout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
         layout.constraintCount = Mathf.Max(1, width);
         var rect = (RectTransform)transform;
+        // Convert once while retaining the authored upper-left corner. Future
+        // size changes then extend right/down from the same point.
+        if (rect.pivot != new Vector2(0f, 1f))
+        {
+            Vector2 size = rect.rect.size;
+            Vector2 delta = new Vector2(-rect.pivot.x * size.x, (1f - rect.pivot.y) * size.y);
+            rect.pivot = new Vector2(0f, 1f);
+            rect.anchoredPosition += delta;
+        }
         rect.sizeDelta = new Vector2(width * cellSize.x + Mathf.Max(0, width - 1) * spacing.x,
             height * cellSize.y + Mathf.Max(0, height - 1) * spacing.y);
         rect.localScale = Vector3.one;
@@ -364,7 +373,12 @@ public sealed class BagGridUI : MonoBehaviour
 
     private void ConfigureScrolling(RectTransform content)
     {
+        const float thickness = 14f;
+        // Reserve scrollbar width outside the cells, so a vertical overflow
+        // cannot introduce horizontal scrolling for an otherwise fitting bag.
         Vector2 displaySize = Vector2.Min(content.sizeDelta, maxDisplaySize);
+        if (content.sizeDelta.y > maxDisplaySize.y)
+            displaySize.x = Mathf.Min(maxDisplaySize.x, content.sizeDelta.x + thickness);
         bool needsHorizontal = content.sizeDelta.x > displaySize.x;
         bool needsVertical = content.sizeDelta.y > displaySize.y;
         if (scrollFrame == null && !needsHorizontal && !needsVertical) return;
@@ -403,7 +417,6 @@ public sealed class BagGridUI : MonoBehaviour
             scrollRect.verticalScrollbar = verticalScrollbar;
         }
 
-        const float thickness = 14f;
         scrollFrame.sizeDelta = displaySize;
         // Either scrollbar reduces the other axis's available viewport area.
         needsHorizontal |= needsVertical && content.sizeDelta.x > displaySize.x - thickness;

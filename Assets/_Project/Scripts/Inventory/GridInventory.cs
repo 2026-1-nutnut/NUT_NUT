@@ -31,8 +31,8 @@ public sealed class GridInventory : IInventory
     private InventoryPlacement? pouchPlacement;
     private long nextPlacementId = 1;
 
-    public int BagWidth { get; }
-    public int BagHeight { get; }
+    public int BagWidth { get; private set; }
+    public int BagHeight { get; private set; }
     public IReadOnlyList<InventoryPlacement> Placements { get; }
     public int Acorns { get; private set; }
     public InventoryPlacement? PouchPlacement => pouchPlacement;
@@ -44,6 +44,27 @@ public sealed class GridInventory : IInventory
         BagHeight = Math.Max(1, bagHeight);
         itemView = items.AsReadOnly();
         Placements = placements.AsReadOnly();
+    }
+
+    public bool CanResizeBag(int width, int height)
+    {
+        if (width < 1 || height < 1) return false;
+        foreach (InventoryPlacement placement in placements)
+        {
+            if (placement.Position.x > width - placement.Size.x ||
+                placement.Position.y > height - placement.Size.y)
+                return false;
+        }
+        return true;
+    }
+
+    public bool TryResizeBag(int width, int height)
+    {
+        if (!CanResizeBag(width, height)) return false;
+        BagWidth = width;
+        BagHeight = height;
+        OnInventoryChanged?.Invoke();
+        return true;
     }
 
     public bool CanAdd(ItemData item) => TryFindPosition(item, out _);
