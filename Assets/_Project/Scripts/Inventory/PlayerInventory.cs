@@ -4,7 +4,6 @@ using UnityEngine;
 
 public sealed class PlayerInventory : MonoBehaviour, IInventory
 {
-    [SerializeField, Min(1)] private int bagWidth = 4;
     [SerializeField, Min(1)] private int bagHeight = 3;
     [SerializeField] private BagData startingBag;
     private GridInventory inventory;
@@ -18,7 +17,7 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
             if (inventory == null)
             {
                 currentBag = startingBag;
-                inventory = new GridInventory(startingBag != null ? startingBag.width : bagWidth,
+                inventory = new GridInventory(BagData.ColumnCount,
                     startingBag != null ? startingBag.height : bagHeight);
                 if (startingBag != null && startingBag.item != null)
                     inventory.TryAdd(startingBag.item);
@@ -47,14 +46,14 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
 
     public bool CanEquipBag(BagData bag) => OwnsBag(bag) && Inventory.CanResizeBag(bag.width, bag.height);
 
-    public bool CanUnequipBag => Inventory.CanResizeBag(bagWidth, bagHeight);
+    public bool CanUnequipBag => Inventory.CanResizeBag(BagData.ColumnCount, bagHeight);
 
     public bool TryUnequipBag()
     {
         if (!CanUnequipBag) return false;
         if (CurrentBag == null) return true;
         currentBag = null;
-        Inventory.TryResizeBag(bagWidth, bagHeight);
+        Inventory.TryResizeBag(BagData.ColumnCount, bagHeight);
         OnBagChanged?.Invoke(null);
         return true;
     }
@@ -96,7 +95,6 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
 
     private void OnValidate()
     {
-        bagWidth = Mathf.Max(1, bagWidth);
         bagHeight = Mathf.Max(1, bagHeight);
     }
 

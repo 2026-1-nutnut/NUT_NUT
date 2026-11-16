@@ -121,8 +121,9 @@ public static class ItemWorkshopBuilder_TEMP
         controller.center = new Vector3(0, 0.7f, 0);
         var inventory = player.AddComponent<PlayerInventory>();
         var inventorySettings = new SerializedObject(inventory);
-        inventorySettings.FindProperty("bagWidth").intValue = 12;
-        inventorySettings.FindProperty("bagHeight").intValue = 10;
+        inventorySettings.FindProperty("bagHeight").intValue = 3;
+        inventorySettings.FindProperty("startingBag").objectReferenceValue =
+            AssetDatabase.LoadAssetAtPath<BagData>("Assets/_Project/Data/Bags/Bag_Starter.asset");
         inventorySettings.ApplyModifiedPropertiesWithoutUndo();
         var interactor = player.AddComponent<PlayerInteractor>();
         var pickupSettings = new SerializedObject(interactor);

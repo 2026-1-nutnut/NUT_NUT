@@ -213,7 +213,6 @@ public static class BagEquipmentBuilder_TEMP
         var inventory = driver.Inventory;
         var inventorySettings = new SerializedObject(inventory);
         SetObject(inventorySettings, "startingBag", bags[0]);
-        inventorySettings.FindProperty("bagWidth").intValue = 4;
         inventorySettings.FindProperty("bagHeight").intValue = 3;
         inventorySettings.ApplyModifiedPropertiesWithoutUndo();
         var driverSettings = new SerializedObject(driver);
@@ -268,7 +267,6 @@ public static class BagEquipmentBuilder_TEMP
         var inventory = Object.FindFirstObjectByType<PlayerInventory>();
         var settings = new SerializedObject(inventory);
         SetObject(settings, "startingBag", bags[0]);
-        settings.FindProperty("bagWidth").intValue = 4;
         settings.FindProperty("bagHeight").intValue = 3;
         settings.ApplyModifiedPropertiesWithoutUndo();
         var anchor = inventory.transform.Find("Bag Anchor");
