@@ -95,7 +95,7 @@ public static class FootwearEquipmentUIBuilder_TEMP
         PrefabUtility.RecordPrefabInstancePropertyModifications(child);
     }
 
-    private static RectTransform Rect(string name, Transform parent, Vector2 position, Vector2 size)
+    internal static RectTransform Rect(string name, Transform parent, Vector2 position, Vector2 size)
     {
         var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
         rect.SetParent(parent, false);
@@ -105,7 +105,7 @@ public static class FootwearEquipmentUIBuilder_TEMP
         return rect;
     }
 
-    private static void Background(RectTransform rect, Color color, Sprite rounded)
+    internal static void Background(RectTransform rect, Color color, Sprite rounded)
     {
         var image = rect.gameObject.AddComponent<Image>();
         image.color = color;
@@ -113,7 +113,7 @@ public static class FootwearEquipmentUIBuilder_TEMP
         image.type = Image.Type.Sliced;
     }
 
-    private static Text TextAt(string name, Transform parent, string value, Font font, int size, float x, float y, float width, float height)
+    internal static Text TextAt(string name, Transform parent, string value, Font font, int size, float x, float y, float width, float height)
     {
         var label = Rect(name, parent, new Vector2(x, y), new Vector2(width, height)).gameObject.AddComponent<Text>();
         label.text = value;
@@ -127,7 +127,7 @@ public static class FootwearEquipmentUIBuilder_TEMP
         return label;
     }
 
-    private static Button ButtonAt(string name, Transform parent, string caption, Font font, float x, float y, float width, float height, Sprite rounded)
+    internal static Button ButtonAt(string name, Transform parent, string caption, Font font, float x, float y, float width, float height, Sprite rounded)
     {
         var rect = Rect(name, parent, new Vector2(x, y), new Vector2(width, height));
         Background(rect, Mint, rounded);

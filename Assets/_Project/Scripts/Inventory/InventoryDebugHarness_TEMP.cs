@@ -35,6 +35,8 @@ public sealed class InventoryDebugHarness_TEMP : MonoBehaviour
         invalid.width = 0;
         ItemData bar = CreateItem("ResizeBar", 2, 1);
         ItemData pouch = CreateItem("ResizePouch", 9, 9);
+        ItemData bagItem = CreateItem("EquippableBag", 1, 1);
+        bagItem.category = ItemCategory.Gear;
         Action changed = null;
         try
         {
@@ -78,7 +80,20 @@ public sealed class InventoryDebugHarness_TEMP : MonoBehaviour
             Require(grid.TryMove(grid.Placements[0].Id, new Vector2Int(4, 0), false) &&
                 !grid.CanResizeBag(5, 5) && !grid.TryResizeBag(5, 5) && grid.BagWidth == 6, "Width-only boundary accepted.");
             BagResizePassedChecks++;
-            Debug.Log($"[InventoryDebugHarness_TEMP] BAG RESIZE PASS {BagResizePassedChecks}/5", this);
+            player.OnInventoryChanged -= changed;
+            changed = null;
+            larger.item = bagItem;
+            Require(!player.CanEquipBag(larger) && !player.TryEquipBag(larger), "Unowned bag was equipped.");
+            Require(player.TryAdd(bagItem) && player.TryEquipBag(larger), "Owned bag could not be equipped.");
+            Require(!player.Remove(bagItem), "Equipped bag's last copy was removed.");
+            player.ClearPouch();
+            long bagId = player.Placements[player.Placements.Count - 1].Id;
+            Require(player.TryMoveToPouch(bagId), "Equipped bag could not move to pouch.");
+            player.ClearPouch();
+            Require(player.GetPouch() == bagItem && player.CurrentBag == larger, "Clearing pouch deleted the equipped bag.");
+            Require(player.TryMoveFromPouch(new Vector2Int(0, 2), false) && player.TryUnequipBag() && player.Remove(bagItem), "Unequipped bag could not be removed.");
+            BagResizePassedChecks++;
+            Debug.Log($"[InventoryDebugHarness_TEMP] BAG RESIZE PASS {BagResizePassedChecks}/6", this);
         }
         finally
         {
@@ -89,8 +104,10 @@ public sealed class InventoryDebugHarness_TEMP : MonoBehaviour
             Destroy(invalid);
             Destroy(bar);
             Destroy(pouch);
+            Destroy(bagItem);
             temporaryItems.Remove(bar);
             temporaryItems.Remove(pouch);
+            temporaryItems.Remove(bagItem);
         }
     }
 
@@ -379,8 +396,7 @@ public sealed class InventoryDebugHarness_TEMP : MonoBehaviour
         Require(!new GridInventory(1, 2).TryAdd(bar), "Item was incorrectly rotated.");
         CheckPlayerInventory(standardInventory, 4, 3, unit);
         CheckPlayerInventory(smallInventory, 2, 2, unit);
-        CheckPlayerInventory(largeInventory, largeInventory.CurrentBag != null ? largeInventory.CurrentBag.width : 6,
-            largeInventory.CurrentBag != null ? largeInventory.CurrentBag.height : 4, unit);
+        CheckPlayerInventory(largeInventory, largeInventory.BagWidth, largeInventory.BagHeight, unit);
     }
 
     private static void CheckPlayerInventory(PlayerInventory player, int width, int height, ItemData unit)
@@ -415,6 +431,9 @@ public sealed class InventoryDebugHarness_TEMP : MonoBehaviour
 
     private static void Empty(IInventory inventory)
     {
+        var player = inventory as PlayerInventory;
+        if (player != null && player.CurrentBag != null)
+            Require(player.TryUnequipBag(), "Unequip the bag before emptying this harness inventory.");
         while (inventory.GetItems().Count > 0)
             Require(inventory.Remove(inventory.GetItems()[0]), "Could not clean up harness inventory.");
         inventory.ClearPouch();

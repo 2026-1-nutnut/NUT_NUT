@@ -75,14 +75,23 @@ public sealed class InventoryLoadTest_TEMP : MonoBehaviour
     public void ResetItems()
     {
         if (!Application.isPlaying || items == null) return;
+        bool keptEquippedBag = false;
         foreach (InventorySceneItem_TEMP item in items)
         {
             if (item == null) continue;
-            if (item.IsCollected && inventory != null && !inventory.Remove(item.Item) &&
-                ReferenceEquals(inventory.GetPouch(), item.Item)) inventory.ClearPouch();
+            if (item.IsCollected && inventory != null && !inventory.Remove(item.Item))
+            {
+                if (ReferenceEquals(inventory.GetPouch(), item.Item)) inventory.ClearPouch();
+                if (inventory.CurrentBag != null && inventory.CurrentBag.item == item.Item)
+                {
+                    keptEquippedBag = true;
+                    continue;
+                }
+            }
             item.ResetItem();
         }
-        SetStatus("다시 모아 볼까요? 물건을 클릭해 주세요.   [ I ] 가방");
+        SetStatus(keptEquippedBag ? "착용 중인 가방은 유지했어요.   [ I ] 가방" :
+            "다시 모아 볼까요? 물건을 클릭해 주세요.   [ I ] 가방");
     }
 
     private void SetStatus(string text)

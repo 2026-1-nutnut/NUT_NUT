@@ -20,6 +20,8 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
                 currentBag = startingBag;
                 inventory = new GridInventory(startingBag != null ? startingBag.width : bagWidth,
                     startingBag != null ? startingBag.height : bagHeight);
+                if (startingBag != null && startingBag.item != null)
+                    inventory.TryAdd(startingBag.item);
             }
             return inventory;
         }
@@ -32,7 +34,30 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
 
     public event Action<BagData> OnBagChanged;
 
-    public bool CanEquipBag(BagData bag) => bag != null && Inventory.CanResizeBag(bag.width, bag.height);
+    public bool OwnsBag(BagData bag)
+    {
+        if (bag == null) return false;
+        // Unlinked definitions retain the original resize-only API behavior.
+        if (bag.item == null) return true;
+        if (Inventory.GetPouch() == bag.item) return true;
+        foreach (var item in Inventory.GetItems())
+            if (item == bag.item) return true;
+        return false;
+    }
+
+    public bool CanEquipBag(BagData bag) => OwnsBag(bag) && Inventory.CanResizeBag(bag.width, bag.height);
+
+    public bool CanUnequipBag => Inventory.CanResizeBag(bagWidth, bagHeight);
+
+    public bool TryUnequipBag()
+    {
+        if (!CanUnequipBag) return false;
+        if (CurrentBag == null) return true;
+        currentBag = null;
+        Inventory.TryResizeBag(bagWidth, bagHeight);
+        OnBagChanged?.Invoke(null);
+        return true;
+    }
 
     public bool TryEquipBag(BagData bag)
     {
@@ -77,7 +102,16 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
 
     public bool CanAdd(ItemData item) => Inventory.CanAdd(item);
     public bool TryAdd(ItemData item) => Inventory.TryAdd(item);
-    public bool Remove(ItemData item) => Inventory.Remove(item);
+    public bool Remove(ItemData item) => !IsLastEquippedBag(item) && Inventory.Remove(item);
+
+    private bool IsLastEquippedBag(ItemData item)
+    {
+        if (CurrentBag == null || CurrentBag.item == null || CurrentBag.item != item) return false;
+        int copies = Inventory.GetPouch() == item ? 1 : 0;
+        foreach (var owned in Inventory.GetItems())
+            if (owned == item) copies++;
+        return copies <= 1;
+    }
     public bool CanMove(long placementId, Vector2Int position, bool rotated) => Inventory.CanMove(placementId, position, rotated);
     public bool TryMove(long placementId, Vector2Int position, bool rotated) => Inventory.TryMove(placementId, position, rotated);
     public bool CanMoveToPouch(long placementId) => Inventory.CanMoveToPouch(placementId);
@@ -87,7 +121,10 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
     public IReadOnlyList<ItemData> GetItems() => Inventory.GetItems();
     public bool TrySetPouch(ItemData item) => Inventory.TrySetPouch(item);
     public ItemData GetPouch() => Inventory.GetPouch();
-    public void ClearPouch() => Inventory.ClearPouch();
+    public void ClearPouch()
+    {
+        if (!IsLastEquippedBag(Inventory.GetPouch())) Inventory.ClearPouch();
+    }
     public void AddAcorns(int amount) => Inventory.AddAcorns(amount);
     public bool SpendAcorns(int amount) => Inventory.SpendAcorns(amount);
 }

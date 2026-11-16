@@ -12,9 +12,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7d0c070fe37545c2a9cfc71cf7483edd, type: 3}
   m_Name: Bag_Starter
   m_EditorClassIdentifier: Assembly-CSharp::BagData
-  id: starter
-  displayName: 기본 가방
-  description: 4×3칸 가방
+  id: bag_ordinary
+  displayName: "\uD3C9\uBC94\uD55C \uAC00\uBC29"
+  description: "\uCC29\uC6A9\uD558\uBA74 \uC218\uB0A9 \uACF5\uAC04\uC774 4\xD73\uCE78\uC774
+    \uB418\uB294 \uAC00\uBC29."
   width: 4
   height: 3
-  icon: {fileID: 0}
+  icon: {fileID: 21300000, guid: b849f25e504f2374789e20d617411183, type: 3}
+  item: {fileID: 11400000, guid: 10a0604bc3d8c2e438bca41c00622860, type: 2}
+  worldPrefab: {fileID: 7350768640699057861, guid: 9ba31be9eb007ad4ab240c0133dd82ff, type: 3}

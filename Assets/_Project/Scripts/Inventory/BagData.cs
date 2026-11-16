@@ -9,4 +9,6 @@ public sealed class BagData : ScriptableObject
     [Min(1)] public int width = 4;
     [Min(1)] public int height = 3;
     public Sprite icon;
+    public ItemData item;
+    public GameObject worldPrefab;
 }
