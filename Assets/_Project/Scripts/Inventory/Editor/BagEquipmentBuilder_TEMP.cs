@@ -220,6 +220,13 @@ public static class BagEquipmentBuilder_TEMP
         var items = driverSettings.FindProperty("items");
         // Retain the six existing sample pickups and replace only our own bags.
         items.arraySize = 6;
+        for (int i = 0; i < 6; i++)
+        {
+            var sample = (InventorySceneItem_TEMP)items.GetArrayElementAtIndex(i).objectReferenceValue;
+            var position = sample.transform.position;
+            position.y = sample.name.EndsWith("_1") ? 3.5f : 0.6f;
+            sample.transform.position = position;
+        }
         var old = GameObject.Find("Bag Samples TEMP");
         if (old != null) Object.DestroyImmediate(old);
         var group = new GameObject("Bag Samples TEMP");
