@@ -10,6 +10,13 @@ public class RoofHideZone_TEMP : MonoBehaviour
     [SerializeField] private Transform zoneCenter;
     [SerializeField, Min(0f)] private float radius = 6.5f;
 
+    // W2-3: 집 크기(지붕 수리)에 맞춰 NestAppearanceController가 바꾼다.
+    public float Radius
+    {
+        get => radius;
+        set => radius = Mathf.Max(0f, value);
+    }
+
     private void LateUpdate()
     {
         if (playerRef == null || roof == null)
