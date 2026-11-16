@@ -17,6 +17,98 @@ public sealed class InventoryDebugHarness_TEMP : MonoBehaviour
     private int problemLogs;
     public int PassedChecks { get; private set; }
     public bool LastRunPassed { get; private set; }
+    public int BagResizePassedChecks { get; private set; }
+
+    [ContextMenu("TEMP/Run Bag Resize Checks")]
+    public void RunBagResizeChecks()
+    {
+        if (!Application.isPlaying) return;
+        BagResizePassedChecks = 0;
+        var testObject = new GameObject("BagResizeChecks_TEMP");
+        testObject.SetActive(false);
+        var player = testObject.AddComponent<PlayerInventory>();
+        var starter = ScriptableObject.CreateInstance<BagData>();
+        var larger = ScriptableObject.CreateInstance<BagData>();
+        larger.height = 5;
+        var invalid = ScriptableObject.CreateInstance<BagData>();
+        invalid.height = 0;
+        ItemData bar = CreateItem("ResizeBar", 2, 1);
+        ItemData pouch = CreateItem("ResizePouch", 9, 9);
+        ItemData bagItem = CreateItem("EquippableBag", 1, 1);
+        bagItem.category = ItemCategory.Gear;
+        Action changed = null;
+        try
+        {
+            Require(player.CurrentBag == null && player.BagWidth == 5 && player.BagHeight == 3, "Five-column fallback failed.");
+            Require(player.TryEquipBag(starter) && player.TryAdd(bar), "Starter setup failed.");
+            long id = player.Placements[0].Id;
+            Require(player.TryMove(id, new Vector2Int(1, 0), true) && player.TrySetPouch(pouch), "Rotated/pouch setup failed.");
+            player.AddAcorns(17);
+            InventoryPlacement before = player.Placements[0];
+            InventoryPlacement? pouchBefore = player.PouchPlacement;
+            int inventoryEvents = 0;
+            int bagEvents = 0;
+            changed = () => { inventoryEvents++; Require(player.CurrentBag != null, "Bag identity unavailable during event."); };
+            player.OnInventoryChanged += changed;
+            player.OnBagChanged += bag => bagEvents++;
+            Require(player.CanEquipBag(larger) && inventoryEvents == 0 && bagEvents == 0, "CanEquipBag changed state.");
+            Require(player.TryEquipBag(larger) && player.BagWidth == 5 && player.BagHeight == 5 &&
+                player.Placements[0].Equals(before) && inventoryEvents == 1 && bagEvents == 1, "Expansion changed placement or event counts.");
+            BagResizePassedChecks++;
+            Require(player.TryMove(id, new Vector2Int(4, 3), true), "Edge placement failed.");
+            before = player.Placements[0];
+            inventoryEvents = bagEvents = 0;
+            Require(!player.CanEquipBag(starter) && !player.TryEquipBag(starter) &&
+                player.CurrentBag == larger && player.BagWidth == 5 && player.BagHeight == 5 &&
+                player.Placements[0].Equals(before) && inventoryEvents == 0 && bagEvents == 0, "Rejected shrink mutated state.");
+            Require(!player.TryEquipBag(null) && !player.TryEquipBag(invalid) && inventoryEvents == 0 && bagEvents == 0, "Invalid resize mutated state.");
+            BagResizePassedChecks++;
+            Require(player.TryMove(id, Vector2Int.zero, true), "Return move failed.");
+            before = player.Placements[0];
+            inventoryEvents = bagEvents = 0;
+            Require(player.TryEquipBag(starter) && player.CurrentBag == starter && player.BagWidth == 5 && player.BagHeight == 3 &&
+                player.Placements[0].Equals(before) && inventoryEvents == 1 && bagEvents == 1, "Valid shrink failed.");
+            BagResizePassedChecks++;
+            Require(player.PouchPlacement.Equals(pouchBefore) && ReferenceEquals(player.GetPouch(), pouch) && player.Acorns == 17, "Resize changed pouch/currency.");
+            BagResizePassedChecks++;
+            inventoryEvents = bagEvents = 0;
+            Require(player.TryEquipBag(starter) && inventoryEvents == 1 && bagEvents == 1, "Successful same-size request must emit once.");
+            var grid = new GridInventory(6, 5);
+            Require(grid.TryAdd(bar) && grid.TryMove(grid.Placements[0].Id, new Vector2Int(0, 4), false) &&
+                !grid.CanResizeBag(6, 4) && !grid.TryResizeBag(6, 4) && grid.BagHeight == 5, "Height-only boundary accepted.");
+            Require(grid.TryMove(grid.Placements[0].Id, new Vector2Int(4, 0), false) &&
+                !grid.CanResizeBag(5, 5) && !grid.TryResizeBag(5, 5) && grid.BagWidth == 6, "Width-only boundary accepted.");
+            BagResizePassedChecks++;
+            player.OnInventoryChanged -= changed;
+            changed = null;
+            larger.item = bagItem;
+            Require(!player.CanEquipBag(larger) && !player.TryEquipBag(larger), "Unowned bag was equipped.");
+            Require(player.TryAdd(bagItem) && player.TryEquipBag(larger), "Owned bag could not be equipped.");
+            Require(!player.Remove(bagItem), "Equipped bag's last copy was removed.");
+            player.ClearPouch();
+            long bagId = player.Placements[player.Placements.Count - 1].Id;
+            Require(player.TryMoveToPouch(bagId), "Equipped bag could not move to pouch.");
+            player.ClearPouch();
+            Require(player.GetPouch() == bagItem && player.CurrentBag == larger, "Clearing pouch deleted the equipped bag.");
+            Require(player.TryMoveFromPouch(new Vector2Int(0, 2), false) && player.TryUnequipBag() && player.Remove(bagItem), "Unequipped bag could not be removed.");
+            BagResizePassedChecks++;
+            Debug.Log($"[InventoryDebugHarness_TEMP] BAG RESIZE PASS {BagResizePassedChecks}/6", this);
+        }
+        finally
+        {
+            if (changed != null) player.OnInventoryChanged -= changed;
+            Destroy(testObject);
+            Destroy(starter);
+            Destroy(larger);
+            Destroy(invalid);
+            Destroy(bar);
+            Destroy(pouch);
+            Destroy(bagItem);
+            temporaryItems.Remove(bar);
+            temporaryItems.Remove(pouch);
+            temporaryItems.Remove(bagItem);
+        }
+    }
 
     [ContextMenu("TEMP/Load UI Sample")]
     public void LoadUISample()
@@ -301,9 +393,9 @@ public sealed class InventoryDebugHarness_TEMP : MonoBehaviour
         var minimum = new GridInventory(0, -1);
         Require(minimum.BagWidth == 1 && minimum.BagHeight == 1 && minimum.TryAdd(unit) && !minimum.TryAdd(unit), "Minimum size not clamped to 1x1.");
         Require(!new GridInventory(1, 2).TryAdd(bar), "Item was incorrectly rotated.");
-        CheckPlayerInventory(standardInventory, 4, 3, unit);
-        CheckPlayerInventory(smallInventory, 2, 2, unit);
-        CheckPlayerInventory(largeInventory, 6, 4, unit);
+        CheckPlayerInventory(standardInventory, 5, 3, unit);
+        CheckPlayerInventory(smallInventory, 5, 2, unit);
+        CheckPlayerInventory(largeInventory, largeInventory.BagWidth, largeInventory.BagHeight, unit);
     }
 
     private static void CheckPlayerInventory(PlayerInventory player, int width, int height, ItemData unit)
@@ -338,6 +430,9 @@ public sealed class InventoryDebugHarness_TEMP : MonoBehaviour
 
     private static void Empty(IInventory inventory)
     {
+        var player = inventory as PlayerInventory;
+        if (player != null && player.CurrentBag != null)
+            Require(player.TryUnequipBag(), "Unequip the bag before emptying this harness inventory.");
         while (inventory.GetItems().Count > 0)
             Require(inventory.Remove(inventory.GetItems()[0]), "Could not clean up harness inventory.");
         inventory.ClearPouch();
