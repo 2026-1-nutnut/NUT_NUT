@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 20e3f8f91f46f044b87a7b2d57c5baff, type: 3}
+  m_Name: NestUpgrade_RoofRepair_TEMP
+  m_EditorClassIdentifier: Assembly-CSharp::NestUpgradeData
+  id: roof_repair
+  displayName: "\uC9C0\uBD95 \uC218\uB9AC"
+  description: "TEMP \uCD08\uAE30\uAC12. \uB465\uC9C0 \uC9C0\uBD95\uC744 \uC218\uB9AC\uD55C\uB2E4."
+  icon: {fileID: 0}
+  maxLevel: 1
+  levels:
+  - acornCost: 1000
+    materials:
+    - item: {fileID: 11400000, guid: d437e8951d3247fc94540fc43efa2a7f, type: 2}
+      count: 4
+    - item: {fileID: 11400000, guid: b39e44ba466d4815af457ee4a833fb3a, type: 2}
+      count: 8
+    effectValue: 1
