@@ -5,6 +5,7 @@
 - 목표: 둥지의 **창고**를 실제로 쓸 수 있게 한다. **가로 10칸 그리드 창고**(기본 5행, 창고 확장 1단계마다 2행 추가, 최대 9행)를 만들고, 창고 화면에서 **클릭으로 가방과 창고 사이에 물건을 넣고 뺄 수 있게** 한다. 드래그 이동은 W2-5다.
   - 창고 화면: 위에 창고 그리드, 아래에 가방. 최대로 확장해도(9행) 한 화면에 다 보이고 스크롤이 필요 없다.
   - 창고의 기본 크기는 **10 × 5**다. 가방은 **총명의 설계를 그대로 쓴다**(가로 5칸 고정, 세로는 가방마다 다름). 가방 크기를 바꾸지 않는다(총명 담당, 병현이 총명에게 전달함).
+- **강화 연출 조정(W2-3 후속, 작은 수정):** 업그레이드 구매에 성공하면 강화창(개조 화면)이 닫히고, **1초 멈춘 뒤** 연기가 피어오르게 한다(아래 "3. 강화 연출 조정").
 - 창고 그리드는 총명의 `GridInventory`와 **별개의 독립 구현**이다. 총명의 그리드가 개편되면 쉽게 갈아 끼울 수 있도록 **인터페이스 뒤에 두고**, 화면과 컨트롤러는 인터페이스만 쓴다.
 - 이 단계에서 창고 보관의 효과(약탈 방어 등)는 만들지 않는다.
 - 전체 단계표: `Docs/Handoffs/week2-dev-roadmap.md`
@@ -16,7 +17,8 @@
 ## 수정 가능한 범위
 - 파일:
   - `Assets/_Project/Scripts/Settlement/Nest/Storage/` (신규): 창고 그리드, 인터페이스, 화면, 컨트롤러, 에디터 셋업 메뉴
-  - `Scripts/Settlement/Nest/Renovation/`, W2-1 파일, `Scripts/Settlement/NestRoom/`은 **읽기만** 한다.
+  - `Scripts/Settlement/Nest/Renovation/NestAppearanceController.cs` (**"3. 강화 연출 조정"의 작은 수정만 허용**)
+  - 그 외 `Scripts/Settlement/Nest/Renovation/`, W2-1 파일, `Scripts/Settlement/NestRoom/`은 **읽기만** 한다.
 - 데이터: 없음(문구는 인스펙터 필드). W2-1의 `storage_expand` 에셋은 읽기만 한다.
 - 씬: `Assets/_Project/Scenes/03_Settlement.unity`
   - 추가: `InteractPoint_Storage`(`Storage_TEMP`의 자식), `StorageCanvas_TEMP`와 창고 화면, `StorageController`
@@ -71,11 +73,23 @@
   - 성공했을 때는 문구 없이 목록만 바뀐다.
 - 씬 구성은 Editor 메뉴(`NutNut > Town > Setup Storage (TEMP)`)로 만든다. 여러 번 실행해도 결과가 같다.
 
+#### 3. 강화 연출 조정 (W2-3 후속, `NestAppearanceController`만 수정)
+- 업그레이드 구매 성공 뒤의 연출 순서를 이렇게 만든다(W2-3의 `closeScreenOnUpgrade`가 켜져 있고 개조 화면이 열려 있던 경우):
+  1. 구매 성공 대사를 `closeDelay`(W2-2·W2-3의 값, 기본 0.5초) 동안 보여준다(W2-3과 같다).
+  2. **강화창(개조 화면)이 닫힌다.**
+  3. **1초 멈춘다.** 새 인스펙터 값 `smokeDelayAfterClose`(기본 1.0초, 최소 0). 이 1초 동안 연기도 크기 변화도 일어나지 않는다.
+  4. 연기가 피어오른다.
+  5. `scaleDelay`(0.25초) 뒤 크기가 바뀐다(W2-3과 같다).
+- **멈춤 동안 플레이어 조작은 잠긴다.** `NestAppearanceController`가 위 연출을 시작할 때(레벨 변경을 받은 즉시) `TownInputLock.Lock()`을 한 번 걸고, 크기가 바뀐 직후(연출 끝) 정확히 한 번 `Unlock()`한다. 개조 화면이 열려 있는 동안은 화면의 잠금과 겹쳐 count가 2가 되는 것이 정상이다. 연출 중 재구매 등으로 연출이 다시 시작돼도 잠금은 한 번만 걸린다. `OnDisable`·파괴 때 걸려 있으면 푼다(누수 없음).
+- 개조 화면을 닫지 않는 설정(`closeScreenOnUpgrade` 꺼짐)이면 기존처럼 지연도 잠금도 없이 바로 연기를 시작한다.
+- 씬 로드와 `TEMP: Set Levels`에서는 이 연출(지연, 잠금)이 없다.
+- `RenovationController`는 바꾸지 않는다(닫는 시점은 W2-3 그대로). 새 값은 인스펙터 필드이고 문구·시간은 코드에 박지 않는다.
+
 ### 하지 말아야 할 것 (범위 밖)
 - 드래그 이동, 창고 안 재배치, 물건 회전, 정렬·자동 정리(W2-5 또는 하지 않음)
 - 창고 보관 효과(약탈 방어, 시세 대기), 저장·불러오기, 월세
 - 총명의 `GridInventory`·`PlayerInventory.cs`·인벤토리 UI·프리팹 변경, `IInventory` 변경, `Scripts/Core/` 수정
-- 업그레이드 구매 화면·외형 변경(W2-2, W2-3), 취침 이벤트, `GameManager` 연동, `01_Nest.unity`
+- 업그레이드 구매 화면·외형 변경(W2-2, W2-3. 위 "3. 강화 연출 조정" 제외), 취침 이벤트, `GameManager` 연동, `01_Nest.unity`
 - `ProjectSettings` / `Packages` 변경, 문서 파일 커밋
 
 ## 완료 기준 / 검증 방법
@@ -91,7 +105,8 @@
   9. **행 확장:** 창고에 물건을 둔 상태로 창고 확장을 구매하면 행이 늘어나고 기존 물건의 위치는 그대로다.
   10. **상태 유지:** Play 중 `03_Settlement`를 다시 로드(MCP)해도 창고 내용이 유지된다. Play를 다시 시작하면 비어 있다.
   11. **교체 가능성:** `StorageController`, `StorageView_TEMP`가 `NestStorage` 구현 클래스를 직접 참조하지 않고 `IStorageContainer`만 쓴다(검색으로 확인). 새 코드에 `UnityEngine.Input`, `SceneManager.LoadScene`, `GameManager`, `PlayerInventory`·`GridInventory` 직접 참조가 없다. `UnityEngine.UI`는 뷰 파일에만 있다.
-  12. **연결 유지:** 창고가 0~2단계로 커져도 `InteractPoint_Storage` 크기는 1이고 닿을 수 있다. W2-2의 개조 화면, 취침, 이동이 그대로 동작한다. W2-1·W2-2·W2-3 파일, 총명·재웅 파일이 변경되지 않았다(diff로 확인).
+  12. **연결 유지:** 창고가 0~2단계로 커져도 `InteractPoint_Storage` 크기는 1이고 닿을 수 있다. W2-2의 개조 화면, 취침, 이동이 그대로 동작한다. W2-1·W2-2 파일, `NestAppearanceController.cs` 외의 W2-3 파일, 총명·재웅 파일이 변경되지 않았다(diff로 확인).
+  13. **강화 연출:** 구매 성공 → 대사 `closeDelay` 뒤 화면이 닫히고 → 화면이 닫힌 시점으로부터 `smokeDelayAfterClose`(1.0초, 로그 시각 차이로 확인) 뒤 연기가 시작되고 → `scaleDelay`(0.25초) 뒤 크기가 바뀐다. 그 사이(화면이 닫히고 크기가 바뀔 때까지) 이동과 E가 막혀 있고 크기가 바뀐 직후 풀린다(`TownInputLock.IsLocked`와 count로 확인). `closeScreenOnUpgrade`를 끄면 지연·잠금 없이 바로 연기가 나온다. 연속 구매로 연출이 다시 시작돼도 잠금 count가 최종적으로 0이다(누수·중복 해제 없음). 씬 재로드와 `TEMP: Set Levels`에서는 지연·잠금·연기가 없다. 실패 구매는 화면도 닫지 않고 연출도 없다.
 - 검증 방법(에디터 재생, 테스트, 수동 확인 등):
   - Unity MCP 또는 에디터에서 `03_Settlement`를 Play하고, F1 디버그 패널로 물건과 도토리·재료를 넣어 위 항목을 실제로 조작한다(씬 변경은 저장하지 않는다). 상태 줄 문구는 화면에 나온 그대로 적고, 칸 좌표·개수는 MCP로 읽은 값을 적는다.
   - **CLI 컴파일 통과만으로 검증으로 보고하지 않는다.**
@@ -130,14 +145,15 @@ NutNut 프로젝트 병현 2주차 W2-4(창고 그리드와 화면, 클릭 이�
 - 이동은 전부 성공 또는 무변화(가방→창고: 창고에 넣을 수 있는지 확인 → 넣기 → IInventory.Remove, Remove 가 false 면 창고에서 되돌리고 "옮길 수 없어." / 창고→가방: CanAdd 확인 → TryAdd → 창고에서 꺼내기, 실패 시 가방에서 Remove 로 되돌림). 물건이 사라지거나 복제되지 않는다.
 - 상태 줄(화면 안, 약 2초, 인스펙터 문자열): "창고가 가득 찼어." / "가방이 가득 찼어." / "옮길 수 없어."
 - Editor 셋업 메뉴 NutNut > Town > Setup Storage (TEMP): 여러 번 실행해도 결과가 같다.
+- 강화 연출 조정(NestAppearanceController 만 수정): 구매 성공 → 대사를 closeDelay 동안 보여주고 개조 화면이 닫힌 뒤 → smokeDelayAfterClose(새 인스펙터 값, 기본 1.0초, 이 동안 연기·크기 변화 없음) 멈춤 → 연기 → scaleDelay(0.25초) 뒤 크기 변경. 레벨 변경을 받은 즉시 TownInputLock.Lock() 을 한 번 걸고 크기 변경 직후 정확히 한 번 Unlock()(재시작해도 한 번만 걸림, OnDisable 에서 해제). closeScreenOnUpgrade 가 꺼져 있으면 지연·잠금 없이 바로 연기. 씬 로드와 TEMP: Set Levels 에서는 연출 없음. RenovationController 는 바꾸지 않는다.
 - 가방은 InventoryProvider.Current(IInventory)로만. PlayerInventory/GridInventory 직접 참조 금지.
 
 [범위 밖]
-- 드래그 이동, 창고 안 재배치, 회전, 정렬, 창고 보관 효과, 저장·불러오기, 업그레이드 구매 화면·외형(W2-2, W2-3), 취침 이벤트, GameManager 연동, 01_Nest 수정
-- Scripts/Core, IInventory, 총명 파일·프리팹(PlayerInventory.cs 포함), ProjectSettings, Packages, W2-1·W2-2·W2-3 파일 변경, 문서 파일 커밋
+- 드래그 이동, 창고 안 재배치, 회전, 정렬, 창고 보관 효과, 저장·불러오기, 업그레이드 구매 화면·외형(W2-2, W2-3, 위 강화 연출 조정 제외), 취침 이벤트, GameManager 연동, 01_Nest 수정
+- Scripts/Core, IInventory, 총명 파일·프리팹(PlayerInventory.cs 포함), ProjectSettings, Packages, W2-1·W2-2 파일과 NestAppearanceController.cs 외의 W2-3 파일 변경, 문서 파일 커밋
 
 [완료 기준 / 검증]
-- 지시서의 확인 항목 1~12 통과 (열기/닫기와 잠금 누수 없음 / 레벨 0·1·2 에서 10×5·7·9 행과 한 화면 / 가방 표시 5열과 총명 파일·PlayerInventory_TEMP 무변경 / 클릭 자동 배치와 여러 칸 물건, 개수 보존 / 창고→가방 / 가득 찬 경우와 장착 가방 "옮길 수 없어." 문구와 무변화 / 우클릭·드래그 오류 없음 / 행 확장 시 기존 위치 유지 / 씬 재로드 유지·Play 재시작 초기화 / IStorageContainer 만 사용(검색) / 연결 유지와 파일 무변경)
+- 지시서의 확인 항목 1~13 통과 (열기/닫기와 잠금 누수 없음 / 레벨 0·1·2 에서 10×5·7·9 행과 한 화면 / 가방 표시 5열과 총명 파일·PlayerInventory_TEMP 무변경 / 클릭 자동 배치와 여러 칸 물건, 개수 보존 / 창고→가방 / 가득 찬 경우와 장착 가방 "옮길 수 없어." 문구와 무변화 / 우클릭·드래그 오류 없음 / 행 확장 시 기존 위치 유지 / 씬 재로드 유지·Play 재시작 초기화 / IStorageContainer 만 사용(검색) / 연결 유지와 파일 무변경 / 강화 연출: 화면 닫힘 → 1.0초 멈춤 → 연기 → +0.25초 크기 변경, 그 사이 잠금과 해제, 옵션 off 와 재구매·재로드 동작)
 - Unity MCP 로 03_Settlement 를 Play 하고 F1 디버그 패널로 물건을 넣어 실제로 조작, 칸 좌표·개수·문구를 보고서에 첨부. CLI 컴파일만으로 검증 보고 금지.
 
 [커밋 / 보고]
