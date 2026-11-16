@@ -4,12 +4,70 @@ using UnityEngine;
 
 public sealed class PlayerInventory : MonoBehaviour, IInventory
 {
-    [SerializeField, Min(1)] private int bagWidth = 4;
     [SerializeField, Min(1)] private int bagHeight = 3;
+    [SerializeField] private BagData startingBag;
     private GridInventory inventory;
+    private BagData currentBag;
 
     // Lazy creation also supports another component subscribing before our Awake.
-    private GridInventory Inventory => inventory ?? (inventory = new GridInventory(bagWidth, bagHeight));
+    private GridInventory Inventory
+    {
+        get
+        {
+            if (inventory == null)
+            {
+                currentBag = startingBag;
+                inventory = new GridInventory(BagData.ColumnCount,
+                    startingBag != null ? startingBag.height : bagHeight);
+                if (startingBag != null && startingBag.item != null)
+                    inventory.TryAdd(startingBag.item);
+            }
+            return inventory;
+        }
+    }
+
+    public BagData CurrentBag
+    {
+        get { _ = Inventory; return currentBag; }
+    }
+
+    public event Action<BagData> OnBagChanged;
+
+    public bool OwnsBag(BagData bag)
+    {
+        if (bag == null) return false;
+        // Unlinked definitions retain the original resize-only API behavior.
+        if (bag.item == null) return true;
+        if (Inventory.GetPouch() == bag.item) return true;
+        foreach (var item in Inventory.GetItems())
+            if (item == bag.item) return true;
+        return false;
+    }
+
+    public bool CanEquipBag(BagData bag) => OwnsBag(bag) && Inventory.CanResizeBag(bag.width, bag.height);
+
+    public bool CanUnequipBag => Inventory.CanResizeBag(BagData.ColumnCount, bagHeight);
+
+    public bool TryUnequipBag()
+    {
+        if (!CanUnequipBag) return false;
+        if (CurrentBag == null) return true;
+        currentBag = null;
+        Inventory.TryResizeBag(BagData.ColumnCount, bagHeight);
+        OnBagChanged?.Invoke(null);
+        return true;
+    }
+
+    public bool TryEquipBag(BagData bag)
+    {
+        if (!CanEquipBag(bag)) return false;
+        // Publish the bag identity before the resize notification so subscribers
+        // observe the new bag and dimensions together.
+        currentBag = bag;
+        Inventory.TryResizeBag(bag.width, bag.height);
+        OnBagChanged?.Invoke(bag);
+        return true;
+    }
 
     public int BagWidth => Inventory.BagWidth;
     public int BagHeight => Inventory.BagHeight;
@@ -37,13 +95,21 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
 
     private void OnValidate()
     {
-        bagWidth = Mathf.Max(1, bagWidth);
         bagHeight = Mathf.Max(1, bagHeight);
     }
 
     public bool CanAdd(ItemData item) => Inventory.CanAdd(item);
     public bool TryAdd(ItemData item) => Inventory.TryAdd(item);
-    public bool Remove(ItemData item) => Inventory.Remove(item);
+    public bool Remove(ItemData item) => !IsLastEquippedBag(item) && Inventory.Remove(item);
+
+    private bool IsLastEquippedBag(ItemData item)
+    {
+        if (CurrentBag == null || CurrentBag.item == null || CurrentBag.item != item) return false;
+        int copies = Inventory.GetPouch() == item ? 1 : 0;
+        foreach (var owned in Inventory.GetItems())
+            if (owned == item) copies++;
+        return copies <= 1;
+    }
     public bool CanMove(long placementId, Vector2Int position, bool rotated) => Inventory.CanMove(placementId, position, rotated);
     public bool TryMove(long placementId, Vector2Int position, bool rotated) => Inventory.TryMove(placementId, position, rotated);
     public bool CanMoveToPouch(long placementId) => Inventory.CanMoveToPouch(placementId);
@@ -53,7 +119,10 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
     public IReadOnlyList<ItemData> GetItems() => Inventory.GetItems();
     public bool TrySetPouch(ItemData item) => Inventory.TrySetPouch(item);
     public ItemData GetPouch() => Inventory.GetPouch();
-    public void ClearPouch() => Inventory.ClearPouch();
+    public void ClearPouch()
+    {
+        if (!IsLastEquippedBag(Inventory.GetPouch())) Inventory.ClearPouch();
+    }
     public void AddAcorns(int amount) => Inventory.AddAcorns(amount);
     public bool SpendAcorns(int amount) => Inventory.SpendAcorns(amount);
 }

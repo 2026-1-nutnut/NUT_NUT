@@ -51,6 +51,9 @@ public static class ItemWorkshopModels_TEMP
             case "squeaky_shoes": Shoes(false, false); break;
             case "quiet_shoes": Shoes(false, true); break;
             case "boots_of_swiftness": Shoes(true, false); break;
+            case "bag_ordinary": Backpack(0); break;
+            case "bag_excellent": Backpack(1); break;
+            case "bag_legendary": Backpack(2); break;
         }
     }
 
@@ -68,6 +71,72 @@ public static class ItemWorkshopModels_TEMP
         material.SetFloat("_Smoothness", metallic > 0f ? 0.42f : 0.24f);
         EditorUtility.SetDirty(material);
         return material;
+    }
+
+    private static void Backpack(int tier)
+    {
+        Material fabric = ColorMaterial(tier == 0 ? "Bag Honey Canvas" : tier == 1 ? "Bag Deep Teal" : "Bag Royal Plum",
+            tier == 0 ? new Color(0.75f, 0.52f, 0.30f) : tier == 1 ? new Color(0.24f, 0.53f, 0.49f) : new Color(0.46f, 0.32f, 0.57f));
+        Material trim = tier == 2 ? brass : bark;
+        float top = tier == 1 ? 1.16f : 1.06f;
+        RoundedBox("Padded woven body", new Vector3(0, top * 0.5f + 0.06f, 0), new Vector3(0.92f, top, 0.57f), 0.23f, fabric);
+        RoundedBox("Leather base reinforcement", new Vector3(0, 0.15f, -0.015f), new Vector3(0.91f, 0.21f, 0.56f), 0.09f, trim);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Tube("Padded shoulder strap", new List<Vector3> {
+                new Vector3(side * 0.23f, top - 0.04f, 0.19f),
+                new Vector3(side * 0.29f, top - 0.12f, 0.36f),
+                new Vector3(side * 0.31f, 0.73f, 0.49f),
+                new Vector3(side * 0.27f, 0.38f, 0.46f),
+                new Vector3(side * 0.22f, 0.21f, 0.23f) }, 0.054f, trim);
+            if (tier > 0)
+            {
+                RoundedBox("Gathered side pocket", new Vector3(side * 0.49f, 0.42f, 0), new Vector3(0.20f, 0.38f, 0.39f), 0.095f, fabric);
+                Tube("Pocket piping", new List<Vector3> { new Vector3(side * 0.51f, 0.60f, -0.17f), new Vector3(side * 0.57f, 0.62f, 0), new Vector3(side * 0.51f, 0.60f, 0.17f) }, 0.015f, oat);
+            }
+        }
+        Tube("Carry handle", new List<Vector3> { new Vector3(-0.15f, top, 0.12f), new Vector3(-0.14f, top + 0.22f, 0.13f), new Vector3(0, top + 0.27f, 0.13f), new Vector3(0.14f, top + 0.22f, 0.13f), new Vector3(0.15f, top, 0.12f) }, 0.037f, trim);
+        if (tier == 1)
+        {
+            var roll = RoundedBox("Rolled canvas closure", new Vector3(0, 1.19f, -0.02f), new Vector3(0.97f, 0.25f, 0.48f), 0.12f, sage);
+            roll.localRotation = Quaternion.Euler(0, 0, -3);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                RoundedBox("Roll closure belt", new Vector3(side * 0.28f, 1.16f, -0.27f), new Vector3(0.09f, 0.32f, 0.04f), 0.017f, bark);
+                RoundedBox("Roll buckle", new Vector3(side * 0.28f, 1.08f, -0.301f), new Vector3(0.13f, 0.13f, 0.035f), 0.025f, brass);
+            }
+        }
+        else
+        {
+            RoundedBox("Soft overhanging flap", new Vector3(0, 0.92f, -0.24f), new Vector3(0.94f, 0.43f, 0.18f), 0.085f, tier == 0 ? oat : fabric);
+            Tube("Flap stitched border", new List<Vector3> {new Vector3(-0.39f, 0.96f, -0.34f),new Vector3(-0.35f, 0.77f, -0.34f),new Vector3(0,0.74f,-0.34f),new Vector3(0.35f,0.77f,-0.34f),new Vector3(0.39f,0.96f,-0.34f)}, 0.011f, tier == 2 ? brass : ivory);
+        }
+        RoundedBox("Rounded front pouch", new Vector3(0, 0.41f, -0.31f), new Vector3(0.66f, 0.39f, 0.19f), 0.092f, tier == 0 ? fabric : tier == 1 ? sage : lilac);
+        Tube("Pocket zipper seam", new List<Vector3> {new Vector3(-0.26f,0.53f,-0.409f),new Vector3(0,0.56f,-0.414f),new Vector3(0.26f,0.53f,-0.409f)}, 0.012f, trim);
+        Rod("Zipper pull", new Vector3(0.20f, 0.53f, -0.425f), new Vector3(0.20f, 0.43f, -0.44f), 0.018f, brass);
+        if (tier == 2)
+        {
+            Blob("Golden crest setting", new Vector3(0, 0.90f, -0.35f), new Vector3(0.27f, 0.30f, 0.06f), brass);
+            var jewel = RoundedBox("Jade crest", new Vector3(0, 0.90f, -0.393f), new Vector3(0.12f, 0.16f, 0.055f), 0.035f, teal);
+            jewel.localRotation = Quaternion.Euler(0, 0, 45);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var leaf = Blob("Embroidered laurel", new Vector3(side * 0.19f, 0.87f, -0.357f), new Vector3(0.075f, 0.19f, 0.025f), brass);
+                leaf.localRotation = Quaternion.Euler(0, 0, side * -35);
+            }
+            RoundedBox("Gold front badge", new Vector3(0, 0.37f, -0.421f), new Vector3(0.23f, 0.07f, 0.012f), 0.015f, brass);
+        }
+        else
+        {
+            RoundedBox("Woven maker label", new Vector3(-0.08f, 0.37f, -0.418f), new Vector3(0.21f, 0.13f, 0.015f), 0.02f, ivory);
+            var leaf = Blob("Leaf mark", new Vector3(-0.08f, 0.37f, -0.432f), new Vector3(0.048f, 0.073f, 0.012f), sage);
+            leaf.localRotation = Quaternion.Euler(0,0,-32);
+            if (tier == 0)
+            {
+                RoundedBox("Central leather fastener", new Vector3(0, 0.76f, -0.36f), new Vector3(0.10f, 0.27f, 0.04f), 0.02f, bark);
+                RoundedBox("Brass clasp", new Vector3(0, 0.73f, -0.39f), new Vector3(0.16f, 0.13f, 0.035f), 0.025f, brass);
+            }
+        }
     }
 
     private static void Acorn()
