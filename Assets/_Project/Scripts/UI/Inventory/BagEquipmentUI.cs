@@ -73,9 +73,10 @@ public sealed class BagEquipmentUI : MonoBehaviour
     public void PreviewDrop(bool hover, ItemData item)
     {
         if (dropArea == null) return;
-        var border = dropArea.GetComponent<Outline>();
-        if (border != null) border.effectColor = hover ?
-            (CanEquip(item) ? InventoryTheme.Valid : InventoryTheme.Invalid) : InventoryTheme.Border;
+        var surface = dropArea.GetComponent<Image>();
+        InventoryTheme.ApplyBorder(surface);
+        if (surface != null) surface.color = hover ?
+            (CanEquip(item) ? InventoryTheme.ValidFill : InventoryTheme.InvalidFill) : InventoryTheme.Bag;
     }
     public void Refresh()
     {
@@ -85,5 +86,7 @@ public sealed class BagEquipmentUI : MonoBehaviour
         equippedName.text = bag != null ? bag.displayName : "미착용";
         capacity.text = inventory != null ? $"{inventory.BagWidth} × {inventory.BagHeight} · {inventory.BagWidth * inventory.BagHeight}칸" : "";
         unequip.interactable = bag != null;
+        if (unequip.targetGraphic != null) unequip.targetGraphic.color =
+            unequip.interactable ? InventoryTheme.Button : InventoryTheme.Card;
     }
 }

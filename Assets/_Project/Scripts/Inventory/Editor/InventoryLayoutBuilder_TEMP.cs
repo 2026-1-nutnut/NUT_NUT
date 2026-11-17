@@ -51,9 +51,9 @@ public static class InventoryLayoutBuilder_TEMP
             Set(ui, "preferredPanelSize", new Vector2(744, 504));
 
             ImageAt("HeaderPill", frame, 20, 12, 152, 36, InventoryTheme.Button);
-            var leaf = ImageAt("LeafOne", frame, 31, 20, 11, 20, InventoryTheme.Valid);
+            var leaf = ImageAt("LeafOne", frame, 31, 20, 11, 20, InventoryTheme.Valid, false);
             leaf.transform.localEulerAngles = new Vector3(0,0,-25);
-            var leafTwo = ImageAt("LeafTwo", frame, 41, 20, 8, 15, new Color(.50f,.69f,.43f));
+            var leafTwo = ImageAt("LeafTwo", frame, 41, 20, 8, 15, new Color(.50f,.69f,.43f), false);
             leafTwo.transform.localEulerAngles = new Vector3(0,0,30);
             Label("Title", frame, "소지품", 24, 58, 11, 112, 38, Ink);
             Label("Subtitle", frame, "드래그 이동  ·  R 회전", 16, 192, 18, 368, 26, Muted);
@@ -155,16 +155,17 @@ public static class InventoryLayoutBuilder_TEMP
     }
     private static void Border(RectTransform r)
     {
-        var border=r.GetComponent<Outline>() ?? r.gameObject.AddComponent<Outline>();
-        border.effectColor=InventoryTheme.Border;border.effectDistance=new Vector2(1f,-1f);
+        InventoryTheme.ApplyBorder(r.GetComponent<Graphic>());
     }
-    private static Image ImageAt(string n,Transform p,float x,float y,float w,float h,Color c)
+    private static Image ImageAt(string n,Transform p,float x,float y,float w,float h,Color c,bool outlined=true)
     {
-        var i=Rect(n,p,x,y,w,h).gameObject.AddComponent<Image>();i.color=c;i.sprite=rounded;i.type=Image.Type.Sliced;i.pixelsPerUnitMultiplier=3f;return i;
+        var i=Rect(n,p,x,y,w,h).gameObject.AddComponent<Image>();i.color=c;i.sprite=rounded;i.type=Image.Type.Sliced;i.pixelsPerUnitMultiplier=3f;
+        if (outlined) InventoryTheme.ApplyBorder(i);
+        return i;
     }
     private static Image Icon(string n,Transform p,float x,float y,float w,float h)
     {
-        var i=ImageAt(n,p,x,y,w,h,Color.white);i.sprite=null;i.type=Image.Type.Simple;i.preserveAspect=true;i.raycastTarget=false;return i;
+        var i=ImageAt(n,p,x,y,w,h,Color.white,false);i.sprite=null;i.type=Image.Type.Simple;i.preserveAspect=true;i.raycastTarget=false;return i;
     }
     private static Text Label(string n,Transform p,string value,int size,float x,float y,float w,float h,Color c)
     {
@@ -179,6 +180,7 @@ public static class InventoryLayoutBuilder_TEMP
     private static Button ButtonAt(string n,Transform p,string value,float x,float y,float w,float h)
     {
         var image=ImageAt(n,p,x,y,w,h,InventoryTheme.Button);var b=image.gameObject.AddComponent<Button>();b.targetGraphic=image;
+        InventoryTheme.ApplyBorder(image);
         CenterLabel("Caption",image.transform,value,10,0,0,w,h);return b;
     }
     private static void MakeCard(RectTransform r,Transform frame,float x,string title)

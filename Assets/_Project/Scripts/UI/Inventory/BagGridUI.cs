@@ -253,7 +253,7 @@ public sealed class BagGridUI : MonoBehaviour
             dropHint.SetParent(transform, false);
             go.GetComponent<LayoutElement>().ignoreLayout = true;
             go.GetComponent<Image>().raycastTarget = false;
-            go.GetComponent<Outline>().effectDistance = new Vector2(1, -1);
+            InventoryTheme.ApplyBorder(go.GetComponent<Image>());
         }
         if (dropHint == null) return;
         dropHint.gameObject.SetActive(visible);
@@ -263,7 +263,7 @@ public sealed class BagGridUI : MonoBehaviour
         dropHint.sizeDelta = ViewSize(size);
         Color tint = valid ? new Color(.28f, .68f, .50f, .2f) : new Color(.95f, .53f, .46f, .2f);
         dropHint.GetComponent<Image>().color = tint;
-        dropHint.GetComponent<Outline>().effectColor = new Color(tint.r, tint.g, tint.b, .15f);
+        InventoryTheme.ApplyBorder(dropHint.GetComponent<Image>());
     }
 
     private void ResetDragVisuals()
@@ -522,6 +522,8 @@ public sealed class BagGridUI : MonoBehaviour
         scrollbar.handleRect = handle;
         scrollbar.targetGraphic = handle.GetComponent<Image>();
         scrollbar.direction = vertical ? Scrollbar.Direction.BottomToTop : Scrollbar.Direction.LeftToRight;
+        InventoryTheme.ApplyBorder(barObject.GetComponent<Image>());
+        InventoryTheme.ApplyBorder(handle.GetComponent<Image>());
         return scrollbar;
     }
 

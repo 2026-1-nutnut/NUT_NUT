@@ -78,9 +78,10 @@ public sealed class FootwearEquipmentUI : MonoBehaviour
     public void PreviewDrop(bool hover, ItemData item)
     {
         if (dropArea == null) return;
-        var border = dropArea.GetComponent<Outline>();
-        if (border != null) border.effectColor = hover ?
-            (CanEquip(item) ? InventoryTheme.Valid : InventoryTheme.Invalid) : InventoryTheme.Border;
+        var surface = dropArea.GetComponent<Image>();
+        InventoryTheme.ApplyBorder(surface);
+        if (surface != null) surface.color = hover ?
+            (CanEquip(item) ? InventoryTheme.ValidFill : InventoryTheme.InvalidFill) : InventoryTheme.Shoes;
     }
     public void Refresh()
     {
@@ -90,6 +91,8 @@ public sealed class FootwearEquipmentUI : MonoBehaviour
         if (equippedEffect != null) equippedEffect.text = current != null ? EffectText(current) : "기본 효과";
         if (equippedIcon != null) { equippedIcon.sprite = item != null ? item.icon : null; equippedIcon.enabled = equippedIcon.sprite != null; }
         if (unequipButton != null) unequipButton.interactable = current != null;
+        if (unequipButton != null && unequipButton.targetGraphic != null) unequipButton.targetGraphic.color =
+            unequipButton.interactable ? InventoryTheme.Button : InventoryTheme.Card;
     }
     private static string EffectText(ItemEquipmentProfile profile)
     {

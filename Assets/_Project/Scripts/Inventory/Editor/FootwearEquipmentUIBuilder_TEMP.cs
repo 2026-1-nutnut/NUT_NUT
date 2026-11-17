@@ -20,7 +20,6 @@ public static class FootwearEquipmentUIBuilder_TEMP
         if (frame != null) parent = frame;
         var card = Rect(PanelName, parent, new Vector2(272,92), new Vector2(112,156));
         Background(card, InventoryTheme.Shoes, rounded);
-        card.gameObject.AddComponent<Outline>().effectColor = InventoryTheme.Border;
         TextAt("Heading",card,"착용한 신발",font,18,4,6,104,26);
         var icon = Rect("EquippedIcon",card,new Vector2(32,32),new Vector2(48,48)).gameObject.AddComponent<Image>();
         icon.preserveAspect = true; icon.raycastTarget = false;
@@ -55,6 +54,7 @@ public static class FootwearEquipmentUIBuilder_TEMP
         image.color = color;
         image.sprite = rounded;
         image.type = Image.Type.Sliced;
+        InventoryTheme.ApplyBorder(image);
     }
 
     internal static Text TextAt(string name, Transform parent, string value, Font font, int size, float x, float y, float width, float height)
@@ -77,6 +77,7 @@ public static class FootwearEquipmentUIBuilder_TEMP
         Background(rect, Mint, rounded);
         var button = rect.gameObject.AddComponent<Button>();
         button.targetGraphic = rect.GetComponent<Image>();
+        InventoryTheme.ApplyBorder(button.targetGraphic);
         var text = TextAt("Caption", rect, caption, font, 15, 0, 0, width, height);
         text.alignment = TextAnchor.MiddleCenter;
         return button;

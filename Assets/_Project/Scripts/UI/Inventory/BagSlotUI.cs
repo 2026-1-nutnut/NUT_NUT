@@ -35,8 +35,9 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     }
     private void SetHover(bool hover)
     {
-        var border = GetComponent<Outline>();
-        if (border != null) border.effectColor = hover ? InventoryTheme.Valid : InventoryTheme.Border;
+        InventoryTheme.ApplyBorder(background);
+        if (background != null && Item != null)
+            background.color = hover ? InventoryTheme.ValidFill : InventoryTheme.Item;
     }
 
     public void BindPlacement(BagGridUI grid, long placementId)
@@ -100,10 +101,11 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
             badge.transform.SetParent(transform, false);
             stackBadge = (RectTransform)badge.transform;
             stackBadge.anchorMin = stackBadge.anchorMax = stackBadge.pivot = new Vector2(1, 0);
-            stackBadge.anchoredPosition = new Vector2(-1, 1);
+            stackBadge.anchoredPosition = new Vector2(-2, 2);
             stackBadge.sizeDelta = new Vector2(20, 24);
             badge.GetComponent<Image>().color = InventoryTheme.Ink;
             badge.GetComponent<Image>().raycastTarget = false;
+            InventoryTheme.ApplyBorder(badge.GetComponent<Image>());
             var label = new GameObject("Count", typeof(RectTransform), typeof(Text));
             label.transform.SetParent(badge.transform, false);
             stackLabel = label.GetComponent<Text>();
@@ -164,7 +166,7 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
         if (canvasGroup != null)
         {
             canvasGroup.blocksRaycasts = false;
-            canvasGroup.alpha = .94f;
+            canvasGroup.alpha = 1f;
         }
     }
 
