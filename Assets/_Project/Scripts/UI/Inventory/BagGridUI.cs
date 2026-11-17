@@ -60,7 +60,7 @@ public sealed class BagGridUI : MonoBehaviour
         if (!IsDragging || Keyboard.current == null) return;
         if (Keyboard.current.escapeKey.wasPressedThisFrame)
         {
-            CancelDrag();
+            if (!DebugPanel_TEMP.BlocksEscape) CancelDrag();
             return;
         }
         if (Keyboard.current.rKey.wasPressedThisFrame)

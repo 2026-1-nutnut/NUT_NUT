@@ -73,7 +73,7 @@ public static class InventoryLayoutBuilder_TEMP
             Label("Subtitle", frame, "칸 밖 드래그로 버리기 · R 회전", 16, 192, 18, 368, 26, Muted);
             var close = ButtonAt("Close", frame, "닫기  Esc", 588, 14, 112, 32);
             var toggle = root.GetComponentInChildren<InventoryToggle>(true);
-            if (toggle != null) UnityEventTools.AddPersistentListener(close.onClick, toggle.Toggle);
+            if (toggle != null) UnityEventTools.AddPersistentListener(close.onClick, toggle.Close);
             var details = ImageAt("ItemInfoPanel", frame, 364, 200, 336, 280, InventoryTheme.Card).rectTransform;
             Border(details);
             ImageAt("IconWell", details, 16, 16, 72, 72, new Color(.79f,.85f,.72f));
