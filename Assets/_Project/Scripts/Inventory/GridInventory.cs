@@ -110,6 +110,63 @@ public sealed class GridInventory : IInventory
         return false;
     }
 
+    public bool TryGetPlacement(long placementId, out InventoryPlacement placement)
+    {
+        foreach (InventoryPlacement candidate in placements)
+        {
+            if (candidate.Id != placementId) continue;
+            placement = candidate;
+            return true;
+        }
+        if (pouchPlacement.HasValue && pouchPlacement.Value.Id == placementId)
+        {
+            placement = pouchPlacement.Value;
+            return true;
+        }
+        placement = default;
+        return false;
+    }
+
+    public bool CanRemovePlacement(long placementId, int width, int height) =>
+        TryGetPlacement(placementId, out _) && CanFitAfterRemoving(placementId, width, height);
+
+    public bool TryRemovePlacement(long placementId, int width, int height, out InventoryPlacement removed)
+    {
+        removed = default;
+        if (!TryGetPlacement(placementId, out InventoryPlacement selected) ||
+            !CanFitAfterRemoving(placementId, width, height))
+            return false;
+
+        if (pouchPlacement.HasValue && pouchPlacement.Value.Id == placementId)
+        {
+            pouch = null;
+            pouchPlacement = null;
+        }
+        else
+        {
+            placements.Remove(selected);
+            for (int i = 0; i < selected.Count; i++) items.Remove(selected.Item);
+        }
+        BagWidth = width;
+        BagHeight = height;
+        removed = selected;
+        OnInventoryChanged?.Invoke();
+        return true;
+    }
+
+    private bool CanFitAfterRemoving(long placementId, int width, int height)
+    {
+        if (width < 1 || height < 1) return false;
+        foreach (InventoryPlacement placement in placements)
+        {
+            if (placement.Id == placementId) continue;
+            if (placement.Position.x > width - placement.Size.x ||
+                placement.Position.y > height - placement.Size.y)
+                return false;
+        }
+        return true;
+    }
+
     public IReadOnlyList<ItemData> GetItems() => itemView;
 
     private static int StackLimit(ItemData item) => item != null && item.iconSize == Vector2Int.one &&

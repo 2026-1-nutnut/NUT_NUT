@@ -31,7 +31,11 @@ public sealed class ItemWorldLabel_TEMP : MonoBehaviour
             style.normal.textColor = new Color(0.23f, 0.19f, 0.14f);
         }
         var pile = GetComponentInParent<ItemPickupPile_TEMP>();
-        var content = new GUIContent(worldItem.Item.displayName + (pile != null ? $" × {pile.Remaining}" : string.Empty));
+        var droppedStack = GetComponentInParent<DroppedItemStack>();
+        string quantity = string.Empty;
+        if (droppedStack != null) quantity = $" × {droppedStack.Remaining}";
+        else if (pile != null) quantity = $" × {pile.Remaining}";
+        var content = new GUIContent(worldItem.Item.displayName + quantity);
         var size = style.CalcSize(content) + new Vector2(16f, 8f);
         var area = new Rect(point.x - size.x * 0.5f, Screen.height - point.y - size.y, size.x, size.y);
         if (area.xMin < 6f || area.xMax > Screen.width - 6f || area.yMin < 6f || area.yMax > Screen.height - 6f) return;

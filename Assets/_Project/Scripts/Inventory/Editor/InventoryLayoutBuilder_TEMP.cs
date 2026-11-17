@@ -25,6 +25,20 @@ public static class InventoryLayoutBuilder_TEMP
             var outer = ui.transform;
             var frame = (RectTransform)outer.Find("InventoryFrame_TEMP");
             var grid = root.GetComponentInChildren<BagGridUI>(true);
+            var dropper = ui.GetComponent<InventoryWorldDropper>() ?? ui.gameObject.AddComponent<InventoryWorldDropper>();
+            var worldItems = new System.Collections.Generic.List<WorldItem>();
+            foreach (string guid in AssetDatabase.FindAssets("t:Prefab", new[] { "Assets/_Project/Scenes/Sandbox/ItemWorkshop_TEMP/Prefabs" }))
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(guid));
+                var world = prefab != null ? prefab.GetComponent<WorldItem>() : null;
+                if (world != null && world.Item != null) worldItems.Add(world);
+            }
+            worldItems.Sort((a, b) => string.CompareOrdinal(a.Item.id, b.Item.id));
+            var dropSettings = new SerializedObject(dropper);
+            var prefabArray = dropSettings.FindProperty("prefabs");
+            prefabArray.arraySize = worldItems.Count;
+            for (int i = 0; i < worldItems.Count; i++) prefabArray.GetArrayElementAtIndex(i).objectReferenceValue = worldItems[i];
+            dropSettings.ApplyModifiedPropertiesWithoutUndo();
             var pouch = root.GetComponentInChildren<PouchSlotUI>(true);
             var bags = root.GetComponentInChildren<BagEquipmentUI>(true);
             var shoes = root.GetComponentInChildren<FootwearEquipmentUI>(true);
@@ -56,7 +70,7 @@ public static class InventoryLayoutBuilder_TEMP
             var leafTwo = ImageAt("LeafTwo", frame, 41, 20, 8, 15, new Color(.50f,.69f,.43f), false);
             leafTwo.transform.localEulerAngles = new Vector3(0,0,30);
             Label("Title", frame, "소지품", 24, 58, 11, 112, 38, Ink);
-            Label("Subtitle", frame, "드래그 이동  ·  R 회전", 16, 192, 18, 368, 26, Muted);
+            Label("Subtitle", frame, "창 밖 드래그로 버리기 · R 회전", 16, 192, 18, 368, 26, Muted);
             var close = ButtonAt("Close", frame, "닫기  Esc", 588, 14, 112, 32);
             var toggle = root.GetComponentInChildren<InventoryToggle>(true);
             if (toggle != null) UnityEventTools.AddPersistentListener(close.onClick, toggle.Toggle);
@@ -68,7 +82,7 @@ public static class InventoryLayoutBuilder_TEMP
             var detailMeta = Label("DetailMeta", details, "마우스를 올려 확인", 16, 104, 72, 216, 24, Muted);
             var detail = Label("ItemDetails", details, "아이템에 마우스를 올려 확인", 16, 16, 104, 304, 88, Ink);
             ImageAt("FeedbackPill", details, 12, 202, 312, 58, new Color(.87f,.93f,.79f));
-            var feedback = Label("DropFeedback", details, "장비를 위 슬롯에 드롭해 착용하세요", 16, 24, 206, 288, 50, Ink);
+            var feedback = Label("DropFeedback", details, "위 슬롯에 놓기 · 장비 착용\n창 밖에 놓기 · 묶음 버리기", 16, 24, 206, 288, 50, Ink);
             feedback.alignment = TextAnchor.MiddleLeft;
 
             var pocket = (RectTransform)pouch.transform;
@@ -120,6 +134,7 @@ public static class InventoryLayoutBuilder_TEMP
             Set(grid, "spacing", new Vector2(3, 3));
             Set(grid, "maxDisplaySize", new Vector2(312, 270));
             Set(grid, "pouchSlot", pouch); Set(grid, "bagEquipment", bags); Set(grid, "footwearEquipment", shoes);
+            Set(grid, "inventoryFrame", frame); Set(grid, "worldDropper", dropper);
             Set(grid, "capacityLabel", capacity); Set(grid, "interactionLabel", feedback);
             Set(grid, "detailLabel", detail);
             Set(grid, "detailTitle", detailTitle); Set(grid, "detailMeta", detailMeta); Set(grid, "detailIcon", detailIcon);
