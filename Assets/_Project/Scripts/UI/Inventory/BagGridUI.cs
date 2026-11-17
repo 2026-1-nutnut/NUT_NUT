@@ -21,7 +21,6 @@ public sealed class BagGridUI : MonoBehaviour
     [SerializeField] private Text detailTitle;
     [SerializeField] private Text detailMeta;
     [SerializeField] private Image detailIcon;
-    [SerializeField] private RectTransform inventoryFrame;
     [SerializeField] private InventoryWorldDropper worldDropper;
     [SerializeField, Range(0f, 1f)] private float magnetStrength = .65f;
     [SerializeField, Range(.05f, .5f)] private float magnetRadius = .38f;
@@ -221,8 +220,9 @@ public sealed class BagGridUI : MonoBehaviour
             (scrollViewport == null || RectTransformUtility.RectangleContainsScreenPoint(scrollViewport, lastPointerPosition, eventCamera));
         bool onScreen = lastPointerPosition.x >= 0 && lastPointerPosition.x < Screen.width &&
             lastPointerPosition.y >= 0 && lastPointerPosition.y < Screen.height;
-        dropToWorld = onScreen && inventoryFrame != null &&
-            !RectTransformUtility.RectangleContainsScreenPoint(inventoryFrame, lastPointerPosition, eventCamera);
+        // The storage grid is the inventory's drop boundary. Empty panel space
+        // also discards, while equipment and pouch targets keep their meaning.
+        dropToWorld = onScreen && !insideGrid && !dropToBag && !dropToShoes && !dropToPouch;
         worldDropReason = "지금은 아이템을 버릴 수 없어요";
         bool canDropToWorld = dropToWorld && worldDropper != null &&
             worldDropper.CanDrop(inventory, dragOrigin.Id, out worldDropReason);
@@ -320,7 +320,7 @@ public sealed class BagGridUI : MonoBehaviour
         ShowItemDetails(null);
         this.inventory = inventory;
         if (pouchSlot != null) pouchSlot.BindDrag(this);
-        if (interactionLabel != null) interactionLabel.text = "위 슬롯에 놓기 · 장비 착용\n창 밖에 놓기 · 묶음 버리기";
+        if (interactionLabel != null) interactionLabel.text = "위 슬롯에 놓기 · 장비 착용\n칸 밖에 놓기 · 묶음 버리기";
         int width = inventory != null ? inventory.BagWidth : 0;
         int height = inventory != null ? inventory.BagHeight : 0;
         if (width != Columns || height != Rows || slots.Count != width * height ||
