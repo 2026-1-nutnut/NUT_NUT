@@ -118,6 +118,7 @@ public sealed class BagGridUI : MonoBehaviour
         draggedView = pouchDragView;
         draggedView.gameObject.SetActive(true);
         draggedView.Show(dragOrigin.Item);
+        draggedView.ShowStackCount(dragOrigin.Count);
         draggedView.BindPlacement(this, dragOrigin.Id);
         SetPouchGrabOffset(pointer.pressPosition);
         draggedView.SetFloating(true);
@@ -299,6 +300,7 @@ public sealed class BagGridUI : MonoBehaviour
             view.Show(placement.Item);
             view.ShowFootprint(placement.Size);
             view.ShowOrientation(placement.IsRotated);
+            view.ShowStackCount(placement.Count);
             view.BindPlacement(this, placement.Id);
             view.transform.SetAsLastSibling();
         }

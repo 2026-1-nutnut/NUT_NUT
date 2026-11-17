@@ -19,6 +19,8 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     private CanvasGroup canvasGroup;
     private Canvas floatingCanvas;
     private GraphicRaycaster floatingRaycaster;
+    private Text stackLabel;
+    public int DisplayedStackCount { get; private set; } = 1;
 
     public void BindPlacement(BagGridUI grid, long placementId)
     {
@@ -68,6 +70,36 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
             footprintLabel.text = item != null ? $"{item.iconSize.x}x{item.iconSize.y}" : string.Empty;
             footprintLabel.enabled = item != null;
         }
+        ShowStackCount(1);
+    }
+
+    public void ShowStackCount(int count)
+    {
+        DisplayedStackCount = count;
+        if (count > 1 && stackLabel == null)
+        {
+            var label = new GameObject("StackCount", typeof(RectTransform), typeof(Text), typeof(Outline));
+            label.transform.SetParent(transform, false);
+            stackLabel = label.GetComponent<Text>();
+            stackLabel.font = itemLabel != null ? itemLabel.font : footprintLabel.font;
+            stackLabel.fontSize = 12;
+            stackLabel.fontStyle = FontStyle.Bold;
+            stackLabel.color = Color.white;
+            stackLabel.alignment = TextAnchor.LowerRight;
+            stackLabel.raycastTarget = false;
+            var rect = stackLabel.rectTransform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1, 0);
+            rect.anchoredPosition = new Vector2(-3, 2);
+            rect.sizeDelta = new Vector2(24, 16);
+            label.GetComponent<Outline>().effectColor = new Color(0.15f, 0.22f, 0.12f, 1);
+        }
+        if (stackLabel != null)
+        {
+            stackLabel.text = count.ToString();
+            stackLabel.gameObject.SetActive(count > 1);
+            stackLabel.transform.SetAsLastSibling();
+        }
+        if (count > 1 && footprintLabel != null) footprintLabel.enabled = false;
     }
 
     // Cells retain occupancy data for queries; only the placement overlay draws
