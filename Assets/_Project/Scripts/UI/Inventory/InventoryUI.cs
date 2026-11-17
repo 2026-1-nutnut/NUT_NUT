@@ -5,8 +5,7 @@ public sealed class InventoryUI : MonoBehaviour
     [SerializeField] private PlayerInventory playerInventory;
     [SerializeField] private BagGridUI bagGrid;
     [SerializeField] private PouchSlotUI pouchSlot;
-    [SerializeField] private AcornDisplayUI acornDisplay;
-    [SerializeField] private Vector2 preferredPanelSize = new Vector2(1388f, 616f);
+    [SerializeField] private Vector2 preferredPanelSize = new Vector2(872f, 652f);
     private PlayerInventory subscribedInventory;
 
     public PlayerInventory Inventory => playerInventory;
@@ -26,7 +25,7 @@ public sealed class InventoryUI : MonoBehaviour
     {
         var available = transform.parent as RectTransform;
         if (available == null) return;
-        // Keep the grid and both equipment cards inside smaller game views.
+        // Keep the integrated inventory window inside smaller game views.
         float scale = Mathf.Min(1f, available.rect.width / Mathf.Max(1f, preferredPanelSize.x),
             available.rect.height / Mathf.Max(1f, preferredPanelSize.y));
         transform.localScale = Vector3.one * scale;
@@ -45,7 +44,5 @@ public sealed class InventoryUI : MonoBehaviour
             bagGrid.Refresh(playerInventory);
         if (pouchSlot != null)
             pouchSlot.Refresh(playerInventory);
-        if (acornDisplay != null)
-            acornDisplay.Refresh(playerInventory);
     }
 }

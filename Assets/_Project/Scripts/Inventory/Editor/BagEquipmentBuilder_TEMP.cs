@@ -135,23 +135,27 @@ public static class BagEquipmentBuilder_TEMP
         var root = PrefabUtility.LoadPrefabContents(path);
         try
         {
-            var parent = root.GetComponentInChildren<InventoryUI>(true).transform;
+            var parent = root.GetComponentInChildren<InventoryUI>(true).transform.Find("InventoryFrame_TEMP");
             foreach (var name in new[] { "BagEquipmentPanel", "Equipment Tabs" })
             {
                 var old = parent.Find(name);
                 if (old != null) Object.DestroyImmediate(old.gameObject);
             }
             var shoes = parent.Find("FootwearEquipmentPanel");
-            ((RectTransform)shoes).anchoredPosition = new Vector2(548, 0);
+            var shoeRect = (RectTransform)shoes;
+            shoeRect.anchorMin = shoeRect.anchorMax = shoeRect.pivot = new Vector2(0, 1);
+            shoeRect.anchoredPosition = new Vector2(604, -80);
+            shoeRect.localScale = new Vector3(.7f, .7f, 1);
+            shoes.GetComponent<Image>().enabled = false;
             shoes.Find("Heading").gameObject.SetActive(true);
             var font = AssetDatabase.LoadAssetAtPath<Font>("Assets/_Project/Prefabs/UI/Art/Fonts/Jua-Regular.ttf");
             var rounded = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_Project/Prefabs/UI/Art/CozyRound_TEMP.png");
-            var card = Rect("BagEquipmentPanel", parent, Vector2.zero, new Vector2(260, 584));
-            card.anchorMin = card.anchorMax = card.pivot = Vector2.one * 0.5f;
-            card.anchoredPosition = new Vector2(270, 0);
+            var card = Rect("BagEquipmentPanel", parent, new Vector2(400, 80), new Vector2(260, 584));
+            card.localScale = new Vector3(.7f, .7f, 1);
             card.gameObject.SetActive(false);
             Background(card, new Color(1f, 0.98f, 0.89f), rounded);
-            TextAt("Slot heading", card, "착용한 가방", font, 17, 20, 65, 220, 24);
+            card.GetComponent<Image>().enabled = false;
+            TextAt("Slot heading", card, "착용한 가방", font, 25, 20, 24, 220, 34);
             var slot = Rect("Bag Slot", card, new Vector2(18, 97), new Vector2(224, 146));
             Background(slot, new Color(0.80f, 0.88f, 0.74f), rounded);
             var icon = Rect("Equipped Icon", slot, new Vector2(8, 10), new Vector2(74, 74)).gameObject.AddComponent<Image>();

@@ -9,9 +9,11 @@ public static class FootwearEquipmentUIBuilder_TEMP
     private static readonly Color Mint = new Color(0.75f, 0.86f, 0.72f);
     private const string PanelName = "FootwearEquipmentPanel";
 
-    // Parent is the full-screen InventoryUI visual object hidden by InventoryToggle.
+    // Build inside the shared inventory frame, not as a separate window.
     public static FootwearEquipmentUI Create(Transform parent, ItemEquipment equipment, Font font)
     {
+        var frame = parent.Find("InventoryFrame_TEMP");
+        if (frame != null) parent = frame;
         var existing = parent.Find(PanelName);
         if (existing != null)
         {
@@ -19,14 +21,12 @@ public static class FootwearEquipmentUIBuilder_TEMP
             existingUI.Bind(equipment);
             return existingUI;
         }
-        ShiftMainFrame(parent, "InventoryFrame_TEMP");
-        ShiftMainFrame(parent, "CozyShadow_TEMP");
         var rounded = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_Project/Prefabs/UI/Art/CozyRound_TEMP.png");
-        var card = Rect(PanelName, parent, Vector2.zero, new Vector2(260, 584));
-        card.anchorMin = card.anchorMax = card.pivot = Vector2.one * 0.5f;
-        card.anchoredPosition = new Vector2(479, 0);
+        var card = Rect(PanelName, parent, new Vector2(604, 80), new Vector2(260, 584));
+        card.localScale = new Vector3(.7f, .7f, 1);
         card.gameObject.SetActive(false);
         Background(card, new Color(1f, 0.98f, 0.89f), rounded);
+        card.GetComponent<Image>().enabled = false;
         TextAt("Heading", card, "신발 장비", font, 25, 20, 24, 220, 34);
         TextAt("Slot heading", card, "착용 슬롯", font, 16, 20, 65, 220, 24);
 
@@ -85,14 +85,6 @@ public static class FootwearEquipmentUIBuilder_TEMP
         serialized.ApplyModifiedPropertiesWithoutUndo();
         card.gameObject.SetActive(true);
         return ui;
-    }
-
-    private static void ShiftMainFrame(Transform parent, string name)
-    {
-        var child = parent.Find(name) as RectTransform;
-        if (child == null) return;
-        child.anchoredPosition = new Vector2(-139, child.anchoredPosition.y);
-        PrefabUtility.RecordPrefabInstancePropertyModifications(child);
     }
 
     internal static RectTransform Rect(string name, Transform parent, Vector2 position, Vector2 size)

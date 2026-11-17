@@ -9,9 +9,9 @@ public sealed class BagGridUI : MonoBehaviour
 {
     [SerializeField] private BagSlotUI slotPrefab;
     [SerializeField] private GridLayoutGroup layout;
-    [SerializeField] private Vector2 cellSize = new Vector2(50.4f, 50.4f);
-    [SerializeField] private Vector2 spacing = new Vector2(.9f, .9f);
-    [SerializeField] private Vector2 maxDisplaySize = new Vector2(424f, 348f);
+    [SerializeField] private Vector2 cellSize = new Vector2(35.28f, 35.28f);
+    [SerializeField] private Vector2 spacing = new Vector2(.63f, .63f);
+    [SerializeField] private Vector2 maxDisplaySize = new Vector2(300f, 270f);
     [SerializeField] private Text capacityLabel;
     [SerializeField] private Text interactionLabel;
     [SerializeField] private PouchSlotUI pouchSlot;
