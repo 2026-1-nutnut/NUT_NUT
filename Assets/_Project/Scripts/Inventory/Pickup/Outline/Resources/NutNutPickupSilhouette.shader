@@ -74,7 +74,9 @@ Shader "NutNut/Pickup Silhouette"
             half4 Frag(Varyings input) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
-                return half4(1.0, 1.0, 1.0, 1.0);
+                // Scene tonemapping compresses unit white into grey. Supply
+                // neutral HDR white so the visible rim stays white afterwards.
+                return half4(4.0, 4.0, 4.0, 1.0);
             }
             ENDHLSL
         }
