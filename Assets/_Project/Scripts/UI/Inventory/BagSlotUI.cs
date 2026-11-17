@@ -92,11 +92,34 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
         if (itemIcon == null) return;
         var rect = (RectTransform)transform;
         var iconRect = itemIcon.rectTransform;
-        Vector2 available = new Vector2(Mathf.Max(1, rect.rect.width - 12), Mathf.Max(1, rect.rect.height - 42));
+        float compactScale = Mathf.Clamp01(Mathf.Min(rect.rect.width, rect.rect.height) / 84f);
+        if (compactScale < 1f)
+        {
+            FitCompactLabel(itemLabel, true, 18f * compactScale, compactScale);
+            FitCompactLabel(footprintLabel, false, 14f * compactScale, compactScale);
+        }
+        Vector2 available = new Vector2(Mathf.Max(1, rect.rect.width - 12 * compactScale),
+            Mathf.Max(1, rect.rect.height - 42 * compactScale));
         iconRect.anchorMin = iconRect.anchorMax = iconRect.pivot = new Vector2(.5f, .5f);
-        iconRect.anchoredPosition = new Vector2(0, -3);
+        iconRect.anchoredPosition = new Vector2(0, -3 * compactScale);
         iconRect.sizeDelta = rotated ? new Vector2(available.y, available.x) : available;
         iconRect.localRotation = Quaternion.Euler(0, 0, rotated ? -90 : 0);
+    }
+
+    private static void FitCompactLabel(Text label, bool top, float height, float scale)
+    {
+        if (label == null) return;
+        var rect = label.rectTransform;
+        rect.anchorMin = new Vector2(0, top ? 1 : 0);
+        rect.anchorMax = new Vector2(1, top ? 1 : 0);
+        rect.pivot = new Vector2(.5f, top ? 1 : 0);
+        rect.anchoredPosition = Vector2.zero;
+        rect.sizeDelta = new Vector2(-4 * scale, height);
+        label.resizeTextForBestFit = true;
+        label.resizeTextMinSize = 6;
+        label.resizeTextMaxSize = Mathf.Max(6, Mathf.RoundToInt(14 * scale));
+        label.horizontalOverflow = HorizontalWrapMode.Wrap;
+        label.verticalOverflow = VerticalWrapMode.Truncate;
     }
 
     public void ShowDragPreview(bool valid)
