@@ -108,7 +108,7 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
             stackLabel = label.GetComponent<Text>();
             stackLabel.font = itemLabel != null ? itemLabel.font : footprintLabel.font;
             stackLabel.fontSize = 10;
-            stackLabel.fontStyle = FontStyle.Normal;
+            stackLabel.fontStyle = FontStyle.Bold;
             stackLabel.color = InventoryTheme.Ink;
             stackLabel.alignment = TextAnchor.MiddleCenter;
             stackLabel.verticalOverflow = VerticalWrapMode.Overflow;
