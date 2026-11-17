@@ -124,6 +124,56 @@ public static class InventoryEquipmentDropChecks_TEMP
             if (grid.IsDragging) grid.CancelDrag();
         }
     }
+    public static object RunViewRecovery()
+    {
+        if (!Application.isPlaying) throw new InvalidOperationException("Play Sandbox_Items first.");
+        var toggle = UnityEngine.Object.FindFirstObjectByType<InventoryToggle>();
+        if (!toggle.IsVisible) toggle.Toggle();
+        var ui = UnityEngine.Object.FindFirstObjectByType<InventoryUI>();
+        var grid = ui.GetComponentInChildren<BagGridUI>();
+        var before = Snapshot(ui.Inventory);
+        var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        // Reproduce a script reload: view children survive but managed caches do not.
+        ((List<BagSlotUI>)typeof(BagGridUI).GetField("slots", flags).GetValue(grid)).Clear();
+        ((List<BagSlotUI>)typeof(BagGridUI).GetField("itemViews", flags).GetValue(grid)).Clear();
+        grid.Refresh(ui.Inventory);
+        CheckGridViews(grid, ui.Inventory);
+
+        // Also repair a stray active cell when the normal cache is still valid.
+        var stray = UnityEngine.Object.Instantiate(grid.GetSlot(0, 0), grid.transform, false);
+        stray.name = "BagSlot_TEMP_orphan";
+        grid.Refresh(ui.Inventory);
+        CheckGridViews(grid, ui.Inventory);
+        for (int i = 0; i < 3; i++) { toggle.Toggle(); toggle.Toggle(); }
+        CheckGridViews(grid, ui.Inventory);
+        Require(Same(before, ui.Inventory), "View recovery changed inventory");
+        return new { passed = 4, checks = new[] { "lost caches repaired", "orphan cell repaired",
+            "three close/reopen cycles keep one grid", "placements preserved" },
+            cells = grid.SlotCount, items = grid.ItemViewCount };
+    }
+    private static void CheckGridViews(BagGridUI grid, PlayerInventory player)
+    {
+        int cells = 0, items = 0;
+        foreach (Transform child in grid.transform)
+        {
+            if (!child.gameObject.activeSelf) continue;
+            if (child.name.StartsWith("BagSlot_TEMP_")) cells++;
+            if (child.name == "InventoryItem_TEMP") items++;
+        }
+        Require(cells == player.BagWidth * player.BagHeight && cells == grid.SlotCount,
+            "Duplicate or missing grid cells");
+        Require(items == player.Placements.Count && items == grid.ItemViewCount,
+            "Duplicate or missing item views");
+        UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)grid.transform);
+        var layout = grid.GetComponent<UnityEngine.UI.GridLayoutGroup>();
+        var first = (RectTransform)grid.GetSlot(0, 0).transform;
+        var last = (RectTransform)grid.GetSlot(grid.Columns - 1, grid.Rows - 1).transform;
+        Vector2 origin = new Vector2(layout.padding.left, -layout.padding.top);
+        Vector2 expected = origin + Vector2.Scale(layout.cellSize + layout.spacing,
+            new Vector2(grid.Columns - 1, 1 - grid.Rows));
+        Require(Vector2.Distance(first.anchoredPosition, origin) < .01f &&
+            Vector2.Distance(last.anchoredPosition, expected) < .01f, "Grid cells overflow their rows");
+    }
     private static Vector2 Center(Transform t) => RectTransformUtility.WorldToScreenPoint(null,
         ((RectTransform)t).TransformPoint(((RectTransform)t).rect.center));
     private static InventoryPlacement Placement(PlayerInventory p, ItemData item)

@@ -299,7 +299,8 @@ public sealed class BagGridUI : MonoBehaviour
         if (interactionLabel != null) interactionLabel.text = "장비를 위 슬롯에 드롭해 착용하세요";
         int width = inventory != null ? inventory.BagWidth : 0;
         int height = inventory != null ? inventory.BagHeight : 0;
-        if (width != Columns || height != Rows || slots.Count != width * height)
+        if (width != Columns || height != Rows || slots.Count != width * height ||
+            CountActiveCells() != width * height)
             Rebuild(width, height);
 
         foreach (BagSlotUI slot in slots)
@@ -351,25 +352,35 @@ public sealed class BagGridUI : MonoBehaviour
         return view;
     }
 
+    private int CountActiveCells()
+    {
+        int count = 0;
+        foreach (Transform child in transform)
+            if (child.gameObject.activeSelf && child.name.StartsWith("BagSlot_TEMP_") &&
+                child.GetComponent<BagSlotUI>() != null) count++;
+        return count;
+    }
+
     private void Rebuild(int width, int height)
     {
-        foreach (BagSlotUI slot in slots)
+        // A script reload can clear the view caches while their scene objects
+        // survive. Retire owned children too, so refreshing cannot stack grids.
+        for (int i = transform.childCount - 1; i >= 0; i--)
         {
-            // Destroy is deferred in Play mode; hide retired cells immediately.
-            slot.gameObject.SetActive(false);
-            if (Application.isPlaying)
-                Destroy(slot.gameObject);
-            else
-                DestroyImmediate(slot.gameObject);
+            GameObject child = transform.GetChild(i).gameObject;
+            bool tile = child.GetComponent<BagSlotUI>() != null &&
+                (child.name.StartsWith("BagSlot_TEMP_") || child.name == "InventoryItem_TEMP" ||
+                 child.name == "PouchDragPreview_TEMP");
+            if (!tile && child.name != "InventoryDropHint_TEMP") continue;
+            // Destroy is deferred in Play mode; exclude retired views now.
+            child.SetActive(false);
+            if (Application.isPlaying) Destroy(child);
+            else DestroyImmediate(child);
         }
         slots.Clear();
-        foreach (BagSlotUI view in itemViews)
-        {
-            view.gameObject.SetActive(false);
-            if (Application.isPlaying) Destroy(view.gameObject);
-            else DestroyImmediate(view.gameObject);
-        }
         itemViews.Clear();
+        pouchDragView = null;
+        dropHint = null;
         ItemViewCount = 0;
         Columns = width;
         Rows = height;
