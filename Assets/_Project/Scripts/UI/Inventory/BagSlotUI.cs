@@ -10,7 +10,6 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     [SerializeField] private Text footprintLabel;
     [SerializeField] private GameObject cellFrame;
     [SerializeField] private Color emptyColor = new Color(1f, 1f, 1f, 0f);
-    [SerializeField] private Color occupiedColor = new Color(.83f, .93f, .84f);
 
     public ItemData Item { get; private set; }
     public string DisplayedName => itemLabel != null ? itemLabel.text : string.Empty;
@@ -56,7 +55,7 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
         Item = item;
         if (cellFrame != null) cellFrame.SetActive(false);
         if (background != null)
-            background.color = item != null ? new Color(.15f,.19f,.19f) : emptyColor;
+            background.color = item != null ? InventoryTheme.Item : emptyColor;
         if (itemLabel != null)
         {
             itemLabel.text = ItemName(item);
@@ -109,11 +108,8 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     public void ShowCell(ItemData item)
     {
         Show(item);
-        if (background != null) background.color = emptyColor;
-        if (cellFrame != null) cellFrame.SetActive(true);
-        if (cellFrame != null)
-            foreach (var line in cellFrame.GetComponentsInChildren<Image>(true))
-                line.color = new Color(.28f,.32f,.33f,.8f);
+        if (background != null) background.color = InventoryTheme.Cell;
+        if (cellFrame != null) cellFrame.SetActive(false);
         if (itemLabel != null) itemLabel.enabled = false;
         if (itemIcon != null) itemIcon.enabled = false;
         if (footprintLabel != null) footprintLabel.enabled = false;
@@ -142,7 +138,7 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
 
     public void ShowDragPreview(bool valid)
     {
-        if (background != null) background.color = valid ? new Color(.22f,.34f,.29f) : new Color(.42f,.16f,.14f);
+        if (background != null) background.color = valid ? InventoryTheme.ValidFill : InventoryTheme.InvalidFill;
         if (canvasGroup != null)
         {
             canvasGroup.blocksRaycasts = false;

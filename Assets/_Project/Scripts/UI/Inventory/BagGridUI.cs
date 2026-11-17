@@ -227,8 +227,8 @@ public sealed class BagGridUI : MonoBehaviour
         if (interactionLabel != null) interactionLabel.text = dropToBag ? bagEquipment.DropMessage(dragOrigin.Item) :
             dropToShoes ? footwearEquipment.DropMessage(dragOrigin.Item) : dropToPouch ?
             (validDrop ? "볼주머니에 쏙!  크기에 상관없이 한 개" : "볼주머니가 가득 찼어요") :
-            validDrop ? "여기에 놓기   ·   R 회전   ·   Esc 취소" :
-            "여기에는 놓을 수 없어요   ·   Esc 취소";
+            validDrop ? "여기에 놓기   ·   R 회전   ·   Esc 닫기" :
+            "여기에는 놓을 수 없어요   ·   Esc 닫기";
     }
 
     private void PositionView(BagSlotUI view, Vector2Int position, Vector2Int size) => PositionView(view, Vector2.Scale(position, Pitch), size);

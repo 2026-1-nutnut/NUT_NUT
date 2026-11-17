@@ -12,6 +12,7 @@ GameObject:
   - component: {fileID: 103370479507044032}
   - component: {fileID: 7968518312615437431}
   - component: {fileID: 5279323371787416124}
+  - component: {fileID: 1420005107433396095}
   m_Layer: 0
   m_Name: BagSlot
   m_TagString: Untagged
@@ -63,7 +64,7 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 1, g: 1, b: 1, a: 0}
+  m_Color: {r: 0.99, g: 0.985, b: 0.92, a: 1}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -98,7 +99,21 @@ MonoBehaviour:
   footprintLabel: {fileID: 1048343897654583098}
   cellFrame: {fileID: 7237695712263034235}
   emptyColor: {r: 1, g: 1, b: 1, a: 0}
-  occupiedColor: {r: 0.83, g: 0.93, b: 0.84, a: 1}
+--- !u!114 &1420005107433396095
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 341357295107524140}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e19747de3f5aca642ab2be37e372fb86, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Outline
+  m_EffectColor: {r: 0.77, g: 0.81, b: 0.68, a: 1}
+  m_EffectDistance: {x: 0.6, y: -0.6}
+  m_UseGraphicAlpha: 1
 --- !u!1 &940029378246966764
 GameObject:
   m_ObjectHideFlags: 0

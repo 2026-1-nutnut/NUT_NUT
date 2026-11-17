@@ -38,7 +38,7 @@ public sealed class PouchSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler
     public void PreviewDrop(bool hovering, bool valid, bool draggingOut)
     {
         if (background != null) background.color = hovering ?
-            (valid ? new Color(.22f, .34f, .29f) : new Color(.42f, .16f, .14f)) :
+            (valid ? InventoryTheme.ValidFill : InventoryTheme.InvalidFill) :
             (DisplayedItem != null ? occupiedColor : emptyColor);
         if (canvasGroup != null) canvasGroup.alpha = draggingOut ? .35f : 1f;
     }

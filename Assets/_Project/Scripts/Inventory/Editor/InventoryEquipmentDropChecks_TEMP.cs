@@ -26,6 +26,9 @@ public static class InventoryEquipmentDropChecks_TEMP
     public static void QueueOpenKey(bool down) => UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard,
         down ? new UnityEngine.InputSystem.LowLevel.KeyboardState(UnityEngine.InputSystem.Key.I) :
         new UnityEngine.InputSystem.LowLevel.KeyboardState());
+    public static void QueueEscapeKey(bool down) => UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard,
+        down ? new UnityEngine.InputSystem.LowLevel.KeyboardState(UnityEngine.InputSystem.Key.Escape) :
+        new UnityEngine.InputSystem.LowLevel.KeyboardState());
     public static void QueuePointer(float x,float y,bool down) => UnityEngine.InputSystem.InputSystem.QueueStateEvent(mouse,
         new UnityEngine.InputSystem.LowLevel.MouseState { position = new Vector2(x,y) }
             .WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left, down));

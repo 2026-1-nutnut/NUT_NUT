@@ -80,7 +80,7 @@ public sealed class FootwearEquipmentUI : MonoBehaviour
         if (dropArea == null) return;
         var border = dropArea.GetComponent<Outline>();
         if (border != null) border.effectColor = hover ?
-            (CanEquip(item) ? new Color(.45f,.87f,.65f) : new Color(.95f,.36f,.30f)) : new Color(.27f,.32f,.32f);
+            (CanEquip(item) ? InventoryTheme.Valid : InventoryTheme.Invalid) : InventoryTheme.Border;
     }
     public void Refresh()
     {

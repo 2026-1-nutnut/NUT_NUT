@@ -5,26 +5,28 @@ using UnityEngine.UI;
 
 public static class FootwearEquipmentUIBuilder_TEMP
 {
-    private static readonly Color Ink = new Color(0.28f, 0.29f, 0.21f);
-    private static readonly Color Mint = new Color(0.75f, 0.86f, 0.72f);
+    private static readonly Color Ink = InventoryTheme.Ink;
+    private static readonly Color Mint = InventoryTheme.Button;
     private const string PanelName = "FootwearEquipmentPanel";
 
     // Fallback for workshop scene setup; the prefab normally supplies this slot.
     public static FootwearEquipmentUI Create(Transform parent, ItemEquipment equipment, Font font)
     {
+        font = AssetDatabase.LoadAssetAtPath<Font>("Assets/_Project/Prefabs/UI/Art/Fonts/NotoSansCJKkr-Regular.otf") ?? font;
+        var rounded = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_Project/Prefabs/UI/Art/CozyRound_TEMP.png");
         var existing = parent.GetComponentInChildren<FootwearEquipmentUI>(true);
         if (existing != null) { existing.Bind(equipment); return existing; }
         var frame = parent.Find("InventoryFrame_TEMP");
         if (frame != null) parent = frame;
         var card = Rect(PanelName, parent, new Vector2(272,92), new Vector2(112,156));
-        Background(card, new Color(.105f,.13f,.14f), null);
-        card.gameObject.AddComponent<Outline>().effectColor = new Color(.27f,.32f,.32f);
-        TextAt("Heading",card,"착용한 신발",font,12,4,10,104,18);
-        var icon = Rect("EquippedIcon",card,new Vector2(30,34),new Vector2(52,52)).gameObject.AddComponent<Image>();
+        Background(card, InventoryTheme.Shoes, rounded);
+        card.gameObject.AddComponent<Outline>().effectColor = InventoryTheme.Border;
+        TextAt("Heading",card,"착용한 신발",font,18,4,6,104,26);
+        var icon = Rect("EquippedIcon",card,new Vector2(32,32),new Vector2(48,48)).gameObject.AddComponent<Image>();
         icon.preserveAspect = true; icon.raycastTarget = false;
-        var name = TextAt("EquippedName",card,"미착용",font,11,4,93,104,18);
-        var effect = TextAt("Effect",card,"기본 이동 효과",font,9,4,113,104,20);
-        var button = ButtonAt("Unequip",card,"벗기",font,36,136,40,18,null);
+        var name = TextAt("EquippedName",card,"미착용",font,18,4,82,104,26);
+        var effect = TextAt("Effect",card,"기본 효과",font,16,4,108,104,24);
+        var button = ButtonAt("Unequip",card,"벗기",font,36,132,40,24,rounded);
         var ui = card.gameObject.AddComponent<FootwearEquipmentUI>();
         var settings = new SerializedObject(ui);
         settings.FindProperty("equipment").objectReferenceValue = equipment;
