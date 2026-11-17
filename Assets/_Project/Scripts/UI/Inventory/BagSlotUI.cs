@@ -97,23 +97,19 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
         DisplayedStackCount = count;
         if (count > 1 && stackLabel == null)
         {
-            var badge = new GameObject("StackCount", typeof(RectTransform), typeof(Image));
+            var badge = new GameObject("StackCount", typeof(RectTransform));
             badge.transform.SetParent(transform, false);
             stackBadge = (RectTransform)badge.transform;
             stackBadge.anchorMin = stackBadge.anchorMax = stackBadge.pivot = new Vector2(1, 0);
             stackBadge.anchoredPosition = new Vector2(-2, 2);
             stackBadge.sizeDelta = new Vector2(12f, 14.4f);
-            Color badgeColor = InventoryTheme.Ink;
-            badgeColor.a = 1f;
-            badge.GetComponent<Image>().color = badgeColor;
-            badge.GetComponent<Image>().raycastTarget = false;
             var label = new GameObject("Count", typeof(RectTransform), typeof(Text));
             label.transform.SetParent(badge.transform, false);
             stackLabel = label.GetComponent<Text>();
             stackLabel.font = itemLabel != null ? itemLabel.font : footprintLabel.font;
             stackLabel.fontSize = 10;
             stackLabel.fontStyle = FontStyle.Normal;
-            stackLabel.color = Color.white;
+            stackLabel.color = InventoryTheme.Ink;
             stackLabel.alignment = TextAnchor.MiddleCenter;
             stackLabel.raycastTarget = false;
             var rect = stackLabel.rectTransform;
