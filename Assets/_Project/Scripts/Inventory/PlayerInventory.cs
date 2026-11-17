@@ -88,9 +88,18 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
     private void Awake()
     {
         _ = Inventory;
-        InventoryProvider.Register(this);
     }
 
+    // OnEnable runs again after a script reload; Awake alone leaves the shared
+    // provider empty when its static state is recreated during Play mode.
+    private void OnEnable() => InventoryProvider.Register(this);
+
+    private void Start()
+    {
+        if (!InventoryProvider.HasInventory) InventoryProvider.Register(this);
+    }
+
+    private void OnDisable() => InventoryProvider.Unregister(this);
     private void OnDestroy() => InventoryProvider.Unregister(this);
 
     private void OnValidate()

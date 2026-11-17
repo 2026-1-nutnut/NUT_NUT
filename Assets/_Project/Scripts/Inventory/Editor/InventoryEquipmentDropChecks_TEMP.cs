@@ -29,6 +29,9 @@ public static class InventoryEquipmentDropChecks_TEMP
     public static void QueueEscapeKey(bool down) => UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard,
         down ? new UnityEngine.InputSystem.LowLevel.KeyboardState(UnityEngine.InputSystem.Key.Escape) :
         new UnityEngine.InputSystem.LowLevel.KeyboardState());
+    public static void QueuePickupKey(bool down) => UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard,
+        down ? new UnityEngine.InputSystem.LowLevel.KeyboardState(UnityEngine.InputSystem.Key.E) :
+        new UnityEngine.InputSystem.LowLevel.KeyboardState());
     public static void QueuePointer(float x,float y,bool down) => UnityEngine.InputSystem.InputSystem.QueueStateEvent(mouse,
         new UnityEngine.InputSystem.LowLevel.MouseState { position = new Vector2(x,y) }
             .WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left, down));
@@ -49,7 +52,7 @@ public static class InventoryEquipmentDropChecks_TEMP
         if (!toggle.IsVisible) toggle.Toggle();
         var ui = UnityEngine.Object.FindFirstObjectByType<InventoryUI>();
         var player = ui.Inventory;
-        InventoryProvider.Register(player);
+        Require(ReferenceEquals(InventoryProvider.Current, player), "Scene inventory is not registered before checks");
         var grid = ui.GetComponentInChildren<BagGridUI>();
         var bagSlot = ui.GetComponentInChildren<BagEquipmentUI>();
         var shoeSlot = ui.GetComponentInChildren<FootwearEquipmentUI>();
