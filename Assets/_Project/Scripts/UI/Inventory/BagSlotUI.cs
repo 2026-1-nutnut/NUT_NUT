@@ -111,6 +111,7 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
             stackLabel.fontStyle = FontStyle.Normal;
             stackLabel.color = InventoryTheme.Ink;
             stackLabel.alignment = TextAnchor.MiddleCenter;
+            stackLabel.verticalOverflow = VerticalWrapMode.Overflow;
             stackLabel.raycastTarget = false;
             var rect = stackLabel.rectTransform;
             rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
