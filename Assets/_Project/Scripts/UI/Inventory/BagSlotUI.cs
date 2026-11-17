@@ -19,9 +19,25 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     private Canvas floatingCanvas;
     private GraphicRaycaster floatingRaycaster;
     private Text stackLabel;
+    private RectTransform stackBadge;
     public int DisplayedStackCount { get; private set; } = 1;
-    public void OnPointerEnter(PointerEventData pointer) { if (owner != null) owner.ShowItemDetails(Item); }
-    public void OnPointerExit(PointerEventData pointer) { if (owner != null) owner.ShowItemDetails(null); }
+    public void OnPointerEnter(PointerEventData pointer)
+    {
+        if (owner == null) return;
+        owner.ShowItemDetails(Item);
+        if (!owner.IsDragging) SetHover(true);
+    }
+    public void OnPointerExit(PointerEventData pointer)
+    {
+        if (owner == null) return;
+        owner.ShowItemDetails(null);
+        if (!owner.IsDragging) SetHover(false);
+    }
+    private void SetHover(bool hover)
+    {
+        var border = GetComponent<Outline>();
+        if (border != null) border.effectColor = hover ? InventoryTheme.Valid : InventoryTheme.Border;
+    }
 
     public void BindPlacement(BagGridUI grid, long placementId)
     {
@@ -53,6 +69,7 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     public void Show(ItemData item)
     {
         Item = item;
+        SetHover(false);
         if (cellFrame != null) cellFrame.SetActive(false);
         if (background != null)
             background.color = item != null ? InventoryTheme.Item : emptyColor;
@@ -79,26 +96,32 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
         DisplayedStackCount = count;
         if (count > 1 && stackLabel == null)
         {
-            var label = new GameObject("StackCount", typeof(RectTransform), typeof(Text), typeof(Outline));
-            label.transform.SetParent(transform, false);
+            var badge = new GameObject("StackCount", typeof(RectTransform), typeof(Image));
+            badge.transform.SetParent(transform, false);
+            stackBadge = (RectTransform)badge.transform;
+            stackBadge.anchorMin = stackBadge.anchorMax = stackBadge.pivot = new Vector2(1, 0);
+            stackBadge.anchoredPosition = new Vector2(-1, 1);
+            stackBadge.sizeDelta = new Vector2(20, 24);
+            badge.GetComponent<Image>().color = InventoryTheme.Ink;
+            badge.GetComponent<Image>().raycastTarget = false;
+            var label = new GameObject("Count", typeof(RectTransform), typeof(Text));
+            label.transform.SetParent(badge.transform, false);
             stackLabel = label.GetComponent<Text>();
             stackLabel.font = itemLabel != null ? itemLabel.font : footprintLabel.font;
             stackLabel.fontSize = 16;
             stackLabel.fontStyle = FontStyle.Normal;
             stackLabel.color = Color.white;
-            stackLabel.alignment = TextAnchor.LowerRight;
+            stackLabel.alignment = TextAnchor.MiddleCenter;
             stackLabel.raycastTarget = false;
             var rect = stackLabel.rectTransform;
-            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1, 0);
-            rect.anchoredPosition = new Vector2(-3, 2);
-            rect.sizeDelta = new Vector2(24, 26);
-            label.GetComponent<Outline>().effectColor = new Color(0.15f, 0.22f, 0.12f, 1);
+            rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
         }
         if (stackLabel != null)
         {
             stackLabel.text = count.ToString();
-            stackLabel.gameObject.SetActive(count > 1);
-            stackLabel.transform.SetAsLastSibling();
+            stackBadge.gameObject.SetActive(count > 1);
+            stackBadge.SetAsLastSibling();
         }
         if (count > 1 && footprintLabel != null) footprintLabel.enabled = false;
     }
@@ -125,11 +148,10 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
         if (itemIcon == null) return;
         var rect = (RectTransform)transform;
         var iconRect = itemIcon.rectTransform;
-        float compactScale = Mathf.Clamp01(Mathf.Min(rect.rect.width, rect.rect.height) / 84f);
         if (itemLabel != null) itemLabel.enabled = false;
         if (footprintLabel != null) footprintLabel.enabled = false;
-        Vector2 available = new Vector2(Mathf.Max(1, rect.rect.width - 12 * compactScale),
-            Mathf.Max(1, rect.rect.height - 12 * compactScale));
+        Vector2 available = new Vector2(Mathf.Max(1, rect.rect.width - 4),
+            Mathf.Max(1, rect.rect.height - 4));
         iconRect.anchorMin = iconRect.anchorMax = iconRect.pivot = new Vector2(.5f, .5f);
         iconRect.anchoredPosition = Vector2.zero;
         iconRect.sizeDelta = rotated ? new Vector2(available.y, available.x) : available;

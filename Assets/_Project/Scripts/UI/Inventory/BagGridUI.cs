@@ -10,14 +10,17 @@ public sealed class BagGridUI : MonoBehaviour
     [SerializeField] private BagSlotUI slotPrefab;
     [SerializeField] private GridLayoutGroup layout;
     [SerializeField] private Vector2 cellSize = new Vector2(35.28f, 35.28f);
-    [SerializeField] private Vector2 spacing = new Vector2(.63f, .63f);
-    [SerializeField] private Vector2 maxDisplaySize = new Vector2(300f, 270f);
+    [SerializeField] private Vector2 spacing = new Vector2(3f, 3f);
+    [SerializeField] private Vector2 maxDisplaySize = new Vector2(312f, 270f);
     [SerializeField] private Text capacityLabel;
     [SerializeField] private Text interactionLabel;
     [SerializeField] private PouchSlotUI pouchSlot;
     [SerializeField] private BagEquipmentUI bagEquipment;
     [SerializeField] private FootwearEquipmentUI footwearEquipment;
     [SerializeField] private Text detailLabel;
+    [SerializeField] private Text detailTitle;
+    [SerializeField] private Text detailMeta;
+    [SerializeField] private Image detailIcon;
     [SerializeField, Range(0f, 1f)] private float magnetStrength = .65f;
     [SerializeField, Range(.05f, .5f)] private float magnetRadius = .38f;
     private readonly List<BagSlotUI> slots = new List<BagSlotUI>();
@@ -338,8 +341,22 @@ public sealed class BagGridUI : MonoBehaviour
     public void ShowItemDetails(ItemData item)
     {
         if (detailLabel == null || IsDragging) return;
-        detailLabel.text = item == null ? "아이템에 마우스를 올리면 이름과 설명을 확인할 수 있어요" :
-            $"{BagSlotUI.ItemName(item)} · {item.iconSize.x}×{item.iconSize.y}\n{item.description}";
+        if (detailTitle == null)
+        {
+            detailLabel.text = item == null ? "아이템에 마우스를 올리면 이름과 설명을 확인할 수 있어요" :
+                $"{BagSlotUI.ItemName(item)} · {item.iconSize.x}×{item.iconSize.y}\n{item.description}";
+            return;
+        }
+        detailTitle.text = item != null ? BagSlotUI.ItemName(item) : "아이템 정보";
+        if (detailMeta != null) detailMeta.text = item != null ?
+            $"{item.iconSize.x} × {item.iconSize.y} 칸" : "마우스를 올려 확인";
+        if (detailIcon != null)
+        {
+            detailIcon.sprite = item != null ? item.icon : null;
+            detailIcon.enabled = detailIcon.sprite != null;
+        }
+        detailLabel.text = item != null ? item.description :
+            "아이템에 마우스를 올리면\n이름과 설명을 크게 볼 수 있어요.";
     }
 
     private BagSlotUI GetItemView(int index)
