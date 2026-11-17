@@ -9,7 +9,7 @@ public static class InventoryTheme
     public static readonly Color Ink = new Color(.17f, .23f, .18f);
     public static readonly Color Muted = new Color(.32f, .38f, .30f);
     public static readonly Color Border = new Color32(0x7A, 0x4F, 0x2E, 0xFF);
-    public static readonly Vector2 BorderStroke = new Vector2(2f, -2f);
+    public static readonly Vector2 BorderStroke = new Vector2(1f, -1f);
     public static readonly Color Button = new Color(.73f, .87f, .71f);
     public static readonly Color Cell = new Color(1f, .995f, .95f);
     public static readonly Color Item = new Color(.79f, .89f, .70f);
