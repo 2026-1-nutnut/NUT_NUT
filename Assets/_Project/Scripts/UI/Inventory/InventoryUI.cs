@@ -6,7 +6,7 @@ public sealed class InventoryUI : MonoBehaviour
     [SerializeField] private BagGridUI bagGrid;
     [SerializeField] private PouchSlotUI pouchSlot;
     [SerializeField] private AcornDisplayUI acornDisplay;
-    [SerializeField] private Vector2 preferredPanelSize = new Vector2(1550f, 616f);
+    [SerializeField] private Vector2 preferredPanelSize = new Vector2(1388f, 616f);
     private PlayerInventory subscribedInventory;
 
     public PlayerInventory Inventory => playerInventory;
@@ -26,7 +26,7 @@ public sealed class InventoryUI : MonoBehaviour
     {
         var available = transform.parent as RectTransform;
         if (available == null) return;
-        // Keep the ten-column grid and equipment card inside smaller game views.
+        // Keep the grid and both equipment cards inside smaller game views.
         float scale = Mathf.Min(1f, available.rect.width / Mathf.Max(1f, preferredPanelSize.x),
             available.rect.height / Mathf.Max(1f, preferredPanelSize.y));
         transform.localScale = Vector3.one * scale;

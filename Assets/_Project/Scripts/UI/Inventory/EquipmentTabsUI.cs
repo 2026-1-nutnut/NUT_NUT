@@ -10,16 +10,10 @@ public sealed class EquipmentTabsUI : MonoBehaviour
 
     private void Awake()
     {
-        bagTab.onClick.AddListener(() => Select(true));
-        shoeTab.onClick.AddListener(() => Select(false));
-        Select(true);
-    }
-
-    private void Select(bool showBags)
-    {
-        bags.SetActive(showBags);
-        shoes.SetActive(!showBags);
-        bagTab.interactable = !showBags;
-        shoeTab.interactable = showBags;
+        // Compatibility for older prefab instances: show both cards, retire tabs.
+        if (bags != null) bags.SetActive(true);
+        if (shoes != null) shoes.SetActive(true);
+        if (bagTab != null) bagTab.gameObject.SetActive(false);
+        if (shoeTab != null) shoeTab.gameObject.SetActive(false);
     }
 }
