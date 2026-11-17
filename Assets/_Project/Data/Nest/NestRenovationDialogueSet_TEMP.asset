@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2e9d7ea49708cc84e8c0eb96f1a5f61c, type: 3}
+  m_Name: NestRenovationDialogueSet_TEMP
+  m_EditorClassIdentifier: Assembly-CSharp::NestRenovationDialogueSet
+  situations:
+  - situation: 0
+    lines:
+    - "\uB3C4\uD1A0\uB9AC\uAC00 \uBD80\uC871\uD574."
+  - situation: 1
+    lines:
+    - "\uC7AC\uB8CC\uAC00 \uBAA8\uC790\uB77C. \uB354 \uBAA8\uC544 \uC640\uC57C\uACA0\uC5B4."
+  - situation: 2
+    lines:
+    - "\uB3C4\uD1A0\uB9AC\uB3C4 \uC7AC\uB8CC\uB3C4 \uBAA8\uC790\uB77C."
+  successLines:
+  - upgradeId: storage_expand
+    lines:
+    - "\uC88B\uC544, \uB354 \uB113\uC5B4\uC84C\uC5B4!"
+  - upgradeId: roof_repair
+    lines:
+    - "\uC774\uC81C \uBE44\uB294 \uC548 \uC0C8\uACA0\uC9C0."
