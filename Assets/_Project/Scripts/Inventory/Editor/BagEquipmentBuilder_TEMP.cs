@@ -129,75 +129,7 @@ public static class BagEquipmentBuilder_TEMP
     private static void SetObject(SerializedObject owner, string field, Object value)
         => owner.FindProperty(field).objectReferenceValue = value;
 
-    private static void BuildPanel(BagData[] bags)
-    {
-        const string path = "Assets/_Project/Prefabs/UI/InventoryPanel.prefab";
-        var root = PrefabUtility.LoadPrefabContents(path);
-        try
-        {
-            var parent = root.GetComponentInChildren<InventoryUI>(true).transform.Find("InventoryFrame_TEMP");
-            foreach (var name in new[] { "BagEquipmentPanel", "Equipment Tabs" })
-            {
-                var old = parent.Find(name);
-                if (old != null) Object.DestroyImmediate(old.gameObject);
-            }
-            var shoes = parent.Find("FootwearEquipmentPanel");
-            var shoeRect = (RectTransform)shoes;
-            shoeRect.anchorMin = shoeRect.anchorMax = shoeRect.pivot = new Vector2(0, 1);
-            shoeRect.anchoredPosition = new Vector2(604, -80);
-            shoeRect.localScale = new Vector3(.7f, .7f, 1);
-            shoes.GetComponent<Image>().enabled = false;
-            shoes.Find("Heading").gameObject.SetActive(true);
-            var font = AssetDatabase.LoadAssetAtPath<Font>("Assets/_Project/Prefabs/UI/Art/Fonts/Jua-Regular.ttf");
-            var rounded = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_Project/Prefabs/UI/Art/CozyRound_TEMP.png");
-            var card = Rect("BagEquipmentPanel", parent, new Vector2(400, 80), new Vector2(260, 584));
-            card.localScale = new Vector3(.7f, .7f, 1);
-            card.gameObject.SetActive(false);
-            Background(card, new Color(1f, 0.98f, 0.89f), rounded);
-            card.GetComponent<Image>().enabled = false;
-            TextAt("Slot heading", card, "착용한 가방", font, 25, 20, 24, 220, 34);
-            var slot = Rect("Bag Slot", card, new Vector2(18, 97), new Vector2(224, 146));
-            Background(slot, new Color(0.80f, 0.88f, 0.74f), rounded);
-            var icon = Rect("Equipped Icon", slot, new Vector2(8, 10), new Vector2(74, 74)).gameObject.AddComponent<Image>();
-            icon.preserveAspect = true;
-            icon.raycastTarget = false;
-            var equippedName = TextAt("Equipped Name", slot, "", font, 18, 84, 17, 132, 30);
-            var capacity = TextAt("Capacity", slot, "", font, 17, 84, 53, 132, 28);
-            var unequip = ButtonAt("Unequip", slot, "가방 벗기", font, 14, 105, 196, 30, rounded);
-            TextAt("Owned heading", card, "가방 선택", font, 19, 20, 260, 220, 28);
-            var status = TextAt("Status", card, "보유한 가방을 선택해 착용해요.", font, 13, 20, 548, 220, 32);
-            var ui = card.gameObject.AddComponent<BagEquipmentUI>();
-            var settings = new SerializedObject(ui);
-            SetObject(settings, "equippedIcon", icon);
-            SetObject(settings, "equippedName", equippedName);
-            SetObject(settings, "capacity", capacity);
-            SetObject(settings, "status", status);
-            SetObject(settings, "unequip", unequip);
-            var options = settings.FindProperty("options");
-            options.arraySize = bags.Length;
-            for (int i = 0; i < bags.Length; i++)
-            {
-                var row = Rect("Bag Option " + bags[i].id, card, new Vector2(18, 301 + i * 78), new Vector2(224, 70));
-                Background(row, new Color(0.94f, 0.91f, 0.80f), rounded);
-                var thumbnail = Rect("Icon", row, new Vector2(1, 7), new Vector2(53, 53)).gameObject.AddComponent<Image>();
-                thumbnail.sprite = bags[i].icon;
-                thumbnail.preserveAspect = true;
-                thumbnail.raycastTarget = false;
-                TextAt("Name", row, bags[i].displayName, font, 16, 56, 10, 118, 23);
-                TextAt("Size", row, $"{bags[i].width} × {bags[i].height} · {bags[i].width * bags[i].height}칸", font, 14, 56, 38, 118, 23);
-                var button = ButtonAt("Equip", row, "착용", font, 174, 21, 44, 30, rounded);
-                var option = options.GetArrayElementAtIndex(i);
-                option.FindPropertyRelative("bag").objectReferenceValue = bags[i];
-                option.FindPropertyRelative("button").objectReferenceValue = button;
-                option.FindPropertyRelative("caption").objectReferenceValue = button.GetComponentInChildren<Text>();
-            }
-            settings.ApplyModifiedPropertiesWithoutUndo();
-            card.gameObject.SetActive(true);
-            shoes.gameObject.SetActive(true);
-            PrefabUtility.SaveAsPrefabAsset(root, path);
-        }
-        finally { PrefabUtility.UnloadPrefabContents(root); }
-    }
+    private static void BuildPanel(BagData[] bags) => InventoryLayoutBuilder_TEMP.Rebuild();
 
     private static void ConfigureInventorySandbox(BagData[] bags)
     {

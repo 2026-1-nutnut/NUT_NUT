@@ -9,81 +9,31 @@ public static class FootwearEquipmentUIBuilder_TEMP
     private static readonly Color Mint = new Color(0.75f, 0.86f, 0.72f);
     private const string PanelName = "FootwearEquipmentPanel";
 
-    // Build inside the shared inventory frame, not as a separate window.
+    // Fallback for workshop scene setup; the prefab normally supplies this slot.
     public static FootwearEquipmentUI Create(Transform parent, ItemEquipment equipment, Font font)
     {
+        var existing = parent.GetComponentInChildren<FootwearEquipmentUI>(true);
+        if (existing != null) { existing.Bind(equipment); return existing; }
         var frame = parent.Find("InventoryFrame_TEMP");
         if (frame != null) parent = frame;
-        var existing = parent.Find(PanelName);
-        if (existing != null)
-        {
-            var existingUI = existing.GetComponent<FootwearEquipmentUI>();
-            existingUI.Bind(equipment);
-            return existingUI;
-        }
-        var rounded = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_Project/Prefabs/UI/Art/CozyRound_TEMP.png");
-        var card = Rect(PanelName, parent, new Vector2(604, 80), new Vector2(260, 584));
-        card.localScale = new Vector3(.7f, .7f, 1);
-        card.gameObject.SetActive(false);
-        Background(card, new Color(1f, 0.98f, 0.89f), rounded);
-        card.GetComponent<Image>().enabled = false;
-        TextAt("Heading", card, "신발 장비", font, 25, 20, 24, 220, 34);
-        TextAt("Slot heading", card, "착용 슬롯", font, 16, 20, 65, 220, 24);
-
-        var slot = Rect("Footwear Slot", card, new Vector2(18, 97), new Vector2(224, 146));
-        Background(slot, Mint, rounded);
-        var icon = Rect("Equipped Icon", slot, new Vector2(14, 16), new Vector2(42, 42)).gameObject.AddComponent<Image>();
-        icon.preserveAspect = true;
-        icon.raycastTarget = false;
-        var equippedName = TextAt("Equipped Name", slot, "맨발", font, 21, 66, 13, 148, 30);
-        var effect = TextAt("Equipped Effect", slot, "이동속도와 발소리가 기본 상태예요.", font, 15, 14, 58, 196, 43);
-        var unequip = ButtonAt("Unequip", slot, "신발 벗기", font, 14, 105, 196, 30, rounded);
-
-        TextAt("Owned heading", card, "보유한 신발", font, 19, 20, 263, 220, 28);
-        var optionsRoot = Rect("Owned Footwear", card, new Vector2(18, 303), new Vector2(224, 234));
-        var layout = optionsRoot.gameObject.AddComponent<VerticalLayoutGroup>();
-        layout.spacing = 8;
-        layout.childControlHeight = true;
-        layout.childControlWidth = true;
-        layout.childForceExpandHeight = false;
-        layout.childForceExpandWidth = true;
-        var empty = TextAt("Empty State", card, "신발을 주우면\n여기서 착용할 수 있어요.", font, 17, 22, 327, 216, 80);
-        empty.alignment = TextAnchor.MiddleCenter;
-        var status = TextAt("Status", card, "가방 속 신발을 착용해요.", font, 14, 20, 549, 220, 24);
+        var card = Rect(PanelName, parent, new Vector2(272,92), new Vector2(112,156));
+        Background(card, new Color(.105f,.13f,.14f), null);
+        card.gameObject.AddComponent<Outline>().effectColor = new Color(.27f,.32f,.32f);
+        TextAt("Heading",card,"착용한 신발",font,12,4,10,104,18);
+        var icon = Rect("EquippedIcon",card,new Vector2(30,34),new Vector2(52,52)).gameObject.AddComponent<Image>();
+        icon.preserveAspect = true; icon.raycastTarget = false;
+        var name = TextAt("EquippedName",card,"미착용",font,11,4,93,104,18);
+        var effect = TextAt("Effect",card,"기본 이동 효과",font,9,4,113,104,20);
+        var button = ButtonAt("Unequip",card,"벗기",font,36,136,40,18,null);
         var ui = card.gameObject.AddComponent<FootwearEquipmentUI>();
-        var serialized = new SerializedObject(ui);
-        serialized.FindProperty("equipment").objectReferenceValue = equipment;
-        serialized.FindProperty("equippedIcon").objectReferenceValue = icon;
-        serialized.FindProperty("equippedName").objectReferenceValue = equippedName;
-        serialized.FindProperty("equippedEffect").objectReferenceValue = effect;
-        serialized.FindProperty("unequipButton").objectReferenceValue = unequip;
-        serialized.FindProperty("emptyLabel").objectReferenceValue = empty;
-        serialized.FindProperty("statusLabel").objectReferenceValue = status;
-        var profiles = AssetDatabase.FindAssets("t:ItemEquipmentProfile")
-            .Select(guid => AssetDatabase.LoadAssetAtPath<ItemEquipmentProfile>(AssetDatabase.GUIDToAssetPath(guid)))
-            .Where(profile => profile != null && profile.item != null && profile.item.category == ItemCategory.Gear)
-            .GroupBy(profile => profile.item).Select(group => group.First()).OrderBy(profile => profile.item.id).ToArray();
-        var options = serialized.FindProperty("options");
-        options.arraySize = profiles.Length;
-        for (int index = 0; index < profiles.Length; index++)
-        {
-            var profile = profiles[index];
-            var row = Rect("Option " + profile.item.id, optionsRoot, Vector2.zero, new Vector2(224, 72));
-            Background(row, new Color(0.94f, 0.91f, 0.79f), rounded);
-            row.gameObject.AddComponent<LayoutElement>().preferredHeight = 72;
-            var name = TextAt("Name", row, profile.item.displayName, font, 17, 10, 7, 144, 24);
-            var detail = TextAt("Effect", row, "", font, 14, 10, 33, 144, 32);
-            var button = ButtonAt("Equip", row, "착용", font, 164, 21, 52, 31, rounded);
-            var option = options.GetArrayElementAtIndex(index);
-            option.FindPropertyRelative("root").objectReferenceValue = row.gameObject;
-            option.FindPropertyRelative("profile").objectReferenceValue = profile;
-            option.FindPropertyRelative("nameLabel").objectReferenceValue = name;
-            option.FindPropertyRelative("effectLabel").objectReferenceValue = detail;
-            option.FindPropertyRelative("equipButton").objectReferenceValue = button;
-            option.FindPropertyRelative("buttonLabel").objectReferenceValue = button.GetComponentInChildren<Text>();
-        }
-        serialized.ApplyModifiedPropertiesWithoutUndo();
-        card.gameObject.SetActive(true);
+        var settings = new SerializedObject(ui);
+        settings.FindProperty("equipment").objectReferenceValue = equipment;
+        settings.FindProperty("dropArea").objectReferenceValue = card;
+        settings.FindProperty("equippedIcon").objectReferenceValue = icon;
+        settings.FindProperty("equippedName").objectReferenceValue = name;
+        settings.FindProperty("equippedEffect").objectReferenceValue = effect;
+        settings.FindProperty("unequipButton").objectReferenceValue = button;
+        settings.ApplyModifiedPropertiesWithoutUndo();
         return ui;
     }
 

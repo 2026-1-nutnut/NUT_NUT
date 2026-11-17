@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 
-public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler, IPointerEnterHandler, IPointerExitHandler
 {
     [SerializeField] private Image background;
     [SerializeField] private Text itemLabel;
@@ -21,6 +21,8 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     private GraphicRaycaster floatingRaycaster;
     private Text stackLabel;
     public int DisplayedStackCount { get; private set; } = 1;
+    public void OnPointerEnter(PointerEventData pointer) { if (owner != null) owner.ShowItemDetails(Item); }
+    public void OnPointerExit(PointerEventData pointer) { if (owner != null) owner.ShowItemDetails(null); }
 
     public void BindPlacement(BagGridUI grid, long placementId)
     {
@@ -54,7 +56,7 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
         Item = item;
         if (cellFrame != null) cellFrame.SetActive(false);
         if (background != null)
-            background.color = item != null ? occupiedColor : emptyColor;
+            background.color = item != null ? new Color(.15f,.19f,.19f) : emptyColor;
         if (itemLabel != null)
         {
             itemLabel.text = ItemName(item);
@@ -109,6 +111,9 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
         Show(item);
         if (background != null) background.color = emptyColor;
         if (cellFrame != null) cellFrame.SetActive(true);
+        if (cellFrame != null)
+            foreach (var line in cellFrame.GetComponentsInChildren<Image>(true))
+                line.color = new Color(.28f,.32f,.33f,.8f);
         if (itemLabel != null) itemLabel.enabled = false;
         if (itemIcon != null) itemIcon.enabled = false;
         if (footprintLabel != null) footprintLabel.enabled = false;
@@ -125,38 +130,19 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
         var rect = (RectTransform)transform;
         var iconRect = itemIcon.rectTransform;
         float compactScale = Mathf.Clamp01(Mathf.Min(rect.rect.width, rect.rect.height) / 84f);
-        if (compactScale < 1f)
-        {
-            FitCompactLabel(itemLabel, true, 18f * compactScale, compactScale);
-            FitCompactLabel(footprintLabel, false, 14f * compactScale, compactScale);
-        }
+        if (itemLabel != null) itemLabel.enabled = false;
+        if (footprintLabel != null) footprintLabel.enabled = false;
         Vector2 available = new Vector2(Mathf.Max(1, rect.rect.width - 12 * compactScale),
-            Mathf.Max(1, rect.rect.height - 42 * compactScale));
+            Mathf.Max(1, rect.rect.height - 12 * compactScale));
         iconRect.anchorMin = iconRect.anchorMax = iconRect.pivot = new Vector2(.5f, .5f);
-        iconRect.anchoredPosition = new Vector2(0, -3 * compactScale);
+        iconRect.anchoredPosition = Vector2.zero;
         iconRect.sizeDelta = rotated ? new Vector2(available.y, available.x) : available;
         iconRect.localRotation = Quaternion.Euler(0, 0, rotated ? -90 : 0);
     }
 
-    private static void FitCompactLabel(Text label, bool top, float height, float scale)
-    {
-        if (label == null) return;
-        var rect = label.rectTransform;
-        rect.anchorMin = new Vector2(0, top ? 1 : 0);
-        rect.anchorMax = new Vector2(1, top ? 1 : 0);
-        rect.pivot = new Vector2(.5f, top ? 1 : 0);
-        rect.anchoredPosition = Vector2.zero;
-        rect.sizeDelta = new Vector2(-4 * scale, height);
-        label.resizeTextForBestFit = true;
-        label.resizeTextMinSize = 6;
-        label.resizeTextMaxSize = Mathf.Max(6, Mathf.RoundToInt(14 * scale));
-        label.horizontalOverflow = HorizontalWrapMode.Wrap;
-        label.verticalOverflow = VerticalWrapMode.Truncate;
-    }
-
     public void ShowDragPreview(bool valid)
     {
-        if (background != null) background.color = valid ? occupiedColor : new Color(1f, .78f, .73f);
+        if (background != null) background.color = valid ? new Color(.22f,.34f,.29f) : new Color(.42f,.16f,.14f);
         if (canvasGroup != null)
         {
             canvasGroup.blocksRaycasts = false;

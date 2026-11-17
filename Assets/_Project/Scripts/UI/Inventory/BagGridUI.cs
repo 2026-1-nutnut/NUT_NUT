@@ -15,6 +15,9 @@ public sealed class BagGridUI : MonoBehaviour
     [SerializeField] private Text capacityLabel;
     [SerializeField] private Text interactionLabel;
     [SerializeField] private PouchSlotUI pouchSlot;
+    [SerializeField] private BagEquipmentUI bagEquipment;
+    [SerializeField] private FootwearEquipmentUI footwearEquipment;
+    [SerializeField] private Text detailLabel;
     [SerializeField, Range(0f, 1f)] private float magnetStrength = .65f;
     [SerializeField, Range(.05f, .5f)] private float magnetRadius = .38f;
     private readonly List<BagSlotUI> slots = new List<BagSlotUI>();
@@ -36,6 +39,8 @@ public sealed class BagGridUI : MonoBehaviour
     private Camera eventCamera;
     private bool dragFromPouch;
     private bool dropToPouch;
+    private bool dropToBag;
+    private bool dropToShoes;
     private BagSlotUI pouchDragView;
     private RectTransform dropHint;
     private RectTransform scrollViewport;
@@ -149,10 +154,18 @@ public sealed class BagGridUI : MonoBehaviour
         bool canDrop = validDrop;
         bool fromPouch = dragFromPouch;
         bool toPouch = dropToPouch;
+        bool toBag = dropToBag;
+        bool toShoes = dropToShoes;
+        string feedback = toBag ? bagEquipment.DropMessage(dragOrigin.Item) :
+            toShoes ? footwearEquipment.DropMessage(dragOrigin.Item) : null;
         draggedView = null;
         if (canDrop)
         {
-            if (toPouch)
+            if (toBag)
+                feedback = bagEquipment.EquipItem(dragOrigin.Item) ? "가방을 착용했어요 · 물건 배치 유지" : bagEquipment.DropMessage(dragOrigin.Item);
+            else if (toShoes)
+                feedback = footwearEquipment.TryEquip(dragOrigin.Item) ? "신발을 착용했어요 · 효과 적용" : footwearEquipment.DropMessage(dragOrigin.Item);
+            else if (toPouch)
             {
                 if (!fromPouch) inventory.TryMoveToPouch(id, rotated);
             }
@@ -163,6 +176,7 @@ public sealed class BagGridUI : MonoBehaviour
         // not emit inventory events. The model stays untouched until this point.
         Refresh(inventory);
         if (pouchSlot != null) pouchSlot.Refresh(inventory);
+        if (feedback != null && interactionLabel != null) interactionLabel.text = feedback;
     }
 
     public void CancelDrag()
@@ -187,24 +201,31 @@ public sealed class BagGridUI : MonoBehaviour
     {
         Vector2 freePosition = ScreenLocal(lastPointerPosition) - grabOffset;
         dropPosition = new Vector2Int(Mathf.RoundToInt(freePosition.x / Pitch.x), Mathf.RoundToInt(freePosition.y / Pitch.y));
-        dropToPouch = pouchSlot != null && pouchSlot.Contains(lastPointerPosition, eventCamera);
+        dropToBag = bagEquipment != null && bagEquipment.Contains(lastPointerPosition, eventCamera);
+        dropToShoes = !dropToBag && footwearEquipment != null && footwearEquipment.Contains(lastPointerPosition, eventCamera);
+        dropToPouch = !dropToBag && !dropToShoes && pouchSlot != null && pouchSlot.Contains(lastPointerPosition, eventCamera);
         bool insideGrid = RectTransformUtility.RectangleContainsScreenPoint((RectTransform)transform, lastPointerPosition, eventCamera) &&
             (scrollViewport == null || RectTransformUtility.RectangleContainsScreenPoint(scrollViewport, lastPointerPosition, eventCamera));
-        validDrop = dropToPouch ? (dragFromPouch || inventory.CanMoveToPouch(dragOrigin.Id)) :
+        validDrop = dropToBag ? bagEquipment.CanEquip(dragOrigin.Item) :
+            dropToShoes ? footwearEquipment.CanEquip(dragOrigin.Item) :
+            dropToPouch ? (dragFromPouch || inventory.CanMoveToPouch(dragOrigin.Id)) :
             insideGrid && (dragFromPouch ? inventory.CanMoveFromPouch(dropPosition, dragRotated) :
                 inventory.CanMove(dragOrigin.Id, dropPosition, dragRotated));
 
         Vector2 snapped = Vector2.Scale(dropPosition, Pitch);
         Vector2 delta = snapped - freePosition;
-        float influence = validDrop && !dropToPouch ? Mathf.Clamp01(1f - delta.magnitude / (Mathf.Min(Pitch.x, Pitch.y) * magnetRadius)) : 0;
+        float influence = validDrop && !dropToPouch && !dropToBag && !dropToShoes ? Mathf.Clamp01(1f - delta.magnitude / (Mathf.Min(Pitch.x, Pitch.y) * magnetRadius)) : 0;
         influence = influence * influence * (3f - 2f * influence) * magnetStrength;
         PositionView(draggedView, freePosition + delta * influence, DragSize);
         draggedView.ShowFootprint(DragSize);
         draggedView.ShowOrientation(dragRotated);
         draggedView.ShowDragPreview(validDrop);
-        ShowDropHint(insideGrid && !dropToPouch, snapped, DragSize, validDrop);
+        ShowDropHint(insideGrid && !dropToPouch && !dropToBag && !dropToShoes, snapped, DragSize, validDrop);
         if (pouchSlot != null) pouchSlot.PreviewDrop(dropToPouch, validDrop, dragFromPouch);
-        if (interactionLabel != null) interactionLabel.text = dropToPouch ?
+        if (bagEquipment != null) bagEquipment.PreviewDrop(dropToBag, dragOrigin.Item);
+        if (footwearEquipment != null) footwearEquipment.PreviewDrop(dropToShoes, dragOrigin.Item);
+        if (interactionLabel != null) interactionLabel.text = dropToBag ? bagEquipment.DropMessage(dragOrigin.Item) :
+            dropToShoes ? footwearEquipment.DropMessage(dragOrigin.Item) : dropToPouch ?
             (validDrop ? "볼주머니에 쏙!  크기에 상관없이 한 개" : "볼주머니가 가득 찼어요") :
             validDrop ? "여기에 놓기   ·   R 회전   ·   Esc 취소" :
             "여기에는 놓을 수 없어요   ·   Esc 취소";
@@ -252,7 +273,10 @@ public sealed class BagGridUI : MonoBehaviour
         }
         if (dropHint != null) dropHint.gameObject.SetActive(false);
         if (pouchSlot != null) pouchSlot.PreviewDrop(false, false, false);
+        if (bagEquipment != null) bagEquipment.PreviewDrop(false, null);
+        if (footwearEquipment != null) footwearEquipment.PreviewDrop(false, null);
         dragFromPouch = false;
+        dropToBag = dropToShoes = false;
     }
 
     public BagSlotUI GetSlot(int x, int y)
@@ -271,7 +295,7 @@ public sealed class BagGridUI : MonoBehaviour
         ResetDragVisuals();
         this.inventory = inventory;
         if (pouchSlot != null) pouchSlot.BindDrag(this);
-        if (interactionLabel != null) interactionLabel.text = "마우스로 옮기기   ·   R 회전   ·   Esc 취소";
+        if (interactionLabel != null) interactionLabel.text = "장비를 위 슬롯에 드롭해 착용하세요";
         int width = inventory != null ? inventory.BagWidth : 0;
         int height = inventory != null ? inventory.BagHeight : 0;
         if (width != Columns || height != Rows || slots.Count != width * height)
@@ -307,6 +331,13 @@ public sealed class BagGridUI : MonoBehaviour
         ItemViewCount = viewIndex;
         for (int i = viewIndex; i < itemViews.Count; i++) itemViews[i].gameObject.SetActive(false);
         if (capacityLabel != null) capacityLabel.text = $"{occupied} / {width * height} 칸";
+    }
+
+    public void ShowItemDetails(ItemData item)
+    {
+        if (detailLabel == null || IsDragging) return;
+        detailLabel.text = item == null ? "아이템에 마우스를 올리면 이름과 설명을 확인할 수 있어요" :
+            $"{BagSlotUI.ItemName(item)} · {item.iconSize.x}×{item.iconSize.y}\n{item.description}";
     }
 
     private BagSlotUI GetItemView(int index)
