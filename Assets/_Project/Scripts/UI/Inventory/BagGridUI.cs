@@ -293,6 +293,7 @@ public sealed class BagGridUI : MonoBehaviour
         // placement IDs prevent accidentally moving another identical copy.
         draggedView = null;
         ResetDragVisuals();
+        ShowItemDetails(null);
         this.inventory = inventory;
         if (pouchSlot != null) pouchSlot.BindDrag(this);
         if (interactionLabel != null) interactionLabel.text = "장비를 위 슬롯에 드롭해 착용하세요";
