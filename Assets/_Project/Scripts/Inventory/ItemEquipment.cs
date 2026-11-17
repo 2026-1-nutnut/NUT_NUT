@@ -59,20 +59,30 @@ public sealed class ItemEquipment : MonoBehaviour
         if (Equipped != null && !Owns(Equipped.item)) Unequip();
     }
 
-    public bool TryEquip(ItemData item)
+    public bool CanEquip(ItemData item) => TrySelectProfile(item, out _);
+
+    private bool TrySelectProfile(ItemData item, out ItemEquipmentProfile selected)
     {
+        selected = null;
         if (!isActiveAndEnabled || item == null || item.category != ItemCategory.Gear ||
             !Owns(item) || profiles == null) return false;
-        ItemEquipmentProfile selected = null;
+        ItemEquipmentProfile candidate = null;
         foreach (var profile in profiles)
         {
             if (profile == null || profile.item != item) continue;
             // A repeated reference is harmless. Conflicting profiles must be fixed in the configuration.
-            if (selected != null && selected != profile) return false;
-            selected = profile;
+            if (candidate != null && candidate != profile) return false;
+            candidate = profile;
         }
-        if (selected == null || !(selected.speedMultiplier > 0f) || float.IsInfinity(selected.speedMultiplier) ||
-            !(selected.movementNoiseMultiplier >= 0f && selected.movementNoiseMultiplier <= 2f)) return false;
+        if (candidate == null || !(candidate.speedMultiplier > 0f) || float.IsInfinity(candidate.speedMultiplier) ||
+            !(candidate.movementNoiseMultiplier >= 0f && candidate.movementNoiseMultiplier <= 2f)) return false;
+        selected = candidate;
+        return true;
+    }
+
+    public bool TryEquip(ItemData item)
+    {
+        if (!TrySelectProfile(item, out ItemEquipmentProfile selected)) return false;
         if (Equipped == selected) return true;
         SetEquipment(selected);
         return true;

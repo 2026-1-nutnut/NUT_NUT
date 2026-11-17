@@ -88,9 +88,18 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
     private void Awake()
     {
         _ = Inventory;
-        InventoryProvider.Register(this);
     }
 
+    // OnEnable runs again after a script reload; Awake alone leaves the shared
+    // provider empty when its static state is recreated during Play mode.
+    private void OnEnable() => InventoryProvider.Register(this);
+
+    private void Start()
+    {
+        if (!InventoryProvider.HasInventory) InventoryProvider.Register(this);
+    }
+
+    private void OnDisable() => InventoryProvider.Unregister(this);
     private void OnDestroy() => InventoryProvider.Unregister(this);
 
     private void OnValidate()
@@ -102,13 +111,43 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
     public bool TryAdd(ItemData item) => Inventory.TryAdd(item);
     public bool Remove(ItemData item) => !IsLastEquippedBag(item) && Inventory.Remove(item);
 
-    private bool IsLastEquippedBag(ItemData item)
+    public bool TryGetPlacement(long placementId, out InventoryPlacement placement) =>
+        Inventory.TryGetPlacement(placementId, out placement);
+
+    public bool CanDiscardPlacement(long placementId)
+    {
+        if (!Inventory.TryGetPlacement(placementId, out InventoryPlacement placement)) return false;
+        bool unequipBag = IsLastEquippedBag(placement.Item, placement.Count);
+        int width = unequipBag ? BagData.ColumnCount : BagWidth;
+        int height = unequipBag ? bagHeight : BagHeight;
+        return Inventory.CanRemovePlacement(placementId, width, height);
+    }
+
+    public bool TryDiscardPlacement(long placementId, out InventoryPlacement removed)
+    {
+        removed = default;
+        if (!Inventory.TryGetPlacement(placementId, out InventoryPlacement placement)) return false;
+        bool unequipBag = IsLastEquippedBag(placement.Item, placement.Count);
+        int width = unequipBag ? BagData.ColumnCount : BagWidth;
+        int height = unequipBag ? bagHeight : BagHeight;
+        BagData previousBag = currentBag;
+        if (unequipBag) currentBag = null;
+        if (!Inventory.TryRemovePlacement(placementId, width, height, out removed))
+        {
+            currentBag = previousBag;
+            return false;
+        }
+        if (unequipBag) OnBagChanged?.Invoke(null);
+        return true;
+    }
+
+    private bool IsLastEquippedBag(ItemData item, int removingCount = 1)
     {
         if (CurrentBag == null || CurrentBag.item == null || CurrentBag.item != item) return false;
         int copies = Inventory.GetPouch() == item ? 1 : 0;
         foreach (var owned in Inventory.GetItems())
             if (owned == item) copies++;
-        return copies <= 1;
+        return copies <= removingCount;
     }
     public bool CanMove(long placementId, Vector2Int position, bool rotated) => Inventory.CanMove(placementId, position, rotated);
     public bool TryMove(long placementId, Vector2Int position, bool rotated) => Inventory.TryMove(placementId, position, rotated);

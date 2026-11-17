@@ -16,7 +16,14 @@ public sealed class InventoryToggle : MonoBehaviour
     private void Update()
     {
         // TODO: use the shared Inventory InputAction after SM approves its binding.
-        if (Keyboard.current != null && Keyboard.current.iKey.wasPressedThisFrame)
+        var keyboard = Keyboard.current;
+        if (keyboard == null) return;
+        if (IsVisible && keyboard.escapeKey.wasPressedThisFrame)
+        {
+            inventoryPanel.SetActive(false);
+            return;
+        }
+        if (keyboard.iKey.wasPressedThisFrame)
             Toggle();
     }
 

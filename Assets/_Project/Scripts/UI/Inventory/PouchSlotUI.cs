@@ -37,10 +37,12 @@ public sealed class PouchSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler
 
     public void PreviewDrop(bool hovering, bool valid, bool draggingOut)
     {
+        InventoryTheme.ApplyBorder(background);
         if (background != null) background.color = hovering ?
-            (valid ? new Color(.66f, .88f, .74f) : new Color(1f, .78f, .73f)) :
+            (valid ? InventoryTheme.ValidFill : InventoryTheme.InvalidFill) :
             (DisplayedItem != null ? occupiedColor : emptyColor);
-        if (canvasGroup != null) canvasGroup.alpha = draggingOut ? .35f : 1f;
+        if (canvasGroup != null) canvasGroup.alpha = 1f;
+        if (itemIcon != null) itemIcon.color = new Color(1, 1, 1, draggingOut ? .35f : 1f);
     }
 
     public void OnBeginDrag(PointerEventData pointer)
@@ -71,10 +73,11 @@ public sealed class PouchSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler
             itemIcon.sprite = DisplayedItem != null ? DisplayedItem.icon : null;
             itemIcon.enabled = itemIcon.sprite != null;
             var rect = itemIcon.rectTransform;
-            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, .5f);
-            rect.anchoredPosition = new Vector2(0, 10);
+            rect.anchorMin = rect.anchorMax = new Vector2(.5f, 1f);
+            rect.pivot = new Vector2(.5f, .5f);
+            rect.anchoredPosition = new Vector2(0, -56);
             bool rotated = inventory != null && inventory.PouchPlacement.HasValue && inventory.PouchPlacement.Value.IsRotated;
-            rect.sizeDelta = rotated ? new Vector2(90, 110) : new Vector2(110, 90);
+            rect.sizeDelta = new Vector2(38, 38);
             rect.localRotation = Quaternion.Euler(0, 0, rotated ? -90 : 0);
         }
         if (statusLabel != null) statusLabel.text = DisplayedItem != null ? "1 / 1" : "0 / 1";

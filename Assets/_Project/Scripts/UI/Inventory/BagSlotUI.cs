@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 
-public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler, IPointerEnterHandler, IPointerExitHandler
 {
     [SerializeField] private Image background;
     [SerializeField] private Text itemLabel;
@@ -10,7 +10,6 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     [SerializeField] private Text footprintLabel;
     [SerializeField] private GameObject cellFrame;
     [SerializeField] private Color emptyColor = new Color(1f, 1f, 1f, 0f);
-    [SerializeField] private Color occupiedColor = new Color(.83f, .93f, .84f);
 
     public ItemData Item { get; private set; }
     public string DisplayedName => itemLabel != null ? itemLabel.text : string.Empty;
@@ -19,6 +18,27 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     private CanvasGroup canvasGroup;
     private Canvas floatingCanvas;
     private GraphicRaycaster floatingRaycaster;
+    private Text stackLabel;
+    private RectTransform stackBadge;
+    public int DisplayedStackCount { get; private set; } = 1;
+    public void OnPointerEnter(PointerEventData pointer)
+    {
+        if (owner == null) return;
+        owner.ShowItemDetails(Item);
+        if (!owner.IsDragging) SetHover(true);
+    }
+    public void OnPointerExit(PointerEventData pointer)
+    {
+        if (owner == null) return;
+        owner.ShowItemDetails(null);
+        if (!owner.IsDragging) SetHover(false);
+    }
+    private void SetHover(bool hover)
+    {
+        InventoryTheme.ApplyBorder(background);
+        if (background != null && Item != null)
+            background.color = hover ? InventoryTheme.ValidFill : InventoryTheme.Item;
+    }
 
     public void BindPlacement(BagGridUI grid, long placementId)
     {
@@ -50,9 +70,10 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     public void Show(ItemData item)
     {
         Item = item;
+        SetHover(false);
         if (cellFrame != null) cellFrame.SetActive(false);
         if (background != null)
-            background.color = item != null ? occupiedColor : emptyColor;
+            background.color = item != null ? InventoryTheme.Item : emptyColor;
         if (itemLabel != null)
         {
             itemLabel.text = ItemName(item);
@@ -68,6 +89,41 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
             footprintLabel.text = item != null ? $"{item.iconSize.x}x{item.iconSize.y}" : string.Empty;
             footprintLabel.enabled = item != null;
         }
+        ShowStackCount(1);
+    }
+
+    public void ShowStackCount(int count)
+    {
+        DisplayedStackCount = count;
+        if (count > 1 && stackLabel == null)
+        {
+            var badge = new GameObject("StackCount", typeof(RectTransform));
+            badge.transform.SetParent(transform, false);
+            stackBadge = (RectTransform)badge.transform;
+            stackBadge.anchorMin = stackBadge.anchorMax = stackBadge.pivot = new Vector2(1, 0);
+            stackBadge.anchoredPosition = new Vector2(-2, 2);
+            stackBadge.sizeDelta = new Vector2(12f, 14.4f);
+            var label = new GameObject("Count", typeof(RectTransform), typeof(Text));
+            label.transform.SetParent(badge.transform, false);
+            stackLabel = label.GetComponent<Text>();
+            stackLabel.font = itemLabel != null ? itemLabel.font : footprintLabel.font;
+            stackLabel.fontSize = 10;
+            stackLabel.fontStyle = FontStyle.Bold;
+            stackLabel.color = InventoryTheme.Ink;
+            stackLabel.alignment = TextAnchor.MiddleCenter;
+            stackLabel.verticalOverflow = VerticalWrapMode.Overflow;
+            stackLabel.raycastTarget = false;
+            var rect = stackLabel.rectTransform;
+            rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+        }
+        if (stackLabel != null)
+        {
+            stackLabel.text = count.ToString();
+            stackBadge.gameObject.SetActive(count > 1);
+            stackBadge.SetAsLastSibling();
+        }
+        if (count > 1 && footprintLabel != null) footprintLabel.enabled = false;
     }
 
     // Cells retain occupancy data for queries; only the placement overlay draws
@@ -75,8 +131,8 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     public void ShowCell(ItemData item)
     {
         Show(item);
-        if (background != null) background.color = emptyColor;
-        if (cellFrame != null) cellFrame.SetActive(true);
+        if (background != null) background.color = InventoryTheme.Cell;
+        if (cellFrame != null) cellFrame.SetActive(false);
         if (itemLabel != null) itemLabel.enabled = false;
         if (itemIcon != null) itemIcon.enabled = false;
         if (footprintLabel != null) footprintLabel.enabled = false;
@@ -92,20 +148,23 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
         if (itemIcon == null) return;
         var rect = (RectTransform)transform;
         var iconRect = itemIcon.rectTransform;
-        Vector2 available = new Vector2(Mathf.Max(1, rect.rect.width - 12), Mathf.Max(1, rect.rect.height - 42));
+        if (itemLabel != null) itemLabel.enabled = false;
+        if (footprintLabel != null) footprintLabel.enabled = false;
+        Vector2 available = new Vector2(Mathf.Max(1, rect.rect.width - 4),
+            Mathf.Max(1, rect.rect.height - 4));
         iconRect.anchorMin = iconRect.anchorMax = iconRect.pivot = new Vector2(.5f, .5f);
-        iconRect.anchoredPosition = new Vector2(0, -3);
+        iconRect.anchoredPosition = Vector2.zero;
         iconRect.sizeDelta = rotated ? new Vector2(available.y, available.x) : available;
         iconRect.localRotation = Quaternion.Euler(0, 0, rotated ? -90 : 0);
     }
 
     public void ShowDragPreview(bool valid)
     {
-        if (background != null) background.color = valid ? occupiedColor : new Color(1f, .78f, .73f);
+        if (background != null) background.color = valid ? InventoryTheme.ValidFill : InventoryTheme.InvalidFill;
         if (canvasGroup != null)
         {
             canvasGroup.blocksRaycasts = false;
-            canvasGroup.alpha = .94f;
+            canvasGroup.alpha = 1f;
         }
     }
 

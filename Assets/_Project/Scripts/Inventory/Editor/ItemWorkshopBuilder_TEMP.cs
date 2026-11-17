@@ -210,9 +210,8 @@ public static class ItemWorkshopBuilder_TEMP
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 10;
         var scaler = canvasObject.GetComponent<UnityEngine.UI.CanvasScaler>();
-        scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1280, 800);
-        scaler.matchWidthOrHeight = 0.5f;
+        scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ConstantPixelSize;
+        scaler.scaleFactor = 1f;
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/UI/InventoryPanel.prefab");
         var panel = (GameObject)PrefabUtility.InstantiatePrefab(prefab, canvasObject.transform);
         foreach (var ui in panel.GetComponentsInChildren<InventoryUI>(true))

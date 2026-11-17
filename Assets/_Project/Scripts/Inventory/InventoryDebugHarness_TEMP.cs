@@ -18,6 +18,74 @@ public sealed class InventoryDebugHarness_TEMP : MonoBehaviour
     public int PassedChecks { get; private set; }
     public bool LastRunPassed { get; private set; }
     public int BagResizePassedChecks { get; private set; }
+    public int StackPassedChecks { get; private set; }
+
+    [ContextMenu("TEMP/Run Stack Checks")]
+    public void RunStackChecks()
+    {
+        StackPassedChecks = 0;
+        var definitions = new List<ItemData>();
+        try
+        {
+            foreach (string id in new[] { "cotton", "nail", "screw" })
+            {
+                var item = CreateItem(id, 1, 1);
+                item.id = id;
+                definitions.Add(item);
+                var single = new GridInventory(1, 1);
+                int events = 0;
+                single.OnInventoryChanged += () => events++;
+                for (int i = 0; i < 5; i++)
+                    Require(single.CanAdd(item) && single.TryAdd(item), "Stack did not accept five units.");
+                Require(single.Placements.Count == 1 && single.Placements[0].Count == 5 &&
+                    single.GetItems().Count == 5 && events == 5, "Stack count or event contract failed.");
+                Require(!single.CanAdd(item) && !single.TryAdd(item) && events == 5,
+                    "Full cell accepted sixth unit or emitted event.");
+                long stableId = single.Placements[0].Id;
+                Require(single.Remove(item) && single.Placements[0].Count == 4 &&
+                    single.Placements[0].Id == stableId && single.GetItems().Count == 4 && single.TryAdd(item),
+                    "Remove/refill did not preserve unit semantics.");
+                StackPassedChecks++;
+            }
+            var material = definitions[0];
+            var grid = new GridInventory(3, 1);
+            for (int i = 0; i < 10; i++) Require(grid.TryAdd(material), "Overflow setup failed.");
+            Require(grid.Placements.Count == 2 && grid.Placements[0].Count == 5 &&
+                grid.Placements[1].Count == 5 && grid.GetItems().Count == 10, "Sixth unit did not start a new stack.");
+            StackPassedChecks++;
+            Require(grid.Remove(material), "Partial merge setup failed.");
+            long source = grid.Placements[1].Id;
+            int movedEvents = 0;
+            grid.OnInventoryChanged += () => movedEvents++;
+            Require(grid.TryMove(source, Vector2Int.zero, false) && grid.Placements[0].Count == 5 &&
+                grid.Placements[1].Count == 4 && grid.GetItems().Count == 9 && movedEvents == 1,
+                "Partial merge lost units or exceeded five.");
+            Require(!grid.CanMove(source, Vector2Int.zero, false) &&
+                !grid.TryMove(source, Vector2Int.zero, false) && movedEvents == 1, "Full target accepted a merge.");
+            StackPassedChecks++;
+            Require(grid.TryMove(source, new Vector2Int(2, 0), true) && grid.Placements[1].Count == 4,
+                "Moving stack lost units.");
+            Require(grid.TryMoveToPouch(grid.Placements[0].Id) && grid.Placements[0].Count == 4 &&
+                grid.PouchPlacement.Value.Count == 1 && grid.GetItems().Count == 8,
+                "Pouch must take one unit, not the whole stack.");
+            Require(grid.TryMoveFromPouch(Vector2Int.zero, false) && grid.Placements[0].Count == 5 &&
+                grid.GetItems().Count == 9 && grid.GetPouch() == null, "Pouch return did not merge one unit.");
+            StackPassedChecks++;
+            var mixed = new GridInventory(2, 1);
+            Require(mixed.TryAdd(definitions[0]) && mixed.TryAdd(definitions[1]) &&
+                !mixed.TryMove(mixed.Placements[1].Id, Vector2Int.zero, false), "Different materials merged.");
+            var other = CreateItem("NonStackMaterial", 1, 1);
+            definitions.Add(other);
+            var normal = new GridInventory(1, 1);
+            Require(normal.TryAdd(other) && !normal.TryAdd(other), "Unrelated item became stackable.");
+            StackPassedChecks++;
+            Debug.Log($"[InventoryDebugHarness_TEMP] STACK PASS {StackPassedChecks}/7", this);
+        }
+        finally
+        {
+            foreach (var item in definitions) Destroy(item);
+        }
+    }
 
     [ContextMenu("TEMP/Run Bag Resize Checks")]
     public void RunBagResizeChecks()
@@ -39,7 +107,7 @@ public sealed class InventoryDebugHarness_TEMP : MonoBehaviour
         Action changed = null;
         try
         {
-            Require(player.CurrentBag == null && player.BagWidth == 5 && player.BagHeight == 3, "Five-column fallback failed.");
+            Require(player.CurrentBag == null && player.BagWidth == 8 && player.BagHeight == 3, "Eight-column fallback failed.");
             Require(player.TryEquipBag(starter) && player.TryAdd(bar), "Starter setup failed.");
             long id = player.Placements[0].Id;
             Require(player.TryMove(id, new Vector2Int(1, 0), true) && player.TrySetPouch(pouch), "Rotated/pouch setup failed.");
@@ -52,21 +120,21 @@ public sealed class InventoryDebugHarness_TEMP : MonoBehaviour
             player.OnInventoryChanged += changed;
             player.OnBagChanged += bag => bagEvents++;
             Require(player.CanEquipBag(larger) && inventoryEvents == 0 && bagEvents == 0, "CanEquipBag changed state.");
-            Require(player.TryEquipBag(larger) && player.BagWidth == 5 && player.BagHeight == 5 &&
+            Require(player.TryEquipBag(larger) && player.BagWidth == 8 && player.BagHeight == 5 &&
                 player.Placements[0].Equals(before) && inventoryEvents == 1 && bagEvents == 1, "Expansion changed placement or event counts.");
             BagResizePassedChecks++;
-            Require(player.TryMove(id, new Vector2Int(4, 3), true), "Edge placement failed.");
+            Require(player.TryMove(id, new Vector2Int(7, 3), true), "Edge placement failed.");
             before = player.Placements[0];
             inventoryEvents = bagEvents = 0;
             Require(!player.CanEquipBag(starter) && !player.TryEquipBag(starter) &&
-                player.CurrentBag == larger && player.BagWidth == 5 && player.BagHeight == 5 &&
+                player.CurrentBag == larger && player.BagWidth == 8 && player.BagHeight == 5 &&
                 player.Placements[0].Equals(before) && inventoryEvents == 0 && bagEvents == 0, "Rejected shrink mutated state.");
             Require(!player.TryEquipBag(null) && !player.TryEquipBag(invalid) && inventoryEvents == 0 && bagEvents == 0, "Invalid resize mutated state.");
             BagResizePassedChecks++;
             Require(player.TryMove(id, Vector2Int.zero, true), "Return move failed.");
             before = player.Placements[0];
             inventoryEvents = bagEvents = 0;
-            Require(player.TryEquipBag(starter) && player.CurrentBag == starter && player.BagWidth == 5 && player.BagHeight == 3 &&
+            Require(player.TryEquipBag(starter) && player.CurrentBag == starter && player.BagWidth == 8 && player.BagHeight == 3 &&
                 player.Placements[0].Equals(before) && inventoryEvents == 1 && bagEvents == 1, "Valid shrink failed.");
             BagResizePassedChecks++;
             Require(player.PouchPlacement.Equals(pouchBefore) && ReferenceEquals(player.GetPouch(), pouch) && player.Acorns == 17, "Resize changed pouch/currency.");
@@ -393,8 +461,8 @@ public sealed class InventoryDebugHarness_TEMP : MonoBehaviour
         var minimum = new GridInventory(0, -1);
         Require(minimum.BagWidth == 1 && minimum.BagHeight == 1 && minimum.TryAdd(unit) && !minimum.TryAdd(unit), "Minimum size not clamped to 1x1.");
         Require(!new GridInventory(1, 2).TryAdd(bar), "Item was incorrectly rotated.");
-        CheckPlayerInventory(standardInventory, 5, 3, unit);
-        CheckPlayerInventory(smallInventory, 5, 2, unit);
+        CheckPlayerInventory(standardInventory, 8, 3, unit);
+        CheckPlayerInventory(smallInventory, 8, 2, unit);
         CheckPlayerInventory(largeInventory, largeInventory.BagWidth, largeInventory.BagHeight, unit);
     }
 
