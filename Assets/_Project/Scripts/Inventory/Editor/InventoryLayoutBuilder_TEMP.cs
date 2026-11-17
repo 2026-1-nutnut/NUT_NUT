@@ -18,7 +18,7 @@ public static class InventoryLayoutBuilder_TEMP
         var root = PrefabUtility.LoadPrefabContents(path);
         try
         {
-            font = AssetDatabase.LoadAssetAtPath<Font>("Assets/_Project/Prefabs/UI/Art/Fonts/Jua-Regular.ttf");
+            font = AssetDatabase.LoadAssetAtPath<Font>("Assets/_Project/Prefabs/UI/Art/Fonts/NotoSansCJKkr-Regular.otf");
             var ui = root.GetComponentInChildren<InventoryUI>(true);
             var outer = ui.transform;
             var frame = (RectTransform)outer.Find("InventoryFrame_TEMP");
@@ -46,20 +46,18 @@ public static class InventoryLayoutBuilder_TEMP
             Set(ui, "preferredPanelSize", new Vector2(440, 682));
 
             ImageAt("Accent", frame, 24, 22, 3, 28, new Color(.70f,.77f,.48f));
-            Label("Title", frame, "소지품", 22, 36, 20, 220, 30, Ink);
-            Label("Subtitle", frame, "챙기고, 착용하고, 살아 돌아오기", 11, 24, 54, 340, 18, Muted);
+            Label("Title", frame, "소지품", 22, 36, 18, 220, 34, Ink);
+            Label("Subtitle", frame, "드래그 이동  ·  R 회전  ·  Esc 취소", 16, 24, 54, 360, 28, Muted);
             var close = ButtonAt("Close", frame, "닫기  I", 319, 22, 65, 26);
             var toggle = root.GetComponentInChildren<InventoryToggle>(true);
             if (toggle != null) UnityEventTools.AddPersistentListener(close.onClick, toggle.Toggle);
-            Label("Equipment heading", frame, "착용 슬롯", 11, 24, 75, 180, 16, Muted);
-            var feedback = Label("DropFeedback", frame, "장비를 위 슬롯에 드롭해 착용하세요", 11, 24, 258, 360, 32, new Color(.76f,.80f,.62f));
+            var feedback = Label("DropFeedback", frame, "장비를 위 슬롯에 드롭해 착용하세요", 16, 24, 254, 360, 44, new Color(.76f,.80f,.62f));
 
             var pocket = (RectTransform)pouch.transform;
             MakeCard(pocket, frame, 24, "볼주머니");
             var pocketIcon = Icon("ItemIcon", pocket, 37, 42, 38, 38);
-            var pocketName = CenterLabel("ItemName", pocket, "비어 있어요", 11, 4, 93, 104, 18);
-            var pocketStatus = CenterLabel("Capacity", pocket, "0 / 1", 10, 4, 115, 104, 18);
-            CenterLabel("Hint", pocket, "아이템 1개 보관", 9, 4, 138, 104, 14).color = Muted;
+            var pocketName = CenterLabel("ItemName", pocket, "비어 있어요", 18, 4, 82, 104, 26);
+            var pocketStatus = CenterLabel("Capacity", pocket, "0 / 1", 16, 4, 108, 104, 24);
             Set(pouch, "background", pocket.GetComponent<Image>());
             Set(pouch, "itemLabel", pocketName); Set(pouch, "itemIcon", pocketIcon);
             Set(pouch, "statusLabel", pocketStatus); Set(pouch, "dropArea", pocket);
@@ -67,10 +65,10 @@ public static class InventoryLayoutBuilder_TEMP
 
             var bag = (RectTransform)bags.transform;
             MakeCard(bag, frame, 148, "착용한 가방");
-            var bagIcon = Icon("EquippedIcon", bag, 30, 34, 52, 52);
-            var bagName = CenterLabel("EquippedName", bag, "미착용", 11, 4, 93, 104, 18);
-            var bagSize = CenterLabel("Capacity", bag, "", 10, 4, 113, 104, 16);
-            var bagUnequip = ButtonAt("Unequip", bag, "벗기", 36, 136, 40, 18);
+            var bagIcon = Icon("EquippedIcon", bag, 32, 32, 48, 48);
+            var bagName = CenterLabel("EquippedName", bag, "미착용", 18, 4, 82, 104, 26);
+            var bagSize = CenterLabel("Capacity", bag, "", 16, 4, 108, 104, 24);
+            var bagUnequip = ButtonAt("Unequip", bag, "벗기", 36, 132, 40, 24);
             Set(bags, "equippedIcon", bagIcon); Set(bags, "equippedName", bagName);
             Set(bags, "capacity", bagSize); Set(bags, "status", feedback);
             Set(bags, "unequip", bagUnequip); Set(bags, "dropArea", bag);
@@ -83,16 +81,16 @@ public static class InventoryLayoutBuilder_TEMP
 
             var shoe = (RectTransform)shoes.transform;
             MakeCard(shoe, frame, 272, "착용한 신발");
-            var shoeIcon = Icon("EquippedIcon", shoe, 30, 34, 52, 52);
-            var shoeName = CenterLabel("EquippedName", shoe, "미착용", 11, 4, 93, 104, 18);
-            var effect = CenterLabel("Effect", shoe, "기본 이동 효과", 9, 4, 113, 104, 20);
-            var shoeUnequip = ButtonAt("Unequip", shoe, "벗기", 36, 136, 40, 18);
+            var shoeIcon = Icon("EquippedIcon", shoe, 32, 32, 48, 48);
+            var shoeName = CenterLabel("EquippedName", shoe, "미착용", 18, 4, 82, 104, 26);
+            var effect = CenterLabel("Effect", shoe, "기본 효과", 16, 4, 108, 104, 24);
+            var shoeUnequip = ButtonAt("Unequip", shoe, "벗기", 36, 132, 40, 24);
             Set(shoes, "equippedIcon", shoeIcon); Set(shoes, "equippedName", shoeName);
             Set(shoes, "equippedEffect", effect); Set(shoes, "unequipButton", shoeUnequip);
             Set(shoes, "statusLabel", feedback); Set(shoes, "dropArea", shoe);
 
-            Label("BagHeading", frame, "가방 수납", 14, 24, 300, 160, 22, Ink);
-            var capacity = Label("Capacity", frame, "0 / 24 칸", 11, 248, 303, 136, 20, Muted);
+            Label("BagHeading", frame, "가방 수납", 18, 24, 300, 160, 26, Ink);
+            var capacity = Label("Capacity", frame, "0 / 24 칸", 16, 248, 302, 136, 24, Muted);
             capacity.alignment = TextAnchor.UpperRight;
             var area = ImageAt("BagArea_TEMP", frame, 24, 330, 360, 270, new Color(.04f,.055f,.06f)).rectTransform;
             Border(area);
@@ -100,9 +98,8 @@ public static class InventoryLayoutBuilder_TEMP
             Place((RectTransform)grid.transform, 36.675f, 9, 286.65f, 107.1f);
             Set(grid, "pouchSlot", pouch); Set(grid, "bagEquipment", bags); Set(grid, "footwearEquipment", shoes);
             Set(grid, "capacityLabel", capacity); Set(grid, "interactionLabel", feedback);
-            var detail = Label("ItemDetails", frame, "아이템에 마우스를 올려 확인", 10, 24, 607, 360, 27, Muted);
+            var detail = Label("ItemDetails", frame, "아이템에 마우스를 올려 확인", 16, 24, 603, 360, 44, Muted);
             Set(grid, "detailLabel", detail);
-            Label("Controls", frame, "드래그 이동  ·  R 회전  ·  Esc 취소", 12, 24, 632, 360, 18, Muted);
             foreach (var t in new[] { pocket, bag, shoe }) t.gameObject.SetActive(true);
             PrefabUtility.SaveAsPrefabAsset(root, path);
         }
@@ -137,7 +134,8 @@ public static class InventoryLayoutBuilder_TEMP
     }
     private static Text Label(string n,Transform p,string value,int size,float x,float y,float w,float h,Color c)
     {
-        var t=Rect(n,p,x,y,w,h).gameObject.AddComponent<Text>();t.text=value;t.font=font;t.fontSize=Mathf.Max(12,size);t.color=c;
+        var t=Rect(n,p,x,y,w,h).gameObject.AddComponent<Text>();t.text=value;t.font=font;t.fontSize=Mathf.Max(16,size);t.color=c;
+        t.resizeTextForBestFit=false;t.lineSpacing=.9f;
         t.raycastTarget=false;t.horizontalOverflow=HorizontalWrapMode.Wrap;t.verticalOverflow=VerticalWrapMode.Truncate;return t;
     }
     private static Text CenterLabel(string n,Transform p,string value,int size,float x,float y,float w,float h)
@@ -153,7 +151,7 @@ public static class InventoryLayoutBuilder_TEMP
     {
         r.SetParent(frame,false);Place(r,x,92,112,156);
         var i=r.GetComponent<Image>() ?? r.gameObject.AddComponent<Image>();i.sprite=null;i.enabled=true;i.color=Card;Border(r);
-        CenterLabel("Heading",r,title,12,4,10,104,18);
+        CenterLabel("Heading",r,title,18,4,6,104,26);
     }
     private static void Set(Object owner,string field,Object value)
     {

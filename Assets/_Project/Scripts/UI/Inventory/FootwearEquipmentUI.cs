@@ -87,15 +87,15 @@ public sealed class FootwearEquipmentUI : MonoBehaviour
         var current = equipment != null ? equipment.Equipped : null;
         var item = current != null ? current.item : null;
         if (equippedName != null) equippedName.text = item != null ? item.displayName : "미착용";
-        if (equippedEffect != null) equippedEffect.text = current != null ? EffectText(current) : "기본 이동 효과";
+        if (equippedEffect != null) equippedEffect.text = current != null ? EffectText(current) : "기본 효과";
         if (equippedIcon != null) { equippedIcon.sprite = item != null ? item.icon : null; equippedIcon.enabled = equippedIcon.sprite != null; }
         if (unequipButton != null) unequipButton.interactable = current != null;
     }
     private static string EffectText(ItemEquipmentProfile profile)
     {
-        if (profile.footstepClip != null) return "이동 시 삑삑 소리";
-        if (profile.movementNoiseMultiplier < 1f) return $"이동 소음 −{Mathf.RoundToInt((1f-profile.movementNoiseMultiplier)*100f)}%";
-        if (profile.speedMultiplier > 1f) return $"이동속도 +{Mathf.RoundToInt((profile.speedMultiplier-1f)*100f)}%";
-        return "기본 이동 효과";
+        if (profile.footstepClip != null) return "삑삑 소리";
+        if (profile.movementNoiseMultiplier < 1f) return $"소음 −{Mathf.RoundToInt((1f-profile.movementNoiseMultiplier)*100f)}%";
+        if (profile.speedMultiplier > 1f) return $"속도 +{Mathf.RoundToInt((profile.speedMultiplier-1f)*100f)}%";
+        return "기본 효과";
     }
 }

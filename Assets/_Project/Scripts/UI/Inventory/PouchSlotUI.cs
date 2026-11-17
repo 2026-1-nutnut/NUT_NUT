@@ -71,8 +71,9 @@ public sealed class PouchSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler
             itemIcon.sprite = DisplayedItem != null ? DisplayedItem.icon : null;
             itemIcon.enabled = itemIcon.sprite != null;
             var rect = itemIcon.rectTransform;
-            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, 1f);
-            rect.anchoredPosition = new Vector2(0, -61);
+            rect.anchorMin = rect.anchorMax = new Vector2(.5f, 1f);
+            rect.pivot = new Vector2(.5f, .5f);
+            rect.anchoredPosition = new Vector2(0, -56);
             bool rotated = inventory != null && inventory.PouchPlacement.HasValue && inventory.PouchPlacement.Value.IsRotated;
             rect.sizeDelta = new Vector2(38, 38);
             rect.localRotation = Quaternion.Euler(0, 0, rotated ? -90 : 0);

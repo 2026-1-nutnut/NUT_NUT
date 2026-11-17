@@ -84,15 +84,15 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
             label.transform.SetParent(transform, false);
             stackLabel = label.GetComponent<Text>();
             stackLabel.font = itemLabel != null ? itemLabel.font : footprintLabel.font;
-            stackLabel.fontSize = 12;
-            stackLabel.fontStyle = FontStyle.Bold;
+            stackLabel.fontSize = 16;
+            stackLabel.fontStyle = FontStyle.Normal;
             stackLabel.color = Color.white;
             stackLabel.alignment = TextAnchor.LowerRight;
             stackLabel.raycastTarget = false;
             var rect = stackLabel.rectTransform;
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1, 0);
             rect.anchoredPosition = new Vector2(-3, 2);
-            rect.sizeDelta = new Vector2(24, 16);
+            rect.sizeDelta = new Vector2(24, 26);
             label.GetComponent<Outline>().effectColor = new Color(0.15f, 0.22f, 0.12f, 1);
         }
         if (stackLabel != null)

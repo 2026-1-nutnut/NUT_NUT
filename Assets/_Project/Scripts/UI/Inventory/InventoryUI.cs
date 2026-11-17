@@ -12,6 +12,8 @@ public sealed class InventoryUI : MonoBehaviour
 
     private void OnEnable()
     {
+        var canvas = GetComponentInParent<Canvas>();
+        if (canvas != null) canvas.pixelPerfect = true;
         FitToScreen();
         subscribedInventory = playerInventory;
         if (subscribedInventory != null)
