@@ -46,6 +46,7 @@
 | W3-3 | 줍기 가능 흰 테두리 + 줍기 게이지 UI | UI는 바로 시작 가능, 실제 진행값 통합은 재웅 W3-3 병합 후 | 미발행 |
 | W3-4 | 인벤토리에서 드래그로 버리기 (UI 이벤트) | W3-1 | 미발행 |
 | W3-5 | 인벤토리 UI 플레이 가능 수준으로 개선 (윤주 아트 반영) | W3-1~4, 윤주 UI 아트 | 미발행 |
+| W3-6 | 설정창 (Esc, 볼륨·화면·마우스 감도, 값 저장). BGM·효과음 볼륨과 감도의 실제 적용은 영욱·재웅이 연결 | 없음 | #103 |
 ### 병현 (`dev/Nest`)
 | 단계 | 내용 | 선행 | Issue |
 | --- | --- | --- | --- |
@@ -67,18 +68,20 @@
 - **줍기 UI (총명 ← 재웅)**: 재웅 W3-3이 `PlayerInteractor`를 시간이 걸리는 줍기로 바꾸고 `OnPickupProgress(0~1)`를 발생시킨다. 총명 W3-3은 `PlayerInteractor.OnTargetChanged`, `OnPickupProgress`를 **구독만** 한다. `PlayerInteractor`는 총명이 수정하지 않는다.
 - **약탈 종료 (재웅 → 병현)**: 재웅은 탈출·발각·기절 시 `GameManager.EndRaid(reason)`만 부른다. 씬 전환과 단계 전환은 `GameManager`가 한다.
 - **취침과 이정표 (병현)**: `NestSleepController.OnSleepRequested`는 `GameManager.RequestSleep()`로, `RaidSignpostController.OnRaidZoneSelected(zoneId)`는 `GameManager.StartRaid(zoneId)`로 연결한다(병현 W3-2).
+- **설정 값 (총명 → 영욱·재웅)**: 총명 W3-6의 `GameSettings`가 `BgmVolume`, `SfxVolume`, `MouseSensitivity`와 `OnChanged`를 제공한다. 영욱은 `SoundManager`(#47) 병합 후 BGM·효과음 볼륨에 곱하고(마스터는 `AudioListener.volume`으로 이미 적용되므로 곱하지 않는다), 재웅은 `ThirdPersonCamera`의 회전 감도에 `MouseSensitivity`를 곱한다. 설정창이 열려 있는지는 `SettingsController.IsOpen`으로 안다.
 - **효과음 (영욱 → 담당자)**: 영욱은 `Assets/_Project/Audio/SFX/`에 파일만 넣는다. 담당자가 자기 씬·코드에서 `SoundManager.PlaySfx`로 연결한다.
 ## 소유 범위와 이번 주 한시 허가
 | 담당 | 이번 주 폴더 | 비고 |
 | --- | --- | --- |
 | 재웅 | `Scripts/Player/`, `Scripts/Raid/`, `Prefabs/Characters/`, `Prefabs/Items/` | `Sandbox_Player`, `02_HouseRaid` 씬. W3-6 이후 `Scripts/Enemy/`(신규) |
-| 총명 | `Scripts/Inventory/`, `Scripts/UI/Inventory/`, `Data/Items/`, `Data/Bags/`(신규), `Prefabs/UI/` | `Sandbox_Inventory`, `Sandbox_Items` 씬. `Data/Shop/`은 W3-2에서 **신규 에셋 추가만**(SM 합의 후, 아래 "확인 필요") |
+| 총명 | `Scripts/Inventory/`, `Scripts/UI/Inventory/`, `Scripts/Settings/`·`Scripts/UI/Settings/`(W3-6, 신규), `Data/Items/`, `Data/Bags/`(신규), `Prefabs/UI/` | `Sandbox_Inventory`, `Sandbox_Items` 씬. `Data/Shop/`은 W3-2에서 **신규 에셋 추가만**(SM 합의 후, 아래 "확인 필요") |
 | 병현 | `Scripts/Settlement/`, `Data/Shop/`, `Data/Nest/` | `03_Settlement` 씬 |
 | 병현 (이번 주 한시) | `Scripts/Core/GameManager.cs`, `Scripts/Core/SceneLoader.cs`, `Scripts/Core/DayPhase.cs` | SM 허용(`DayPhase`는 `GameManager` 개편에 필요한 범위만). `Resources/Services.prefab`, `00_Bootstrap.unity`는 SM 합의 후(아래 "확인 필요" 참조) |
 | 영욱 | `Assets/_Project/Audio/SFX/` | 파일만. 씬·프리팹·코드 수정 금지 |
 | 윤주 | `Assets/_Project/Art/` | 인벤토리 UI 아트, 마을 에셋 |
 ## 확인 필요 (SM)
 - 병현의 `GameManager.cs`, `SceneLoader.cs` 수정은 SM이 허용했다. `DayPhase.cs`(같은 `Scripts/Core/`)도 `GameManager` 개편에 필요하면 함께 수정한다. **`Resources/Services.prefab`과 `00_Bootstrap.unity` 수정은 아직 SM 확정 전**이다. 지시서에는 "SM 합의 후"로 적고, 합의 전에는 병현이 해당 파일을 건드리지 않고 Issue에 보고한다(`Services.prefab`에 직렬화된 `currentPhase: 1`은 코드에서 덮어쓰는 방식으로 우회할 수 있다).
+- 총명 W3-6 설정창은 `Services.prefab`·씬을 수정하지 않고 `RuntimeInitializeOnLoadMethod`로 스스로 생성한다(`AGENTS.md` 6장의 "지속 서비스는 `Services` 프리팹"과 다른 방식). SM이 이견이 있으면 알려 준다.
 - 총명 W3-2가 병현 폴더 `Data/Shop/`에 신규 에셋 `ShopCatalog_Main.asset`을 추가하는 것은 SM 합의 후 진행한다. 합의 전에는 만들지 않고 Issue에 보고한다. 이 카탈로그를 씬에 연결하는 것은 병현 W3-2다.
 - 시작 가방 크기와 UI 셀 크기(4×3칸, 셀 약 75%)는 지시서 작성자의 제안이다. 총명이 플레이 느낌을 보고 확정한다.
 - 상점 비-장비 품목의 판매가를 **항상 정확히 60%** 로 고정하려면 `SettlementShop.GetSellPrice` 분기 변경이 필요하다(병현 코드). 이번 주는 `baseValue`를 맞추는 데이터 방식으로 하고, 코드 변경은 SM 판단 후 병현 W3-2에 넣는다.
