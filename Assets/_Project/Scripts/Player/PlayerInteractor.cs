@@ -5,8 +5,12 @@ using UnityEngine.InputSystem;
 [DisallowMultipleComponent]
 public sealed class PlayerInteractor : MonoBehaviour
 {
+    private const float DefaultPickupWeightScale = 1f;
+
     [SerializeField, Min(0.01f)] private float interactRadius = 1.5f;
     [SerializeField] private LayerMask itemMask = ~0;
+    [SerializeField, Min(0.01f), Tooltip("Weight at the 2.75-second midpoint. Duration starts at 0.5 seconds and approaches 5 seconds as weight increases.")]
+    private float pickupWeightScale = DefaultPickupWeightScale;
     [SerializeField, Tooltip("TEMP: show the pickup target without a UI canvas.")]
     private bool showDebugPrompt = true;
 
@@ -14,22 +18,50 @@ public sealed class PlayerInteractor : MonoBehaviour
     private InputAction interactAction;
     private WorldItem pickingTarget;
     private ItemData pickingItem;
+    private InventoryToggle cachedInventoryToggle;
+    private float pickupStartedAt;
+    private float pickingDuration;
     private bool reportedFullBuffer;
 
     public WorldItem Target { get; private set; }
     public float Progress { get; private set; }
     public bool IsPicking { get; private set; }
+    public float PickupDuration => IsPicking ? pickingDuration :
+        Target != null && Target.Item != null ? CalculatePickupDuration(Target.Item.weight, pickupWeightScale) : 0f;
+
+    public static float CalculatePickupDuration(float weight) =>
+        CalculatePickupDuration(weight, DefaultPickupWeightScale);
+
+    private static float CalculatePickupDuration(float weight, float weightScale)
+    {
+        if (float.IsNaN(weight) || weight <= 0f) return 0.5f;
+        if (float.IsPositiveInfinity(weight)) return 5f;
+        if (float.IsNaN(weightScale) || float.IsInfinity(weightScale) || weightScale <= 0f)
+            weightScale = DefaultPickupWeightScale;
+        // No finite weight cutoff: t(0)=0.5, t(infinity)=5.
+        // Use double arithmetic to avoid overflow for large finite weights.
+        return (float)(0.5d + 4.5d * ((double)weight / ((double)weight + weightScale)));
+    }
 
     public event Action<WorldItem> OnTargetChanged;
     public event Action<float> OnPickupProgress;
     public event Action<ItemData> OnPickedUp;
     public event Action<ItemData, string> OnPickupFailed;
 
+    private void Awake()
+    {
+        // Existing player instances receive the same feedback without editing
+        // every scene or keeping UI on persistent inventory services.
+        if (GetComponent<ItemPickupFeedback>() == null)
+            gameObject.AddComponent<ItemPickupFeedback>();
+    }
+
     private void OnEnable()
     {
         if (interactAction == null)
             interactAction = new InputAction("Pickup", InputActionType.Button, "<Keyboard>/e");
         interactAction.Enable();
+        CacheInventoryToggle();
     }
 
     private void OnDisable()
@@ -43,6 +75,13 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     private void Update()
     {
+        if (IsInventoryOpen())
+        {
+            ResetPickup();
+            SetTarget(null);
+            return;
+        }
+
         WorldItem nearest = FindNearestTarget();
         if (!ReferenceEquals(Target, nearest))
         {
@@ -50,10 +89,53 @@ public sealed class PlayerInteractor : MonoBehaviour
             SetTarget(nearest);
         }
 
-        if (interactAction.WasPressedThisFrame() && Target != null)
+        if (!IsPicking && interactAction.WasPressedThisFrame() && Target != null)
         {
             BeginPickup();
         }
+    }
+
+    private void LateUpdate()
+    {
+        if (!IsPicking) return;
+        // Inventory UI and player movement run in Update. Check their final
+        // state before advancing, so opening the window cannot finish a pickup.
+        if (IsInventoryOpen())
+        {
+            ResetPickup();
+            SetTarget(null);
+            return;
+        }
+
+        WorldItem nearest = FindNearestTarget();
+        if (!ReferenceEquals(Target, nearest))
+        {
+            ResetPickup();
+            SetTarget(nearest);
+            return;
+        }
+        if (pickingTarget == null || !pickingTarget.isActiveAndEnabled ||
+            !ReferenceEquals(pickingTarget, Target) || pickingTarget.Item != pickingItem)
+        {
+            ResetPickup();
+            return;
+        }
+
+        SetProgress(Mathf.Clamp01((Time.time - pickupStartedAt) / pickingDuration));
+        if (Progress >= 1f) CompletePickup();
+    }
+
+    private void CacheInventoryToggle()
+    {
+        // Inventory may be instantiated after the player is enabled.
+        if (cachedInventoryToggle == null)
+            cachedInventoryToggle = FindFirstObjectByType<InventoryToggle>();
+    }
+
+    private bool IsInventoryOpen()
+    {
+        CacheInventoryToggle();
+        return cachedInventoryToggle != null && cachedInventoryToggle.isActiveAndEnabled && cachedInventoryToggle.IsVisible;
     }
 
     private WorldItem FindNearestTarget()
@@ -99,7 +181,7 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     private void BeginPickup()
     {
-        // Each press attempts one item, including inventory rejection.
+        // A press starts one automatic pickup. Releasing E does not cancel it.
         ItemData item = Target.Item;
         IInventory inventory = InventoryProvider.Current;
         if (inventory == null)
@@ -115,9 +197,10 @@ public sealed class PlayerInteractor : MonoBehaviour
 
         pickingTarget = Target;
         pickingItem = item;
+        pickupStartedAt = Time.time;
+        pickingDuration = CalculatePickupDuration(item.weight, pickupWeightScale);
         IsPicking = true;
-        SetProgress(1f);
-        CompletePickup();
+        SetProgress(0f);
     }
 
     private void CompletePickup()
@@ -125,7 +208,8 @@ public sealed class PlayerInteractor : MonoBehaviour
         WorldItem worldItem = pickingTarget;
         ItemData item = pickingItem;
         IsPicking = false;
-        if (worldItem == null || !worldItem.isActiveAndEnabled || worldItem.Item != item)
+        if (IsInventoryOpen() || worldItem == null || !worldItem.isActiveAndEnabled || worldItem.Item != item ||
+            !ReferenceEquals(worldItem, Target) || !ReferenceEquals(worldItem, FindNearestTarget()))
         {
             ResetPickup();
             return;
@@ -167,6 +251,8 @@ public sealed class PlayerInteractor : MonoBehaviour
         IsPicking = false;
         pickingTarget = null;
         pickingItem = null;
+        pickupStartedAt = 0f;
+        pickingDuration = 0f;
         SetProgress(0f);
     }
 
@@ -189,12 +275,15 @@ public sealed class PlayerInteractor : MonoBehaviour
     private void OnValidate()
     {
         interactRadius = Mathf.Max(0.01f, interactRadius);
+        if (float.IsNaN(pickupWeightScale) || float.IsInfinity(pickupWeightScale))
+            pickupWeightScale = DefaultPickupWeightScale;
+        pickupWeightScale = Mathf.Max(0.01f, pickupWeightScale);
     }
 
     private void OnGUI()
     {
         // TEMP feedback for Sandbox/manual verification; replace through the events later.
-        if (!showDebugPrompt || Target == null || Target.Item == null)
+        if (!showDebugPrompt || GetComponent<ItemPickupFeedback>() != null || Target == null || Target.Item == null)
             return;
         GUI.Box(new Rect(16f, 70f, 440f, 56f),
             $"TEMP Pickup: {Target.Item.displayName}\nPress E to pick up");

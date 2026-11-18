@@ -12,7 +12,9 @@ public sealed class ItemSandboxPlayer_TEMP : MonoBehaviour
     private Vector2 scroll;
     private GUIStyle labelStyle;
     private InventoryToggle inventoryToggle;
+    private string pickupStatus;
     public float CurrentSpeed => baseSpeed * equipment.SpeedMultiplier;
+    public string PickupStatus => pickupStatus;
 
     private void Awake()
     {
@@ -20,6 +22,36 @@ public sealed class ItemSandboxPlayer_TEMP : MonoBehaviour
         equipment = GetComponent<ItemEquipment>();
         interactor = GetComponent<PlayerInteractor>();
         inventoryToggle = FindFirstObjectByType<InventoryToggle>();
+    }
+
+    private void OnEnable()
+    {
+        if (interactor == null) interactor = GetComponent<PlayerInteractor>();
+        if (interactor == null) return;
+        interactor.OnPickedUp += HandlePickedUp;
+        interactor.OnPickupFailed += HandlePickupFailed;
+    }
+
+    private void OnDisable()
+    {
+        if (interactor == null) return;
+        interactor.OnPickedUp -= HandlePickedUp;
+        interactor.OnPickupFailed -= HandlePickupFailed;
+    }
+
+    private void HandlePickedUp(ItemData item) => pickupStatus = $"{item.displayName}을(를) 주웠어요.";
+
+    private void HandlePickupFailed(ItemData item, string reason)
+    {
+        if (!InventoryProvider.HasInventory)
+        {
+            pickupStatus = "인벤토리가 연결되지 않았어요.";
+            return;
+        }
+        var bag = InventoryProvider.Current as PlayerInventory;
+        pickupStatus = bag != null && item != null &&
+            (item.iconSize.x > bag.BagWidth || item.iconSize.y > bag.BagHeight) ?
+            "이 아이템은 더 큰 가방이 필요해요." : "가방 공간이 부족해요. I키로 빈 칸을 확인하세요.";
     }
 
     private void Update()
@@ -49,11 +81,12 @@ public sealed class ItemSandboxPlayer_TEMP : MonoBehaviour
         }
         GUILayout.BeginArea(new Rect(16, 16, 260, Mathf.Min(Screen.height - 32, 340)), GUI.skin.box);
         GUILayout.Label("아이템 실험실", labelStyle);
-        GUILayout.Label("WASD 이동 · E 즉시 줍기\nI 인벤토리 · 휠 확대/축소", labelStyle);
+        GUILayout.Label("WASD 이동 · E 줍기 (0.5~5초)\nI 인벤토리 · 휠 확대/축소", labelStyle);
         GUILayout.Label($"속도 {CurrentSpeed:F1} · 소음 배율 {equipment.NoiseMultiplier:F1}", labelStyle);
         GUILayout.Label("착용 · " + (equipment.Equipped != null ? equipment.Equipped.item.displayName : "없음"), labelStyle);
-        if (interactor.Target != null)
+        if (interactor.Target != null && GetComponent<ItemPickupFeedback>() == null)
             GUILayout.Label($"[E] {interactor.Target.Item.displayName} 줍기", labelStyle);
+        if (!string.IsNullOrEmpty(pickupStatus)) GUILayout.Label(pickupStatus, labelStyle);
         var inventory = InventoryProvider.Current;
         if (inventory != null)
         {

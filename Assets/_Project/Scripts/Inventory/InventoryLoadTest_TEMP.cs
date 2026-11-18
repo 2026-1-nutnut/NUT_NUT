@@ -12,14 +12,27 @@ public sealed class InventoryLoadTest_TEMP : MonoBehaviour
     [SerializeField] private InventorySceneItem_TEMP[] items;
     [SerializeField] private Text statusLabel;
     [SerializeField] private Canvas testHud;
+    [SerializeField] private BagData starterBag;
+    [SerializeField] private BagData mediumBag;
+    [SerializeField] private BagData largeBag;
+
+    public bool LastBagChangeSucceeded { get; private set; }
+    public BagData LastRequestedBag { get; private set; }
 
     public PlayerInventory Inventory => inventory;
     public string Status => statusLabel != null ? statusLabel.text : string.Empty;
 
-    private void Start() => SetStatus("물건을 클릭하면 가방에 쏙!   [ I ] 가방   ·   [ R ] 처음부터");
+    private void Start() => SetStatus("클릭으로 담기   ·   I 가방   ·   1/2/3 가방 교체   ·   R 처음부터");
 
     private void Update()
     {
+        var keyboard = Keyboard.current;
+        if (keyboard != null)
+        {
+            if (keyboard.digit1Key.wasPressedThisFrame) EquipBag(starterBag);
+            if (keyboard.digit2Key.wasPressedThisFrame) EquipBag(mediumBag);
+            if (keyboard.digit3Key.wasPressedThisFrame) EquipBag(largeBag);
+        }
         if (testHud != null) testHud.enabled = inventoryToggle == null || !inventoryToggle.IsVisible;
         if ((inventoryToggle == null || !inventoryToggle.IsVisible) &&
             Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
@@ -34,6 +47,15 @@ public sealed class InventoryLoadTest_TEMP : MonoBehaviour
             var item = hit.collider.GetComponentInParent<InventorySceneItem_TEMP>();
             if (item != null) TryCollect(item);
         }
+    }
+
+    private void EquipBag(BagData bag)
+    {
+        LastRequestedBag = bag;
+        LastBagChangeSucceeded = inventory != null && inventory.TryEquipBag(bag);
+        string result = LastBagChangeSucceeded ? $"{bag.displayName} ({inventory.BagWidth}×{inventory.BagHeight})" : "교체 거부 · 새 가방 밖에 물건이 있어요";
+        SetStatus($"{result}   ·   1/2/3 가방 교체   ·   I 가방");
+        Debug.Log($"[InventoryLoadTest_TEMP] BAG {(LastBagChangeSucceeded ? "EQUIPPED" : "REJECTED")} {bag?.id}", this);
     }
 
     public bool TryCollect(InventorySceneItem_TEMP item)
@@ -53,14 +75,23 @@ public sealed class InventoryLoadTest_TEMP : MonoBehaviour
     public void ResetItems()
     {
         if (!Application.isPlaying || items == null) return;
+        bool keptEquippedBag = false;
         foreach (InventorySceneItem_TEMP item in items)
         {
             if (item == null) continue;
-            if (item.IsCollected && inventory != null && !inventory.Remove(item.Item) &&
-                ReferenceEquals(inventory.GetPouch(), item.Item)) inventory.ClearPouch();
+            if (item.IsCollected && inventory != null && !inventory.Remove(item.Item))
+            {
+                if (ReferenceEquals(inventory.GetPouch(), item.Item)) inventory.ClearPouch();
+                if (inventory.CurrentBag != null && inventory.CurrentBag.item == item.Item)
+                {
+                    keptEquippedBag = true;
+                    continue;
+                }
+            }
             item.ResetItem();
         }
-        SetStatus("다시 모아 볼까요? 물건을 클릭해 주세요.   [ I ] 가방");
+        SetStatus(keptEquippedBag ? "착용 중인 가방은 유지했어요.   [ I ] 가방" :
+            "다시 모아 볼까요? 물건을 클릭해 주세요.   [ I ] 가방");
     }
 
     private void SetStatus(string text)

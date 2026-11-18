@@ -121,8 +121,9 @@ public static class ItemWorkshopBuilder_TEMP
         controller.center = new Vector3(0, 0.7f, 0);
         var inventory = player.AddComponent<PlayerInventory>();
         var inventorySettings = new SerializedObject(inventory);
-        inventorySettings.FindProperty("bagWidth").intValue = 12;
-        inventorySettings.FindProperty("bagHeight").intValue = 10;
+        inventorySettings.FindProperty("bagHeight").intValue = 3;
+        inventorySettings.FindProperty("startingBag").objectReferenceValue =
+            AssetDatabase.LoadAssetAtPath<BagData>("Assets/_Project/Data/Bags/Bag_Starter.asset");
         inventorySettings.ApplyModifiedPropertiesWithoutUndo();
         var interactor = player.AddComponent<PlayerInteractor>();
         var pickupSettings = new SerializedObject(interactor);
@@ -209,9 +210,8 @@ public static class ItemWorkshopBuilder_TEMP
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 10;
         var scaler = canvasObject.GetComponent<UnityEngine.UI.CanvasScaler>();
-        scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1280, 800);
-        scaler.matchWidthOrHeight = 0.5f;
+        scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ConstantPixelSize;
+        scaler.scaleFactor = 1f;
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/UI/InventoryPanel.prefab");
         var panel = (GameObject)PrefabUtility.InstantiatePrefab(prefab, canvasObject.transform);
         foreach (var ui in panel.GetComponentsInChildren<InventoryUI>(true))

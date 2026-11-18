@@ -16,13 +16,30 @@ public sealed class InventoryToggle : MonoBehaviour
     private void Update()
     {
         // TODO: use the shared Inventory InputAction after SM approves its binding.
-        if (Keyboard.current != null && Keyboard.current.iKey.wasPressedThisFrame)
+        var keyboard = Keyboard.current;
+        if (keyboard == null) return;
+        if (IsVisible && keyboard.escapeKey.wasPressedThisFrame)
+        {
+            if (!DebugPanel_TEMP.BlocksEscape) Close();
+            return;
+        }
+        if (keyboard.iKey.wasPressedThisFrame)
             Toggle();
     }
 
     public void Toggle()
     {
-        if (inventoryPanel != null)
-            inventoryPanel.SetActive(!inventoryPanel.activeSelf);
+        if (IsVisible) Close();
+        else if (inventoryPanel != null) inventoryPanel.SetActive(true);
+    }
+
+    public void Close()
+    {
+        if (inventoryPanel == null) return;
+        // Cancel while the panel is active so the view returns to its source
+        // before OnDisable hides it. The placement itself is never moved.
+        foreach (var grid in inventoryPanel.GetComponentsInChildren<BagGridUI>(true))
+            grid.CancelDrag();
+        inventoryPanel.SetActive(false);
     }
 }
