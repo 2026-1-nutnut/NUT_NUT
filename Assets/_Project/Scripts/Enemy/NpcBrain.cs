@@ -751,11 +751,12 @@ public sealed partial class NpcBrain : MonoBehaviour
             $"doors opened {DoorsOpened} closed {DoorsClosed} left open {DoorsLeftOpen}  heard {heard:F1}/{hearingThreshold:F1}");
     }
 
-    // TEMP debug: where he got stuck, where he was heading and what is in the way.
+    // Dev diagnostics: where he got stuck, where he was heading and what was in the way (last 32).
     public readonly List<string> StuckReports = new List<string>();
 
     private void ReportStuck(Vector3 corner)
     {
+        if (StuckReports.Count >= 32) StuckReports.RemoveAt(0);
         var p = transform.position;
         var dir = Vector3.ProjectOnPlane(corner - p, Vector3.up);
         string blocker = "-";

@@ -61,6 +61,47 @@ public sealed class RaidDoor : MonoBehaviour
         return true;
     }
 
+    // ---- Access for residents (NPCs): they open from their own side and close the door behind them.
+    public bool IsOpened => opened;
+    public bool IsOpening => opening;
+    public bool IsOpenOrOpening => opened || opening;
+    public BoxCollider Leaf => leaf != null ? leaf : GetComponent<BoxCollider>();
+
+    // Opens as if pulled from the handle on standPoint's side (same reach rules as the squirrel).
+    public bool TryOpenFrom(Vector3 standPoint)
+    {
+        if (IsOpenOrOpening) return true;
+        var box = Leaf;
+        if (box == null) return false;
+        bool positive = transform.InverseTransformPoint(standPoint).z > box.center.z;
+        var origin = GetHandlePosition(positive) + GetHandleOutward(positive) * 0.05f;
+        return TryOpen(origin, out _);
+    }
+
+    // The authored, closed pose (local to the parent). Before Awake the door is still in that pose.
+    public void GetClosedPose(out Vector3 localPosition, out Quaternion localRotation, out Vector3 localScale)
+    {
+        if (leaf == null)
+        {
+            localPosition = transform.localPosition;
+            localRotation = transform.localRotation;
+            localScale = transform.localScale;
+            return;
+        }
+        localPosition = closedPosition;
+        localRotation = closedRotation;
+        localScale = closedScale;
+    }
+
+    // Called once a resident has swung the leaf back to the closed pose: the squirrel can open it again.
+    public void MarkClosed()
+    {
+        opened = false;
+        opening = false;
+        progress = 0f;
+        if (climbable != null) climbable.enabled = true;
+    }
+
     private bool IsOnPositiveSide(Vector3 origin) =>
         transform.InverseTransformPoint(origin).z > leaf.center.z;
 

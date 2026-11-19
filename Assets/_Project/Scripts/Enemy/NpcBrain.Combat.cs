@@ -503,7 +503,9 @@ public sealed partial class NpcBrain
                      Vector3.Distance(sweep, body) <= grabRadius + 0.1f;
         if (!touch) return false;
         if (!ClearReach(body)) return false; // not through a wall / sofa back / table top
-        return capture.TryCatch(this);
+        if (!capture.TryCatch(this)) return false;
+        RaiseCaught();
+        return true;
     }
 
     private void FacePointFast(Vector3 point, float dt, float multiplier)

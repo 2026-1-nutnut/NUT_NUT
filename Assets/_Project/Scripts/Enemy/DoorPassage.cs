@@ -25,8 +25,8 @@ public sealed class DoorPassage : MonoBehaviour
     public RoomZone PositiveRoom { get; private set; }
     public RoomZone NegativeRoom { get; private set; }
     public bool IsClosing => closing;
-    public bool IsOpen => door != null && RaidDoorNpcAccess.IsOpenOrOpening(door) && !closing;
-    public bool IsMoving => closing || (door != null && RaidDoorNpcAccess.IsOpening(door));
+    public bool IsOpen => door != null && door.IsOpenOrOpening && !closing;
+    public bool IsMoving => closing || (door != null && door.IsOpening);
     public bool HasPolicyOverride => overridePolicy;
     public DoorPolicy PolicyOverride => policyOverride;
     public int OpenCount { get; private set; }
@@ -42,8 +42,8 @@ public sealed class DoorPassage : MonoBehaviour
         if (door == null) return;
         if (resetLinkEnds || leafTransform != door.transform) hasLinkEnds = false;
         leafTransform = door.transform;
-        var leaf = door.GetComponent<BoxCollider>();
-        RaidDoorNpcAccess.GetClosedPose(door, out var pos, out var rot, out _);
+        var leaf = door.Leaf;
+        door.GetClosedPose(out var pos, out var rot, out _);
         var parent = leafTransform.parent;
         var worldRot = parent != null ? parent.rotation * rot : rot;
         var worldPos = parent != null ? parent.TransformPoint(pos) : pos;
@@ -85,19 +85,57 @@ public sealed class DoorPassage : MonoBehaviour
     public bool RequestOpen(Vector3 from)
     {
         if (door == null || closing) return false;
-        if (RaidDoorNpcAccess.IsOpenOrOpening(door)) return true;
-        bool ok = RaidDoorNpcAccess.TryOpenFrom(door, from);
+        if (door.IsOpenOrOpening) return true;
+        bool ok = door.TryOpenFrom(from);
         if (ok) OpenCount++;
         return ok;
     }
 
-    public bool CanClose(Transform asker) => door != null && !closing && RaidDoorNpcAccess.IsOpened(door) &&
-                                              RaidDoorNpcAccess.CanClose(door, asker);
+    public bool CanClose(Transform asker) => door != null && !closing && door.IsOpened && SwingIsClear();
+
+    // Nothing but the door where the closed leaf goes, and no body (resident or squirrel) in the swing arc,
+    // including the asking NPC: the leaf must never sweep through anyone.
+    private bool SwingIsClear()
+    {
+        var leaf = door.Leaf;
+        var t = door.transform;
+        var parent = t.parent;
+        door.GetClosedPose(out var closedPosition, out var closedRotation, out _);
+        var worldRot = parent != null ? parent.rotation * closedRotation : closedRotation;
+        var worldPos = parent != null ? parent.TransformPoint(closedPosition) : closedPosition;
+        var center = worldPos + worldRot * Vector3.Scale(leaf.center, t.lossyScale);
+        var half = Vector3.Scale(leaf.size, t.lossyScale) * 0.5f;
+        half.z += 0.25f; // a little room on both faces
+        foreach (var c in Physics.OverlapBox(center, half, worldRot, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+        {
+            if (c == leaf || c.transform.IsChildOf(t) || (parent != null && c.transform == parent)) continue;
+            if (c is CharacterController || c.GetComponentInParent<NpcBrain>() != null) return false;
+        }
+        int samples = Mathf.Max(1, Mathf.CeilToInt(Quaternion.Angle(t.localRotation, closedRotation) / 8f));
+        var sweepHalf = Vector3.Scale(leaf.size, t.lossyScale) * 0.5f + Vector3.one * 0.035f;
+        for (int i = 0; i <= samples; i++)
+        {
+            float progress = i / (float)samples;
+            var localRotation = Quaternion.Slerp(t.localRotation, closedRotation, progress);
+            var localPosition = Vector3.Lerp(t.localPosition, closedPosition, progress);
+            var rotation = parent != null ? parent.rotation * localRotation : localRotation;
+            var position = parent != null ? parent.TransformPoint(localPosition) : localPosition;
+            var sweepCenter = position + rotation * Vector3.Scale(leaf.center, t.lossyScale);
+            foreach (var c in Physics.OverlapBox(sweepCenter, sweepHalf, rotation,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                if (c == leaf || c.transform.IsChildOf(t)) continue;
+                if (c is CharacterController || c.GetComponentInParent<NpcBrain>() != null ||
+                    c.GetComponentInParent<PlayerController>() != null) return false;
+            }
+        }
+        return true;
+    }
 
     public bool BeginClose(Transform asker)
     {
         if (!CanClose(asker)) return false;
-        RaidDoorNpcAccess.GetClosedPose(door, out closeToPos, out closeToRot, out closeToScale);
+        door.GetClosedPose(out closeToPos, out closeToRot, out closeToScale);
         closeFromPos = leafTransform.localPosition;
         closeFromRot = leafTransform.localRotation;
         closeFromScale = leafTransform.localScale;
@@ -119,7 +157,7 @@ public sealed class DoorPassage : MonoBehaviour
         leafTransform.localScale = Vector3.Lerp(closeFromScale, closeToScale, e);
         if (closeT < 1f) return;
         closing = false;
-        RaidDoorNpcAccess.MarkClosed(door);
+        door.MarkClosed();
     }
 
     private void OnDrawGizmos()

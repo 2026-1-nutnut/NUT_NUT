@@ -12,7 +12,8 @@ public sealed class PlayerNoiseEmitter : MonoBehaviour
     private float pickupScale = 1f;
     [SerializeField, Min(0f), Tooltip("Noise sent per footstep = ItemEquipment noise (1 = normal shoes) x this.")]
     private float footstepScale = 0.08f;
-    [SerializeField] private bool showDebugHud = true; // TEMP
+    [SerializeField, Tooltip("Dev only: show the last pickup noise on screen.")]
+    private bool showDebugHud;
 
     private PlayerInteractor interactor;
     private ItemEquipment equipment;
