@@ -16,6 +16,8 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     private readonly Collider[] nearbyColliders = new Collider[128];
     private InputAction interactAction;
+    private CharacterController character;
+    private PlayerController player;
     private WorldItem pickingTarget;
     private ItemData pickingItem;
     private InventoryToggle cachedInventoryToggle;
@@ -50,6 +52,8 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     private void Awake()
     {
+        character = GetComponent<CharacterController>();
+        player = GetComponent<PlayerController>();
         // Existing player instances receive the same feedback without editing
         // every scene or keeping UI on persistent inventory services.
         if (GetComponent<ItemPickupFeedback>() == null)
@@ -59,7 +63,7 @@ public sealed class PlayerInteractor : MonoBehaviour
     private void OnEnable()
     {
         if (interactAction == null)
-            interactAction = new InputAction("Pickup", InputActionType.Button, "<Keyboard>/e");
+            interactAction = new InputAction("Interact", InputActionType.Button, "<Keyboard>/e");
         interactAction.Enable();
         CacheInventoryToggle();
     }
@@ -75,7 +79,7 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     private void Update()
     {
-        if (IsInventoryOpen())
+        if (player?.Machine?.Current is PlayerDoorHangState || IsInventoryOpen())
         {
             ResetPickup();
             SetTarget(null);
@@ -89,7 +93,7 @@ public sealed class PlayerInteractor : MonoBehaviour
             SetTarget(nearest);
         }
 
-        if (!IsPicking && interactAction.WasPressedThisFrame() && Target != null)
+        if (!IsPicking && interactAction.WasPressedThisFrame() && !TryOpenDoor() && Target != null)
         {
             BeginPickup();
         }
@@ -177,6 +181,33 @@ public sealed class PlayerInteractor : MonoBehaviour
         }
 
         return nearest;
+    }
+
+    private bool TryOpenDoor()
+    {
+        Vector3 origin = character != null ? character.bounds.center : transform.position;
+        int count = Physics.OverlapSphereNonAlloc(origin, RaidDoor.HandleReach + 0.12f, nearbyColliders,
+            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        RaidDoor nearest = null;
+        float nearestDistance = float.PositiveInfinity;
+        for (int i = 0; i < count; i++)
+        {
+            Collider candidate = nearbyColliders[i];
+            nearbyColliders[i] = null;
+            if (candidate == null || !candidate.TryGetComponent(out RaidDoor door) ||
+                !door.TryGetHandleDistance(origin, out float distance) || distance >= nearestDistance)
+                continue;
+
+            nearest = door;
+            nearestDistance = distance;
+        }
+
+        if (nearest == null || !nearest.TryOpen(origin, out bool positiveSide))
+            return false;
+
+        if (player != null)
+            player.HangFromDoor(nearest, positiveSide);
+        return true;
     }
 
     private void BeginPickup()

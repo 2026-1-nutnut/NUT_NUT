@@ -45,6 +45,7 @@ public class PlayerController : MonoBehaviour
 
     private PlayerPushState pushState;
     private PlayerClimbState climbState;
+    private PlayerDoorHangState doorHangState;
     public MoveInput CurrentInput { get; private set; }
     public string CurrentStateName => Machine?.CurrentStateName ?? string.Empty;
     public PlayerPusher Pusher => playerPusher;
@@ -121,6 +122,9 @@ public class PlayerController : MonoBehaviour
         Machine.Register(pushState);
         climbState = new PlayerClimbState(this);
         Machine.Register(climbState);
+        doorHangState = new PlayerDoorHangState(this);
+        Machine.Register(doorHangState);
+        Machine.Register(new PlayerCapturedState(this));
         Machine.Start<PlayerGroundedState>();
 
     }
@@ -286,5 +290,37 @@ public class PlayerController : MonoBehaviour
         climbState.SetTarget(target, direction);
     }
 
+    internal void HangFromDoor(RaidDoor door, bool positiveSide)
+    {
+        doorHangState.SetHandle(door, positiveSide);
+        Machine.ChangeState<PlayerDoorHangState>();
+    }
 
+    internal void DropFromDoor(Vector3 outward)
+    {
+        jumpBufferTimer = 0f;
+        coyoteAvailable = false;
+        jumpCutAvailable = false;
+        VerticalVelocity = 0f;
+        AirborneSpeed = GroundedSpeed;
+        WallJumpVelocity = outward * 0.7f;
+        Machine.ChangeState<PlayerAirborneState>();
+    }
+
+    internal void BeginCaptured()
+    {
+        jumpBufferTimer = 0f;
+        coyoteAvailable = false;
+        jumpCutAvailable = false;
+        Machine.ChangeState<PlayerCapturedState>();
+    }
+
+    internal void EndCaptured()
+    {
+        jumpBufferTimer = 0f;
+        VerticalVelocity = 0f;
+        HorizontalVelocity = Vector3.zero;
+        WallJumpVelocity = Vector3.zero;
+        Machine.ChangeState<PlayerAirborneState>();
+    }
 }
