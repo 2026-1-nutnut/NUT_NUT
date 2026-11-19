@@ -19,7 +19,9 @@ public class GameManager : MonoBehaviour
     [SerializeField, Min(1)] private int currentDay = 1;
 
     // 00_Bootstrap(또는 지역 씬이 아닌 씬)에서 재생할 때의 시작 단계.
-    [SerializeField] private DayPhase startPhase = DayPhase.MorningNest;
+    // 지금은 이전 동작처럼 약탈(02_HouseRaid)부터 시작한다. 씬 통합 때 MorningNest로 바꾼다.
+    // 지역 씬을 직접 재생하면 이 값과 상관없이 그 씬에 맞춘다(02 → NightRaid, 03 → MorningNest).
+    [SerializeField] private DayPhase startPhase = DayPhase.NightRaid;
 
     [SerializeField] private string raidSceneName = DefaultRaidSceneName;
     [SerializeField] private string settlementSceneName = DefaultSettlementSceneName;
