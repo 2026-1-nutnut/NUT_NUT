@@ -34,6 +34,8 @@ public class PlayerDashState : State<PlayerController>
         elapsed += deltaTime;
         if (elapsed >= Owner.DashDuration)
         {
+            // Carry the dash speed out; Grounded/Airborne then brake it down to the input speed.
+            Owner.HorizontalVelocity = direction * Owner.DashSpeed;
             if (Owner.IsGrounded)
                 Machine.ChangeState<PlayerGroundedState>();
             else
