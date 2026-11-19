@@ -34,7 +34,7 @@
 | W3-5 | 인게임 인벤토리 연결 (`02_HouseRaid`에 `PlayerInventory`, 인벤토리 UI, 줍기 연동) | 병현 W3-2, 총명 W3-5 | 미발행 |
 | W3-6 | 소음 시스템 + 경계 4단계 | 없음 | 미발행 |
 | W3-7 | 개 AI (순찰, 소리 감지, 추격) | W3-6 | 미발행 |
-| W3-8 | 사람 AI (순찰, 시야와 소리 감지, 추격) | W3-6 | 미발행 |
+| W3-8 | 사람 AI (일상 활동, 시야와 소리 감지, 추격). **Sandbox_Player에서 구현 진행 중**, 지시서는 현재 구현 정리 + 남은 범위(`02_HouseRaid` 이식, 경계 단계·발각 연결 지점, 임시 코드 정리) | W3-6(소음은 구현에 포함, 경계 4단계 분리 여부 SM 확인) | #105 |
 | W3-9 | 발각: 가방 절반 랜덤 압수 + 추방 (`EndRaid(Caught)`) | W3-7, 병현 W3-1 | 미발행 |
 | W3-10 | 약탈 종료 후 마을 복귀 (탈출 지점 → `EndRaid(Extracted)`) | 병현 W3-1 | 미발행 |
 | W3-11 | 데모 맵 에셋 적용 | 에셋 구매 완료 | 미발행 |
@@ -83,6 +83,7 @@
 - 병현의 `GameManager.cs`, `SceneLoader.cs` 수정은 SM이 허용했다. `DayPhase.cs`(같은 `Scripts/Core/`)도 `GameManager` 개편에 필요하면 함께 수정한다. **`Resources/Services.prefab`과 `00_Bootstrap.unity` 수정은 아직 SM 확정 전**이다. 지시서에는 "SM 합의 후"로 적고, 합의 전에는 병현이 해당 파일을 건드리지 않고 Issue에 보고한다(`Services.prefab`에 직렬화된 `currentPhase: 1`은 코드에서 덮어쓰는 방식으로 우회할 수 있다).
 - 총명 W3-6 설정창은 `Services.prefab`·씬을 수정하지 않고 `RuntimeInitializeOnLoadMethod`로 스스로 생성한다(`AGENTS.md` 6장의 "지속 서비스는 `Services` 프리팹"과 다른 방식). SM이 이견이 있으면 알려 준다.
 - 총명 W3-2가 병현 폴더 `Data/Shop/`에 신규 에셋 `ShopCatalog_Main.asset`을 추가하는 것은 SM 합의 후 진행한다. 합의 전에는 만들지 않고 Issue에 보고한다. 이 카탈로그를 씬에 연결하는 것은 병현 W3-2다.
+- 재웅 W3-8 사람 AI(#105): 순찰을 일상 활동으로 대체하는 것, W3-6 분리·합침, `Assets/LowPolyInteriors` FBX 메타 Read/Write 변경, `NoiseBus` 공통 API 승격 등은 `week3-jaewoong-w3-8-human-ai.md`의 "SM 결정이 필요한 항목"에 정리했다.
 - 시작 가방 크기와 UI 셀 크기(4×3칸, 셀 약 75%)는 지시서 작성자의 제안이다. 총명이 플레이 느낌을 보고 확정한다.
 - 상점 비-장비 품목의 판매가를 **항상 정확히 60%** 로 고정하려면 `SettlementShop.GetSellPrice` 분기 변경이 필요하다(병현 코드). 이번 주는 `baseValue`를 맞추는 데이터 방식으로 하고, 코드 변경은 SM 판단 후 병현 W3-2에 넣는다.
 - 숄더뷰 값(옆 오프셋 0.5~0.6 m, 기본 거리 3.2~4 m, 피치 12~18도)은 시작값이다. 어깨 전환(좌우 바꾸기)은 하지 않는다.
