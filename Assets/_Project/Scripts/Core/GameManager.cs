@@ -1,83 +1,212 @@
 using System;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
+// 하루 흐름의 단일 진입점.
+//   MorningNest(마을) --StartRaid(zoneId)--> NightRaid(약탈)
+//   NightRaid --EndRaid(reason)--> EveningSort(마을)
+//   EveningSort --RequestSleep()--> Sleep --(같은 프레임)--> Day+1 --> MorningNest(마을)
+// 씬 전환은 OnSceneTransitionRequested로 요청만 하고, 실제 로드는 SceneLoader가 한다.
 public class GameManager : MonoBehaviour
 {
     public const string DefaultRaidSceneName = "02_HouseRaid";
     public const string DefaultSettlementSceneName = "03_Settlement";
+    public const string BootstrapSceneName = "00_Bootstrap";
+    public const string DebugRaidZoneId = "debug";
+
+    public static GameManager Instance { get; private set; }
 
     [SerializeField, Min(1)] private int currentDay = 1;
-    [SerializeField] private DayPhase currentPhase = DayPhase.NightRaid;
+
+    // 00_Bootstrap(또는 지역 씬이 아닌 씬)에서 재생할 때의 시작 단계.
+    [SerializeField] private DayPhase startPhase = DayPhase.MorningNest;
+
     [SerializeField] private string raidSceneName = DefaultRaidSceneName;
     [SerializeField] private string settlementSceneName = DefaultSettlementSceneName;
 
+    // 실행 중 단계. 예전 직렬화 필드 이름은 currentPhase였고, Resources/Services.prefab에
+    // currentPhase: 1(NightRaid)이 남아 있다. 이름을 phase로 바꾸고 직렬화하지 않아서
+    // 프리팹을 수정하지 않고도 그 값이 무시되게 한다. 시작 단계는 startPhase로 정한다.
+    [NonSerialized] private DayPhase phase = DayPhase.MorningNest;
+    [NonSerialized] private string currentRaidZoneId;
+    [NonSerialized] private RaidEndReason? lastRaidResult;
+    [NonSerialized] private bool isDuplicate;
+
     public int CurrentDay => currentDay;
-    public DayPhase CurrentPhase => currentPhase;
+    public DayPhase CurrentPhase => phase;
+    // 약탈 중(NightRaid)이 아니면 null.
+    public string CurrentRaidZoneId => currentRaidZoneId;
+    // 마지막으로 끝난 약탈의 사유. 아직 끝난 약탈이 없으면 null.
+    public RaidEndReason? LastRaidResult => lastRaidResult;
 
     public event Action<DayPhase> OnPhaseChanged;
     public event Action<int> OnDayChanged;
+    public event Action<string> OnRaidStarted;
+    public event Action<RaidEndReason> OnRaidEnded;
 
-    // The integration owner connects scene loading here. This skeleton never loads scenes.
+    // SceneLoader가 구독해 씬을 로드한다. GameManager는 씬을 직접 로드하지 않는다.
     public event Action<string> OnSceneTransitionRequested;
+
+    // 도메인 리로드를 끈 에디터에서도 이전 재생의 Instance가 남지 않게 한다(ServicesBootstrapper와 같은 방식).
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStaticState()
+    {
+        Instance = null;
+    }
+
+    private void Awake()
+    {
+        if (Instance != null && Instance != this)
+        {
+            isDuplicate = true;
+            enabled = false;
+            Debug.LogWarning($"[GameManager] Duplicate instance on '{gameObject.name}' destroyed; keeping '{Instance.gameObject.name}'.", this);
+            Destroy(gameObject);
+            return;
+        }
+
+        Instance = this;
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this)
+            Instance = null;
+    }
 
     private void Start()
     {
+        if (isDuplicate)
+            return;
+
         currentDay = Mathf.Max(1, currentDay);
-        EnterCurrentPhase();
+        currentRaidZoneId = null;
+        lastRaidResult = null;
+
+        // 지역 씬을 직접 재생했으면 그 씬에 맞는 단계로 맞춘다. 직접 재생한 씬은 SceneLoader가 유지한다.
+        var activeSceneName = SceneManager.GetActiveScene().name;
+        DayPhase initialPhase;
+        if (activeSceneName == raidSceneName)
+            initialPhase = DayPhase.NightRaid;
+        else if (activeSceneName == settlementSceneName)
+            initialPhase = DayPhase.MorningNest;
+        else
+            initialPhase = startPhase;
+
+        if (initialPhase == DayPhase.Sleep)
+        {
+            Debug.LogWarning("[GameManager] Sleep is not a valid start phase; starting at MorningNest.", this);
+            initialPhase = DayPhase.MorningNest;
+        }
+
+        phase = initialPhase;
+        Debug.Log($"[GameManager] Start: scene '{activeSceneName}', Day {currentDay}, Phase {phase}", this);
+        OnPhaseChanged?.Invoke(phase);
+
+        switch (phase)
+        {
+            case DayPhase.NightRaid:
+                currentRaidZoneId = DebugRaidZoneId;
+                OnRaidStarted?.Invoke(currentRaidZoneId);
+                RequestSceneTransition(raidSceneName);
+                break;
+            default:
+                RequestSceneTransition(settlementSceneName);
+                break;
+        }
     }
 
+    // MorningNest에서만. zoneId는 기록만 하고, 구역별 씬 분기는 아직 없다(약탈 씬은 하나).
+    public bool StartRaid(string zoneId)
+    {
+        if (!CheckPhase(DayPhase.MorningNest, nameof(StartRaid)))
+            return false;
+
+        if (string.IsNullOrWhiteSpace(zoneId))
+        {
+            Debug.LogWarning("[GameManager] StartRaid rejected: zoneId is empty.", this);
+            return false;
+        }
+
+        currentRaidZoneId = zoneId;
+        phase = DayPhase.NightRaid;
+        Debug.Log($"[GameManager] Raid started: zone '{zoneId}', Day {currentDay}", this);
+        OnPhaseChanged?.Invoke(phase);
+        OnRaidStarted?.Invoke(zoneId);
+        RequestSceneTransition(raidSceneName);
+        return true;
+    }
+
+    // NightRaid에서만. 사유만 기록한다. 압수·기절 손실 처리는 호출한 쪽이 한다.
+    public bool EndRaid(RaidEndReason reason)
+    {
+        if (!CheckPhase(DayPhase.NightRaid, nameof(EndRaid)))
+            return false;
+
+        lastRaidResult = reason;
+        currentRaidZoneId = null;
+        phase = DayPhase.EveningSort;
+        Debug.Log($"[GameManager] Raid ended: {reason}, Day {currentDay}", this);
+        OnPhaseChanged?.Invoke(phase);
+        OnRaidEnded?.Invoke(reason);
+        RequestSceneTransition(settlementSceneName);
+        return true;
+    }
+
+    // EveningSort에서만. Sleep을 거쳐 날짜가 1 늘고 MorningNest가 된다.
+    // 마을 씬이 이미 열려 있으므로 씬을 요청하지 않는다.
+    public bool RequestSleep()
+    {
+        if (!CheckPhase(DayPhase.EveningSort, nameof(RequestSleep)))
+            return false;
+
+        phase = DayPhase.Sleep;
+        Debug.Log($"[GameManager] Sleep, Day {currentDay}", this);
+        OnPhaseChanged?.Invoke(phase);
+
+        currentDay++;
+        Debug.Log($"[GameManager] Day changed: {currentDay}", this);
+        OnDayChanged?.Invoke(currentDay);
+
+        phase = DayPhase.MorningNest;
+        Debug.Log($"[GameManager] Morning, Day {currentDay}", this);
+        OnPhaseChanged?.Invoke(phase);
+        return true;
+    }
+
+    // 디버그용. 현재 단계에서 다음 단계로 가는 API를 그대로 부른다.
     [ContextMenu("Advance Phase")]
     public void AdvancePhase()
     {
-        switch (currentPhase)
+        switch (phase)
         {
             case DayPhase.MorningNest:
-                // TODO: Morning nest gameplay in a later milestone.
-                currentPhase = DayPhase.NightRaid;
+                StartRaid(DebugRaidZoneId);
                 break;
             case DayPhase.NightRaid:
-                currentPhase = DayPhase.EveningSort;
+                EndRaid(RaidEndReason.Extracted);
                 break;
             case DayPhase.EveningSort:
-            case DayPhase.Sleep:
-                // TODO: Route through Sleep and MorningNest when their gameplay is ready.
-                currentPhase = DayPhase.NightRaid;
-                currentDay++;
-                Debug.Log($"[GameManager] Day changed: {currentDay}", this);
-                OnDayChanged?.Invoke(currentDay);
+                RequestSleep();
                 break;
             default:
-                throw new InvalidOperationException($"Unknown day phase: {currentPhase}");
+                Debug.LogWarning($"[GameManager] AdvancePhase: no transition from {phase}.", this);
+                break;
         }
-
-        EnterCurrentPhase();
     }
 
-    private void EnterCurrentPhase()
+    private bool CheckPhase(DayPhase required, string action)
     {
-        Debug.Log($"[GameManager] Day {currentDay}, Phase: {currentPhase}", this);
-        OnPhaseChanged?.Invoke(currentPhase);
+        if (phase == required)
+            return true;
 
-        switch (currentPhase)
-        {
-            case DayPhase.NightRaid:
-                RequestSceneTransition(raidSceneName);
-                break;
-            case DayPhase.EveningSort:
-                RequestSceneTransition(settlementSceneName);
-                break;
-            case DayPhase.MorningNest:
-                // TODO: Morning nest entry hook.
-                break;
-            case DayPhase.Sleep:
-                // TODO: Sleep entry hook.
-                break;
-        }
+        Debug.LogWarning($"[GameManager] {action} rejected: phase is {phase}, requires {required}.", this);
+        return false;
     }
 
     protected virtual void RequestSceneTransition(string sceneName)
     {
-        Debug.Log($"[GameManager] Scene transition requested: {sceneName} (hook only)", this);
+        Debug.Log($"[GameManager] Scene transition requested: {sceneName}", this);
         OnSceneTransitionRequested?.Invoke(sceneName);
     }
 }
