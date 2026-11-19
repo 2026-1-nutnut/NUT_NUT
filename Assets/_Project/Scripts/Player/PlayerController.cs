@@ -8,11 +8,30 @@ public class PlayerController : MonoBehaviour
     [SerializeField, Min(0f)] private float dashSpeed = 10f;
     [SerializeField, Min(0.01f)] private float dashDuration = 0.2f;
     [SerializeField, Min(0f)] private float dashCooldown = 1.5f;
-    [SerializeField, Min(0f)] private float jumpHeight = 1f;
+    [SerializeField, Min(0f)] private float jumpHeight = 1.2f;
     [SerializeField] private float gravity = -20f;
     [SerializeField, Min(0f)] private float turnSpeed = 720f;
     [SerializeField] private float groundStickVelocity = -2f;
     [SerializeField] private Transform movementReference;
+
+    [Header("Acceleration")]
+    [SerializeField, Min(0.01f), Tooltip("m/s² towards the input speed on the ground.")]
+    private float groundAcceleration = 40f;
+    [SerializeField, Min(0.01f), Tooltip("m/s² when stopping, slowing down or reversing on the ground.")]
+    private float groundDeceleration = 50f;
+    [SerializeField, Min(0.01f), Tooltip("m/s² of steering in the air.")]
+    private float airAcceleration = 15f;
+
+    [Header("Jump tuning")]
+    [SerializeField, Min(1f), Tooltip("Gravity multiplier while falling (snappier descent).")]
+    private float fallGravityMultiplier = 1.6f;
+    [SerializeField, Min(0.1f)] private float maxFallSpeed = 25f;
+    [SerializeField, Range(0f, 1f), Tooltip("Upward speed is multiplied by this when Jump is released early.")]
+    private float jumpCutMultiplier = 0.5f;
+    [SerializeField, Min(0f), Tooltip("Seconds after walking off a ledge in which Jump still works.")]
+    private float coyoteTime = 0.1f;
+    [SerializeField, Min(0f), Tooltip("Seconds a Jump press is remembered before landing.")]
+    private float jumpBufferTime = 0.12f;
 
     private CharacterController character;
     private PlayerInputReader inputReader;
@@ -26,6 +45,7 @@ public class PlayerController : MonoBehaviour
 
     private PlayerPushState pushState;
     private PlayerClimbState climbState;
+    private PlayerDoorHangState doorHangState;
     public MoveInput CurrentInput { get; private set; }
     public string CurrentStateName => Machine?.CurrentStateName ?? string.Empty;
     public PlayerPusher Pusher => playerPusher;
@@ -40,6 +60,17 @@ public class PlayerController : MonoBehaviour
     public float DashCooldownRemaining => Mathf.Max(0f, nextDashTime - Time.time);
     public float VerticalVelocity { get; internal set; }
     public float AirborneSpeed { get; internal set; }
+    // Planar velocity carried between frames (before the equipment speed multiplier).
+    public Vector3 HorizontalVelocity { get; internal set; }
+    public float GroundAcceleration => groundAcceleration;
+    public float GroundDeceleration => groundDeceleration;
+    public float AirAcceleration => airAcceleration;
+    public bool HasBufferedJump => jumpBufferTimer > 0f;
+    public bool CanCoyoteJump => coyoteAvailable && Time.time - lastGroundedTime <= coyoteTime;
+    private float jumpBufferTimer;
+    private float lastGroundedTime = float.NegativeInfinity;
+    private bool coyoteAvailable;
+    private bool jumpCutAvailable;
     internal Vector3 WallJumpVelocity { get; set; }
     public float FeetY => character.bounds.min.y;
     // PlayerController
@@ -91,6 +122,9 @@ public class PlayerController : MonoBehaviour
         Machine.Register(pushState);
         climbState = new PlayerClimbState(this);
         Machine.Register(climbState);
+        doorHangState = new PlayerDoorHangState(this);
+        Machine.Register(doorHangState);
+        Machine.Register(new PlayerCapturedState(this));
         Machine.Start<PlayerGroundedState>();
 
     }
@@ -98,6 +132,11 @@ public class PlayerController : MonoBehaviour
     private void Update()
     {
         CurrentInput = inputReader.Read();
+        // Jump buffer: remember a press briefly so a press just before landing still jumps.
+        if (CurrentInput.JumpPressed)
+            jumpBufferTimer = jumpBufferTime;
+        else
+            jumpBufferTimer = Mathf.Max(0f, jumpBufferTimer - Time.deltaTime);
         Machine.Tick(Time.deltaTime);
     }
 
@@ -105,6 +144,9 @@ public class PlayerController : MonoBehaviour
     {
         AirborneSpeed = GroundedSpeed;
         VerticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
+        jumpBufferTimer = 0f;
+        coyoteAvailable = false;
+        jumpCutAvailable = true;
     }
 
     internal void BeginDash()
@@ -112,6 +154,34 @@ public class PlayerController : MonoBehaviour
         nextDashTime = Time.time + dashCooldown;
         AirborneSpeed = dashSpeed;
         VerticalVelocity = groundStickVelocity;
+    }
+
+    // Called every grounded tick: refreshes coyote time.
+    internal void MarkGrounded()
+    {
+        lastGroundedTime = Time.time;
+        coyoteAvailable = true;
+        jumpCutAvailable = false;
+    }
+
+    // Releasing Jump early while still rising trims the jump (once per jump).
+    internal void ApplyJumpCut()
+    {
+        if (!jumpCutAvailable || VerticalVelocity <= 0f || CurrentInput.JumpHeld)
+            return;
+        VerticalVelocity *= jumpCutMultiplier;
+        jumpCutAvailable = false;
+    }
+
+    // Moves HorizontalVelocity towards targetVelocity. Slowing down, stopping or reversing use the
+    // deceleration rate, so a reversed input brakes first and then accelerates the other way.
+    internal void Accelerate(Vector3 targetVelocity, float acceleration, float deceleration, float deltaTime)
+    {
+        var current = HorizontalVelocity;
+        bool braking = Vector3.Dot(current, targetVelocity) < 0f ||
+                       targetVelocity.sqrMagnitude < current.sqrMagnitude;
+        float rate = braking ? deceleration : acceleration;
+        HorizontalVelocity = Vector3.MoveTowards(current, targetVelocity, rate * deltaTime);
     }
 
     private bool HasGroundContact()
@@ -140,12 +210,28 @@ public class PlayerController : MonoBehaviour
 
     internal void MoveWithGravity(Vector3 horizontalVelocity, float deltaTime, bool applyEquipmentSpeed = true)
     {
+        MoveWithGravity(horizontalVelocity, deltaTime, horizontalVelocity, applyEquipmentSpeed);
+    }
+
+    internal void MoveWithGravity(Vector3 horizontalVelocity, float deltaTime, Vector3 facing, bool applyEquipmentSpeed = true)
+    {
         float initialVelocity = VerticalVelocity;
-        VerticalVelocity += gravity * deltaTime;
-        Move(horizontalVelocity, deltaTime, (initialVelocity + VerticalVelocity) * 0.5f, applyEquipmentSpeed);
+        float g = VerticalVelocity < 0f ? gravity * fallGravityMultiplier : gravity;
+        VerticalVelocity = Mathf.Max(VerticalVelocity + g * deltaTime, -maxFallSpeed);
+        Move(horizontalVelocity, deltaTime, (initialVelocity + VerticalVelocity) * 0.5f, applyEquipmentSpeed, facing);
+    }
+
+    internal void Move(Vector3 horizontalVelocity, float deltaTime, Vector3 facing, bool applyEquipmentSpeed = true)
+    {
+        Move(horizontalVelocity, deltaTime, VerticalVelocity, applyEquipmentSpeed, facing);
     }
 
     private void Move(Vector3 horizontalVelocity, float deltaTime, float verticalMoveVelocity, bool applyEquipmentSpeed)
+    {
+        Move(horizontalVelocity, deltaTime, verticalMoveVelocity, applyEquipmentSpeed, horizontalVelocity);
+    }
+
+    private void Move(Vector3 horizontalVelocity, float deltaTime, float verticalMoveVelocity, bool applyEquipmentSpeed, Vector3 facing)
     {
         if (equipment == null) equipment = GetComponent<ItemEquipment>();
         var activeEquipment = equipment != null && equipment.isActiveAndEnabled ? equipment : null;
@@ -158,9 +244,10 @@ public class PlayerController : MonoBehaviour
         if ((flags & CollisionFlags.Above) != 0 && VerticalVelocity > 0f)
             VerticalVelocity = 0f;
 
-        if (horizontalVelocity.sqrMagnitude > 0.0001f)
+        facing.y = 0f;
+        if (facing.sqrMagnitude > 0.0001f)
         {
-            var target = Quaternion.LookRotation(horizontalVelocity, Vector3.up);
+            var target = Quaternion.LookRotation(facing, Vector3.up);
             transform.rotation = Quaternion.RotateTowards(transform.rotation, target, turnSpeed * deltaTime);
         }
     }
@@ -203,5 +290,37 @@ public class PlayerController : MonoBehaviour
         climbState.SetTarget(target, direction);
     }
 
+    internal void HangFromDoor(RaidDoor door, bool positiveSide)
+    {
+        doorHangState.SetHandle(door, positiveSide);
+        Machine.ChangeState<PlayerDoorHangState>();
+    }
 
+    internal void DropFromDoor(Vector3 outward)
+    {
+        jumpBufferTimer = 0f;
+        coyoteAvailable = false;
+        jumpCutAvailable = false;
+        VerticalVelocity = 0f;
+        AirborneSpeed = GroundedSpeed;
+        WallJumpVelocity = outward * 0.7f;
+        Machine.ChangeState<PlayerAirborneState>();
+    }
+
+    internal void BeginCaptured()
+    {
+        jumpBufferTimer = 0f;
+        coyoteAvailable = false;
+        jumpCutAvailable = false;
+        Machine.ChangeState<PlayerCapturedState>();
+    }
+
+    internal void EndCaptured()
+    {
+        jumpBufferTimer = 0f;
+        VerticalVelocity = 0f;
+        HorizontalVelocity = Vector3.zero;
+        WallJumpVelocity = Vector3.zero;
+        Machine.ChangeState<PlayerAirborneState>();
+    }
 }

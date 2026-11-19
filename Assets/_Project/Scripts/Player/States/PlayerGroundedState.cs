@@ -14,6 +14,9 @@ public class PlayerGroundedState : State<PlayerController>
     public override void Enter(State<PlayerController> previous)
     {
         Owner.VerticalVelocity = Owner.GroundStickVelocity;
+        // Push and climb drive their own motion; start from rest when handing back to free movement.
+        if (previous is PlayerPushState || previous is PlayerClimbState)
+            Owner.HorizontalVelocity = Vector3.zero;
     }
 
     public override void Tick(float deltaTime)
@@ -25,7 +28,9 @@ public class PlayerGroundedState : State<PlayerController>
             return;
         }
 
-        if (Owner.CurrentInput.JumpPressed)
+        Owner.MarkGrounded();
+        // HasBufferedJump covers both a press this frame and one made just before landing.
+        if (Owner.HasBufferedJump)
         {
             Owner.BeginJump();
             Machine.ChangeState<PlayerAirborneState>();
@@ -42,7 +47,11 @@ public class PlayerGroundedState : State<PlayerController>
         
         pusher?.ClearPushContact();
         climber?.ClearClimbContact();
-        Owner.Move(Owner.MoveDirection * Owner.GroundedSpeed, deltaTime);
+        Vector3 input = Owner.MoveDirection;
+        Owner.Accelerate(input * Owner.GroundedSpeed, Owner.GroundAcceleration, Owner.GroundDeceleration, deltaTime);
+        // Face the input while braking or reversing; otherwise face the way we are moving.
+        Vector3 facing = input.sqrMagnitude > 0.0001f ? input : Owner.HorizontalVelocity;
+        Owner.Move(Owner.HorizontalVelocity, deltaTime, facing);
         if(pusher != null && pusher.TryGetPushContact(out Pushable target, out Vector3 normal)){
             Vector3 inward = new Vector3(-normal.x, 0f, -normal.z);
             Vector3 move = Owner.MoveDirection;

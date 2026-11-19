@@ -15,6 +15,7 @@ public class PlayerClimbState : State<PlayerController>
 
     public PlayerClimbState(PlayerController owner) : base(owner) { }
     public override string Name => "Climb";
+    internal float ActiveMantleDuration => isMantling && target != null ? target.MantleDuration : 0f;
 
     internal void SetTarget(ClimbableSurface target, Vector3 direction)
     {

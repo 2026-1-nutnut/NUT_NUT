@@ -48,6 +48,7 @@ public class PlayerInputReader : MonoBehaviour
             Move = Vector2.ClampMagnitude(moveAction.ReadValue<Vector2>(), 1f),
             SneakHeld = sneakAction.IsPressed(),
             JumpPressed = jumpAction.WasPressedThisFrame(),
+            JumpHeld = jumpAction.IsPressed(),
             DashPressed = dashAction.WasPressedThisFrame()
         };
     }
