@@ -22,11 +22,12 @@ public sealed class ItemWorkshopCamera_TEMP : MonoBehaviour
     private void LateUpdate()
     {
         if (player == null) return;
+        if (TitleMenu_TEMP.IsVisible || SettingsController.IsOpen) return;
         if (inventoryToggle != null && inventoryToggle.IsVisible) return;
         var pointer = Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
         var hud = new Rect(16, 16, 260, Mathf.Min(Screen.height - 32, 340));
         bool overHud = hud.Contains(new Vector2(pointer.x, Screen.height - pointer.y));
-        float scroll = Mouse.current != null && !overHud ? Mouse.current.scroll.ReadValue().y : 0f;
+        float scroll = Mouse.current != null && !overHud ? Mouse.current.scroll.ReadValue().y * GameSettings.MouseSensitivity : 0f;
         if (view.orthographic)
         {
             view.orthographicSize = Mathf.Clamp(view.orthographicSize - scroll * 0.004f, minZoom, maxZoom);

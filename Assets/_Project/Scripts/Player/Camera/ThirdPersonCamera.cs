@@ -92,6 +92,8 @@ public class ThirdPersonCamera : MonoBehaviour
     private bool reportedMissingTarget;
     private bool ownsCursor;
     private bool cursorReleasedByUser;
+    private bool settingsWereOpen;
+    private bool waitForRightButtonRelease;
     private float yaw;
     private float pitch;
     private float desiredDistance;
@@ -140,6 +142,8 @@ public class ThirdPersonCamera : MonoBehaviour
         initialized = false;
         reportedMissingTarget = false;
         cursorReleasedByUser = false;
+        settingsWereOpen = false;
+        waitForRightButtonRelease = false;
     }
 
     private void OnDisable()
@@ -188,8 +192,11 @@ public class ThirdPersonCamera : MonoBehaviour
         if (!initialized)
             Initialize(scale);
 
-        UpdateLook();
-        UpdateZoom(scale);
+        if (!SettingsBlockCameraInput())
+        {
+            UpdateLook();
+            UpdateZoom(scale);
+        }
 
         currentDistance = Mathf.SmoothDamp(currentDistance, desiredDistance, ref distanceVelocity, smoothTime, Mathf.Infinity, dt);
         // 0 = follow view, 1 = fully at the eyes. Grows as the boom shrinks below Min Distance.
@@ -306,7 +313,7 @@ public class ThirdPersonCamera : MonoBehaviour
         }
         else
         {
-            canLook = !uiNeedsCursor && rotateAction.IsPressed();
+            canLook = !uiNeedsCursor && !waitForRightButtonRelease && rotateAction.IsPressed();
         }
 
         float lowPitch = firstPerson ? -firstPersonPitchLimit : minPitch;
@@ -314,9 +321,10 @@ public class ThirdPersonCamera : MonoBehaviour
         if (canLook)
         {
             var delta = deltaAction.ReadValue<Vector2>();
-            yaw = Mathf.Repeat(yaw + delta.x * rotationSensitivity, 360f);
+            float sensitivity = rotationSensitivity * GameSettings.MouseSensitivity;
+            yaw = Mathf.Repeat(yaw + delta.x * sensitivity, 360f);
             float dy = invertY ? -delta.y : delta.y;
-            pitch = Mathf.Clamp(pitch - dy * rotationSensitivity, lowPitch, highPitch);
+            pitch = Mathf.Clamp(pitch - dy * sensitivity, lowPitch, highPitch);
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
             ownsCursor = true;
@@ -325,6 +333,28 @@ public class ThirdPersonCamera : MonoBehaviour
         {
             ReleaseCursor();
         }
+    }
+
+    private bool SettingsBlockCameraInput()
+    {
+        if (SettingsController.IsOpen)
+        {
+            // Settings owns the cursor while visible. Do not consume this frame's look or zoom.
+            settingsWereOpen = true;
+            return true;
+        }
+
+        if (settingsWereOpen)
+        {
+            settingsWereOpen = false;
+            waitForRightButtonRelease = rotateAction.IsPressed();
+            if (lookMode == LookMode.RightMouseDrag) ReleaseCursor();
+            // Ignore any motion or scrolling from the frame that dismissed the overlay.
+            return true;
+        }
+
+        if (waitForRightButtonRelease && !rotateAction.IsPressed()) waitForRightButtonRelease = false;
+        return false;
     }
 
     private void UpdateZoom(float scale)
