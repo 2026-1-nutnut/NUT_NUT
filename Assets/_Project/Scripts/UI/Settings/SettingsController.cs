@@ -28,6 +28,19 @@ public sealed class SettingsController : MonoBehaviour
 
     public static bool IsOpen => instance != null && instance.isOpen;
 
+    // Explicit UI entry point, with the same modal priority as the Escape shortcut.
+    public static bool TryOpen()
+    {
+        var controller = instance;
+        if (controller == null || !controller.isActiveAndEnabled || controller.isOpen ||
+            controller.cachePending || controller.otherUiWasOpen || controller.HasOtherUiOpen())
+            return false;
+
+        controller.openRequested = false;
+        controller.Open();
+        return true;
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetState() => instance = null;
 
