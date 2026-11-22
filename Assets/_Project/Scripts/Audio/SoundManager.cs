@@ -99,18 +99,32 @@ public sealed class SoundManager : MonoBehaviour
 
     public void SetVolume(AudioGroup group, float value)
     {
+        string key;
         switch (group)
         {
-            case AudioGroup.Master: GameSettings.SetMasterVolume(value); break;
-            case AudioGroup.Bgm: GameSettings.SetBgmVolume(value); break;
-            case AudioGroup.Sfx: GameSettings.SetSfxVolume(value); break;
+            case AudioGroup.Master:
+                GameSettings.SetMasterVolume(value);
+                key = "nutnut.settings.masterVolume";
+                break;
+            case AudioGroup.Bgm:
+                GameSettings.SetBgmVolume(value);
+                key = "nutnut.settings.bgmVolume";
+                break;
+            case AudioGroup.Sfx:
+                GameSettings.SetSfxVolume(value);
+                key = "nutnut.settings.sfxVolume";
+                break;
             default: throw new System.ArgumentOutOfRangeException(nameof(group));
         }
+
+        // This API saves one channel; the settings screen saves its own draft explicitly.
+        PlayerPrefs.SetFloat(key, GetVolume(group));
+        PlayerPrefs.Save();
     }
 
     private void ApplyVolumes()
     {
-        mixer.SetFloat("MasterVolume", ToDecibels(GameSettings.MasterVolume));
+        mixer.SetFloat("MasterVolume", ToDecibels(GameSettings.MuteAll ? 0f : GameSettings.MasterVolume));
         mixer.SetFloat("BgmVolume", ToDecibels(GameSettings.BgmVolume));
         mixer.SetFloat("SfxVolume", ToDecibels(GameSettings.SfxVolume));
     }
