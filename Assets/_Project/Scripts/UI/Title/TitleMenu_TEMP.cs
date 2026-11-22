@@ -9,7 +9,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
 {
     private static readonly Color Forest = new Color32(14, 37, 29, 255);
     private static readonly Color Cream = new Color32(255, 246, 220, 255);
-    private static readonly Color Ink = new Color32(43, 52, 33, 255);
+    private static readonly Color Ink = new Color32(19, 33, 23, 255);
     private static readonly Color Brass = new Color32(240, 192, 108, 255);
 
     [SerializeField] private bool sandboxPreview;
