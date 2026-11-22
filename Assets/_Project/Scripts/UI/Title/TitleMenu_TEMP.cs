@@ -175,7 +175,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         shadow.effectDistance = new Vector2(0f, -7f);
         menu = panel.gameObject.AddComponent<CanvasGroup>();
 
-        Label("Game Name", panel, "NutNut", 88, new Vector2(398f, 108f), new Vector2(0f, 142f), Forest);
+        Label("Game Name", panel, "NutNut", 88, new Vector2(398f, 140f), new Vector2(0f, 144f), Forest);
         Fill(Rect("Title Rule", panel, new Vector2(69f, 4f), new Vector2(0f, 69f)), Brass);
         startButton = BuildButton(panel, "Start Button", "게임 시작", 8f, true, out startLabel);
         settingsButton = BuildButton(panel, "Settings Button", "환경설정", -67f, false, out _);
@@ -225,6 +225,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         label.text = caption;
         label.color = color;
         label.alignment = TextAnchor.MiddleCenter;
+        label.verticalOverflow = VerticalWrapMode.Overflow;
         label.raycastTarget = false;
         return label;
     }
