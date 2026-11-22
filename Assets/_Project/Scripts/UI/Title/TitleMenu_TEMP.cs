@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -24,9 +25,9 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
 
     private GameObject canvasRoot;
     private CanvasGroup menu;
+    private Image menuShade;
     private Button startButton;
     private Button settingsButton;
-    private Text startLabel;
     private GameObject previousSelection;
     private AudioSource music;
     private AudioSource menuSounds;
@@ -40,6 +41,11 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
     private float previousTimeScale;
     private CursorLockMode previousCursorLock;
     private bool previousCursorVisible;
+    private TitleCinematicView cinematic;
+    private TitleScreenFade cinematicFade;
+    private Coroutine cinematicRoutine;
+    private Func<bool> requestSceneStart;
+    private SceneLoader sceneLoader;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetVisibility() => IsVisible = false;
@@ -54,6 +60,16 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
 
     private void OnDisable()
     {
+        if (cinematicRoutine != null)
+        {
+            StopCoroutine(cinematicRoutine);
+            cinematicRoutine = null;
+        }
+        if (cinematicFade != null)
+        {
+            cinematicFade.Cancel();
+            cinematicFade = null;
+        }
         if (canvasRoot != null) SetVisible(false);
     }
 
@@ -73,7 +89,8 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
 
     private void Update()
     {
-        if (sandboxPreview && !SettingsController.IsOpen && Keyboard.current?.f9Key.wasPressedThisFrame == true)
+        if (sandboxPreview && !TitleScreenFade.IsActive && !SettingsController.IsOpen &&
+            Keyboard.current?.f9Key.wasPressedThisFrame == true)
             SetVisible(!canvasRoot.activeSelf);
     }
 
@@ -81,7 +98,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
     {
         if (!canvasRoot.activeSelf) return;
         SyncModalInput();
-        if (!focusPending || SettingsController.IsOpen || EventSystem.current == null) return;
+        if (!focusPending || TitleScreenFade.IsActive || SettingsController.IsOpen || EventSystem.current == null) return;
 
         var preferredButton = HasRequestedStart ? settingsButton : startButton;
         EventSystem.current.SetSelectedGameObject(preferredButton.gameObject);
@@ -91,15 +108,65 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
     public bool RequestStart()
     {
         if (!CanUseTitle() || HasRequestedStart) return false;
+        if (!sandboxPreview && (requestSceneStart == null || sceneLoader == null)) return false;
 
         HasRequestedStart = true;
         StartRequestCount++;
+        cinematicFade = TitleScreenFade.Begin();
         startButton.interactable = false;
-        startLabel.text = "게임 시작 중";
+        SyncModalInput();
         PlaySelectionSound();
-        if (sandboxPreview) SetVisible(false);
-        OnStartRequested?.Invoke();
+        cinematicRoutine = StartCoroutine(PlayStartCinematic());
         return true;
+    }
+
+    internal void ConfigureSceneStart(Func<bool> requestStart, SceneLoader loader)
+    {
+        requestSceneStart = requestStart;
+        sceneLoader = loader;
+    }
+
+    private IEnumerator PlayStartCinematic()
+    {
+        const float menuFadeDuration = 0.16f;
+        for (float elapsed = 0f; elapsed < menuFadeDuration; elapsed += Time.unscaledDeltaTime)
+        {
+            float alpha = 1f - Mathf.SmoothStep(0f, 1f, elapsed / menuFadeDuration);
+            menu.alpha = alpha;
+            menuShade.color = new Color(1f, 1f, 1f, alpha);
+            yield return null;
+        }
+        menu.alpha = 0f;
+        menuShade.color = Color.clear;
+        menu.gameObject.SetActive(false);
+
+        var fade = cinematicFade;
+        if (cinematic != null) yield return cinematic.Play(fade.SetOpacity);
+        else yield return fade.DipToBlack();
+        fade.SetOpacity(1f);
+
+        // From here the overlay owns the transition and may outlive the title scene.
+        cinematicFade = null;
+        cinematicRoutine = null;
+        if (sandboxPreview)
+        {
+            SetVisible(false);
+            fade.Reveal();
+            NotifyStartRequested();
+        }
+        else
+        {
+            fade.LoadAndReveal(sceneLoader, requestSceneStart, NotifyStartRequested, RestoreAfterFailedStart);
+        }
+    }
+
+    private void NotifyStartRequested() => OnStartRequested?.Invoke();
+
+    private void RestoreAfterFailedStart()
+    {
+        if (this == null || !isActiveAndEnabled) return;
+        ResetStartPresentation();
+        focusPending = true;
     }
 
     private void OpenSettings()
@@ -120,11 +187,12 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
     }
 
     private bool CanUseTitle() =>
-        isActiveAndEnabled && canvasRoot != null && canvasRoot.activeInHierarchy && !SettingsController.IsOpen;
+        isActiveAndEnabled && canvasRoot != null && canvasRoot.activeInHierarchy &&
+        !TitleScreenFade.IsActive && !SettingsController.IsOpen;
 
     private void SyncModalInput()
     {
-        bool acceptsInput = !SettingsController.IsOpen;
+        bool acceptsInput = !TitleScreenFade.IsActive && !SettingsController.IsOpen;
         if (menu.interactable == acceptsInput) return;
         menu.interactable = acceptsInput;
         menu.blocksRaycasts = acceptsInput;
@@ -144,11 +212,9 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
             {
                 foreach (var inventory in FindObjectsByType<InventoryToggle>(FindObjectsSortMode.None))
                     if (inventory.IsVisible) inventory.Close();
-                HasRequestedStart = false;
-                startButton.interactable = true;
-                startLabel.text = "게임 시작";
                 Time.timeScale = 0f;
             }
+            ResetStartPresentation();
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             previousSelection = eventSystem != null ? eventSystem.currentSelectedGameObject : null;
@@ -175,6 +241,16 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         canvasRoot.SetActive(false);
         IsVisible = false;
         if (music != null) music.Stop();
+    }
+
+    private void ResetStartPresentation()
+    {
+        HasRequestedStart = false;
+        cinematic?.Reset();
+        menu.alpha = 1f;
+        menuShade.color = Color.white;
+        menu.gameObject.SetActive(true);
+        startButton.interactable = true;
     }
 
     private void PlayMusic()
@@ -230,11 +306,13 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
             var aspect = artwork.gameObject.AddComponent<AspectRatioFitter>();
             aspect.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
             aspect.aspectRatio = titleArtwork.rect.width / titleArtwork.rect.height;
+            cinematic = new TitleCinematicView(artwork, titleArtwork);
         }
         var shade = Rect("Menu Shade", backdrop, Vector2.zero, Vector2.zero);
         Stretch(shade);
         backdropGradient = CreateShade();
-        Fill(shade, Color.white).sprite = backdropGradient;
+        menuShade = Fill(shade, Color.white);
+        menuShade.sprite = backdropGradient;
 
         var panel = Rect("Title Menu", backdrop, new Vector2(500f, 530f), Vector2.zero);
         panel.anchorMin = panel.anchorMax = new Vector2(0.085f, 0.49f);
@@ -247,9 +325,9 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         var wordmarkShadow = wordmark.gameObject.AddComponent<Shadow>();
         wordmarkShadow.effectColor = new Color(0.04f, 0.11f, 0.08f, 0.7f);
         wordmarkShadow.effectDistance = new Vector2(0f, -4f);
-        startButton = BuildButton(panel, "Start Button", "게임 시작", 18f, true, out startLabel);
-        settingsButton = BuildButton(panel, "Settings Button", "환경설정", -58f, false, out _);
-        var quitButton = BuildButton(panel, "Quit Button", "종료", -134f, false, out _);
+        startButton = BuildButton(panel, "Start Button", "게임 시작", 18f, true);
+        settingsButton = BuildButton(panel, "Settings Button", "환경설정", -58f, false);
+        var quitButton = BuildButton(panel, "Quit Button", "종료", -134f, false);
 
         SetNavigation(startButton, quitButton, settingsButton);
         SetNavigation(settingsButton, startButton, quitButton);
@@ -260,7 +338,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         canvasRoot.SetActive(false);
     }
 
-    private Button BuildButton(Transform parent, string name, string caption, float y, bool primary, out Text label)
+    private Button BuildButton(Transform parent, string name, string caption, float y, bool primary)
     {
         var rect = Rect(name, parent, new Vector2(326f, 60f), new Vector2(-87f, y));
         var image = Fill(rect, Color.white, true);
@@ -279,7 +357,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         colors.disabledColor = new Color32(157, 159, 125, 255);
         colors.fadeDuration = 0.1f;
         button.colors = colors;
-        label = Label("Label", rect, caption, 25, new Vector2(246f, 49f), new Vector2(-16f, 1f), Ink);
+        var label = Label("Label", rect, caption, 25, new Vector2(246f, 49f), new Vector2(-16f, 1f), Ink);
         label.fontStyle = primary ? FontStyle.Bold : FontStyle.Normal;
         label.alignment = TextAnchor.MiddleLeft;
         if (primary) Label("Arrow", rect, "›", 36, new Vector2(28f, 48f), new Vector2(125f, 1f), Ink);

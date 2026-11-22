@@ -11,9 +11,10 @@ internal static class TitleBootstrap
         if (SceneManager.GetActiveScene().name != GameManager.BootstrapSceneName) return;
 
         var game = GameManager.Instance;
-        if (game == null)
+        var loader = Object.FindFirstObjectByType<SceneLoader>();
+        if (game == null || loader == null)
         {
-            Debug.LogError("[TitleBootstrap] GameManager is required to start the game.");
+            Debug.LogError("[TitleBootstrap] GameManager and SceneLoader are required to start the game.");
             return;
         }
 
@@ -30,6 +31,6 @@ internal static class TitleBootstrap
         }
 
         var menu = root.AddComponent<TitleMenu_TEMP>();
-        menu.OnStartRequested += () => game.BeginFromTitle();
+        menu.ConfigureSceneStart(game.BeginFromTitle, loader);
     }
 }
