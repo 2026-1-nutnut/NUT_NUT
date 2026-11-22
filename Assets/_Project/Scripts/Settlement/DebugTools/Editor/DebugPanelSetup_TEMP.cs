@@ -30,6 +30,7 @@ public static class DebugPanelSetup_TEMP
 
         font = AssetDatabase.LoadAssetAtPath<Font>(FontPath);
         DebugPanel_TEMP panel = EnsureCanvas();
+        EnsureDayPhaseRow(panel);
         ItemData[] items = FindItems();
 
         var so = new SerializedObject(panel);
@@ -138,6 +139,41 @@ public static class DebugPanelSetup_TEMP
 
         root.gameObject.SetActive(false);
         return panel;
+    }
+
+    // 하루 흐름 줄(Day / Phase 표시 + [단계 넘기기]). 이미 있으면 다시 만들지 않는다.
+    // 도토리 줄 아래에 두고 아이템 목록을 그만큼 줄인다.
+    private static void EnsureDayPhaseRow(DebugPanel_TEMP panel)
+    {
+        var so = new SerializedObject(panel);
+        var root = so.FindProperty("panelRoot").objectReferenceValue as GameObject;
+        if (root == null)
+        {
+            Debug.LogWarning("[DebugPanelSetup_TEMP] panelRoot가 없어 하루 흐름 줄을 만들지 못했습니다.");
+            return;
+        }
+
+        var rootRect = (RectTransform)root.transform;
+        Transform existingLabel = rootRect.Find("DayPhase");
+        Transform existingButton = rootRect.Find("AdvancePhaseButton");
+        Text dayPhase = existingLabel != null
+            ? existingLabel.GetComponent<Text>()
+            : Label("DayPhase", rootRect, "Day - / -", new Vector2(-200f, 260f), new Vector2(460f, 56f), 30, TextAnchor.MiddleLeft);
+        Button advance = existingButton != null
+            ? existingButton.GetComponent<Button>()
+            : TextButton("AdvancePhaseButton", rootRect, "단계 넘기기", new Vector2(260f, 260f), new Vector2(260f, 56f), 28);
+
+        Transform list = rootRect.Find("ItemList");
+        if (list != null)
+        {
+            var listRect = (RectTransform)list;
+            listRect.anchoredPosition = new Vector2(0f, -95f);
+            listRect.sizeDelta = new Vector2(860f, 610f);
+        }
+
+        so.FindProperty("dayPhaseText").objectReferenceValue = dayPhase;
+        so.FindProperty("advancePhaseButton").objectReferenceValue = advance;
+        so.ApplyModifiedPropertiesWithoutUndo();
     }
 
     private static RectTransform Empty(string objectName, Transform parent, Vector2 position, Vector2 size)
