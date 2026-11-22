@@ -41,6 +41,11 @@ public sealed class SettingsController : MonoBehaviour
         return true;
     }
 
+    public static void CloseIfOpen()
+    {
+        if (IsOpen) instance.Close();
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetState() => instance = null;
 
@@ -77,6 +82,14 @@ public sealed class SettingsController : MonoBehaviour
         view.MouseSensitivityChanged += GameSettings.SetMouseSensitivity;
         view.ScreenModeChanged += GameSettings.SetScreenMode;
         view.ResolutionChanged += SetResolution;
+        view.GraphicsPresetChanged += GameSettings.SetGraphicsPreset;
+        view.RenderScaleChanged += GameSettings.SetRenderScale;
+        view.ShadowDistanceChanged += GameSettings.SetShadowDistance;
+        view.AntiAliasingChanged += GameSettings.SetAntiAliasing;
+        view.TextureQualityChanged += GameSettings.SetTextureQuality;
+        view.VSyncChanged += GameSettings.SetVSync;
+        view.FrameRateLimitChanged += GameSettings.SetFrameRateLimit;
+        view.MuteAllChanged += GameSettings.SetMuteAll;
         view.ResetRequested += GameSettings.ResetToDefaults;
         view.CloseRequested += Close;
         cachePending = true;
@@ -95,6 +108,14 @@ public sealed class SettingsController : MonoBehaviour
         view.MouseSensitivityChanged -= GameSettings.SetMouseSensitivity;
         view.ScreenModeChanged -= GameSettings.SetScreenMode;
         view.ResolutionChanged -= SetResolution;
+        view.GraphicsPresetChanged -= GameSettings.SetGraphicsPreset;
+        view.RenderScaleChanged -= GameSettings.SetRenderScale;
+        view.ShadowDistanceChanged -= GameSettings.SetShadowDistance;
+        view.AntiAliasingChanged -= GameSettings.SetAntiAliasing;
+        view.TextureQualityChanged -= GameSettings.SetTextureQuality;
+        view.VSyncChanged -= GameSettings.SetVSync;
+        view.FrameRateLimitChanged -= GameSettings.SetFrameRateLimit;
+        view.MuteAllChanged -= GameSettings.SetMuteAll;
         view.ResetRequested -= GameSettings.ResetToDefaults;
         view.CloseRequested -= Close;
     }
@@ -241,6 +262,9 @@ public sealed class SettingsController : MonoBehaviour
         view.Refresh(GameSettings.MasterVolume, GameSettings.BgmVolume, GameSettings.SfxVolume,
             GameSettings.MouseSensitivity, GameSettings.ScreenMode,
             new Vector2Int(GameSettings.ResolutionWidth, GameSettings.ResolutionHeight));
+        view.RefreshGraphics(GameSettings.GraphicsPreset, GameSettings.RenderScale, GameSettings.ShadowDistance,
+            GameSettings.AntiAliasing, GameSettings.TextureQuality, GameSettings.VSync, GameSettings.FrameRateLimit);
+        view.RefreshSound(GameSettings.MuteAll);
     }
 
     private static void SetResolution(Vector2Int size) => GameSettings.SetResolution(size.x, size.y);

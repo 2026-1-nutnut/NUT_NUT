@@ -15,6 +15,8 @@ public sealed class InventoryToggle : MonoBehaviour
 
     private void Update()
     {
+        if (TitleMenu_TEMP.IsVisible || SettingsController.IsOpen) return;
+
         // TODO: use the shared Inventory InputAction after SM approves its binding.
         var keyboard = Keyboard.current;
         if (keyboard == null) return;

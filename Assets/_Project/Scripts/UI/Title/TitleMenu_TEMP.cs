@@ -7,11 +7,10 @@ using UnityEngine.UI;
 [DisallowMultipleComponent]
 public sealed class TitleMenu_TEMP : MonoBehaviour
 {
-    private static readonly Color Forest = new Color32(23, 54, 46, 255);
-    private static readonly Color DarkGreen = new Color32(39, 82, 66, 255);
-    private static readonly Color Cream = new Color32(249, 239, 211, 255);
-    private static readonly Color Ink = new Color32(41, 54, 46, 255);
-    private static readonly Color Brass = new Color32(224, 183, 103, 255);
+    private static readonly Color Forest = new Color32(14, 37, 29, 255);
+    private static readonly Color Cream = new Color32(255, 246, 220, 255);
+    private static readonly Color Ink = new Color32(43, 52, 33, 255);
+    private static readonly Color Brass = new Color32(240, 192, 108, 255);
 
     [SerializeField] private bool sandboxPreview;
     [SerializeField] private Sprite titleImage;
@@ -19,8 +18,9 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
     [SerializeField] private Font titleFont;
 
     public event Action OnStartRequested;
+    public static bool IsVisible { get; private set; }
     public bool HasRequestedStart { get; private set; }
-    public int StartRequestCount => HasRequestedStart ? 1 : 0;
+    public int StartRequestCount { get; private set; }
 
     private GameObject canvasRoot;
     private CanvasGroup menu;
@@ -29,9 +29,20 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
     private Text startLabel;
     private GameObject previousSelection;
     private AudioSource music;
+    private AudioSource menuSounds;
+    private AudioClip generatedMusic;
+    private AudioClip selectSound;
     private Font font;
+    private Sprite roundedButton;
+    private Sprite backdropGradient;
     private bool ownsFont;
     private bool focusPending;
+    private float previousTimeScale;
+    private CursorLockMode previousCursorLock;
+    private bool previousCursorVisible;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetVisibility() => IsVisible = false;
 
     private void Awake()
     {
@@ -49,7 +60,14 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
     private void OnDestroy()
     {
         if (canvasRoot != null) Destroy(canvasRoot);
+        SettingsAudioGain.Unbind(music);
+        SettingsAudioGain.Unbind(menuSounds);
         if (music != null) Destroy(music);
+        if (menuSounds != null) Destroy(menuSounds);
+        if (generatedMusic != null) Destroy(generatedMusic);
+        if (selectSound != null) Destroy(selectSound);
+        ReleaseSprite(roundedButton);
+        ReleaseSprite(backdropGradient);
         if (ownsFont && font != null) Destroy(font);
     }
 
@@ -75,20 +93,30 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         if (!CanUseTitle() || HasRequestedStart) return false;
 
         HasRequestedStart = true;
+        StartRequestCount++;
         startButton.interactable = false;
-        startLabel.text = "시작 요청 완료";
+        startLabel.text = "게임 시작 중";
+        PlaySelectionSound();
+        if (sandboxPreview) SetVisible(false);
         OnStartRequested?.Invoke();
         return true;
     }
 
     private void OpenSettings()
     {
-        if (CanUseTitle() && SettingsController.TryOpen()) SyncModalInput();
+        if (!CanUseTitle() || !SettingsController.TryOpen()) return;
+        PlaySelectionSound();
+        SyncModalInput();
     }
 
     private void QuitGame()
     {
-        if (CanUseTitle()) Application.Quit();
+        if (!CanUseTitle()) return;
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
     }
 
     private bool CanUseTitle() =>
@@ -109,14 +137,33 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         var eventSystem = EventSystem.current;
         if (visible)
         {
+            previousTimeScale = Time.timeScale;
+            previousCursorLock = Cursor.lockState;
+            previousCursorVisible = Cursor.visible;
+            if (sandboxPreview)
+            {
+                foreach (var inventory in FindObjectsByType<InventoryToggle>(FindObjectsSortMode.None))
+                    if (inventory.IsVisible) inventory.Close();
+                HasRequestedStart = false;
+                startButton.interactable = true;
+                startLabel.text = "게임 시작";
+                Time.timeScale = 0f;
+            }
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
             previousSelection = eventSystem != null ? eventSystem.currentSelectedGameObject : null;
             canvasRoot.SetActive(true);
+            IsVisible = true;
             SyncModalInput();
             focusPending = true;
             PlayMusic();
             return;
         }
 
+        SettingsController.CloseIfOpen();
+        if (sandboxPreview) Time.timeScale = previousTimeScale;
+        Cursor.lockState = previousCursorLock;
+        Cursor.visible = previousCursorVisible;
         var selected = eventSystem != null ? eventSystem.currentSelectedGameObject : null;
         if (!SettingsController.IsOpen && selected != null && selected.transform.IsChildOf(canvasRoot.transform))
         {
@@ -126,18 +173,36 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         previousSelection = null;
         focusPending = false;
         canvasRoot.SetActive(false);
+        IsVisible = false;
         if (music != null) music.Stop();
     }
 
     private void PlayMusic()
     {
-        if (titleBgm == null) return;
-        if (music == null) music = gameObject.AddComponent<AudioSource>();
-        music.playOnAwake = false;
-        music.spatialBlend = 0f;
-        music.loop = true;
-        music.clip = titleBgm;
+        if (music == null)
+        {
+            music = gameObject.AddComponent<AudioSource>();
+            music.playOnAwake = false;
+            music.spatialBlend = 0f;
+            music.loop = true;
+            SettingsAudioGain.Bind(music, SettingsAudioChannel.Bgm);
+        }
+        if (titleBgm == null && generatedMusic == null) generatedMusic = TitleMenuSounds.CreateLoop();
+        music.clip = titleBgm != null ? titleBgm : generatedMusic;
         music.Play();
+    }
+
+    private void PlaySelectionSound()
+    {
+        if (menuSounds == null)
+        {
+            menuSounds = gameObject.AddComponent<AudioSource>();
+            menuSounds.playOnAwake = false;
+            menuSounds.spatialBlend = 0f;
+            SettingsAudioGain.Bind(menuSounds, SettingsAudioChannel.Sfx);
+            selectSound = TitleMenuSounds.CreateSelection();
+        }
+        menuSounds.PlayOneShot(selectSound);
     }
 
     private void BuildView()
@@ -153,33 +218,38 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
         scaler.referenceResolution = new Vector2(1280f, 800f);
 
+        roundedButton = CreateRoundedSprite();
         var backdrop = Rect("Backdrop", canvasRoot.transform, Vector2.zero, Vector2.zero);
         Stretch(backdrop);
         Fill(backdrop, Forest, true);
-        if (titleImage != null)
+        var titleArtwork = titleImage != null ? titleImage : Resources.Load<Sprite>("NutNutTitleForest");
+        if (titleArtwork != null)
         {
             var artwork = Rect("Title Image", backdrop, Vector2.zero, Vector2.zero);
-            Stretch(artwork);
-            var image = Fill(artwork, Color.white);
-            image.sprite = titleImage;
-            image.preserveAspect = true;
-            var shade = Rect("Art Shade", backdrop, Vector2.zero, Vector2.zero);
-            Stretch(shade);
-            Fill(shade, new Color(0.06f, 0.14f, 0.11f, 0.7f));
+            Fill(artwork, Color.white).sprite = titleArtwork;
+            var aspect = artwork.gameObject.AddComponent<AspectRatioFitter>();
+            aspect.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+            aspect.aspectRatio = titleArtwork.rect.width / titleArtwork.rect.height;
         }
+        var shade = Rect("Menu Shade", backdrop, Vector2.zero, Vector2.zero);
+        Stretch(shade);
+        backdropGradient = CreateShade();
+        Fill(shade, Color.white).sprite = backdropGradient;
 
-        var panel = Rect("Title Menu", backdrop, new Vector2(480f, 500f), Vector2.zero);
-        Fill(panel, Cream);
-        var shadow = panel.gameObject.AddComponent<Shadow>();
-        shadow.effectColor = new Color(0f, 0f, 0f, 0.32f);
-        shadow.effectDistance = new Vector2(0f, -7f);
+        var panel = Rect("Title Menu", backdrop, new Vector2(500f, 530f), Vector2.zero);
+        panel.anchorMin = panel.anchorMax = new Vector2(0.085f, 0.49f);
+        panel.pivot = new Vector2(0f, 0.5f);
         menu = panel.gameObject.AddComponent<CanvasGroup>();
 
-        Label("Game Name", panel, "NutNut", 88, new Vector2(398f, 140f), new Vector2(0f, 144f), Forest);
-        Fill(Rect("Title Rule", panel, new Vector2(69f, 4f), new Vector2(0f, 69f)), Brass);
-        startButton = BuildButton(panel, "Start Button", "게임 시작", 8f, true, out startLabel);
-        settingsButton = BuildButton(panel, "Settings Button", "환경설정", -67f, false, out _);
-        var quitButton = BuildButton(panel, "Quit Button", "종료", -142f, false, out _);
+        var wordmark = Label("Game Name", panel, "NutNut", 102, new Vector2(460f, 154f), new Vector2(-20f, 132f), Cream);
+        wordmark.fontStyle = FontStyle.Bold;
+        wordmark.alignment = TextAnchor.MiddleLeft;
+        var wordmarkShadow = wordmark.gameObject.AddComponent<Shadow>();
+        wordmarkShadow.effectColor = new Color(0.04f, 0.11f, 0.08f, 0.7f);
+        wordmarkShadow.effectDistance = new Vector2(0f, -4f);
+        startButton = BuildButton(panel, "Start Button", "게임 시작", 18f, true, out startLabel);
+        settingsButton = BuildButton(panel, "Settings Button", "환경설정", -58f, false, out _);
+        var quitButton = BuildButton(panel, "Quit Button", "종료", -134f, false, out _);
 
         SetNavigation(startButton, quitButton, settingsButton);
         SetNavigation(settingsButton, startButton, quitButton);
@@ -192,23 +262,71 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
 
     private Button BuildButton(Transform parent, string name, string caption, float y, bool primary, out Text label)
     {
-        var rect = Rect(name, parent, new Vector2(328f, 57f), new Vector2(0f, y));
+        var rect = Rect(name, parent, new Vector2(326f, 60f), new Vector2(-87f, y));
         var image = Fill(rect, Color.white, true);
-        var edge = rect.gameObject.AddComponent<Outline>();
-        edge.effectColor = primary ? Forest : (Color)new Color32(134, 120, 85, 255);
-        edge.effectDistance = new Vector2(1f, -1f);
+        image.sprite = roundedButton;
+        image.type = Image.Type.Sliced;
+        var shadow = rect.gameObject.AddComponent<Shadow>();
+        shadow.effectColor = new Color(0.02f, 0.08f, 0.06f, 0.68f);
+        shadow.effectDistance = new Vector2(0f, -4f);
         var button = rect.gameObject.AddComponent<Button>();
         button.targetGraphic = image;
         var colors = button.colors;
-        colors.normalColor = primary ? DarkGreen : (Color)new Color32(243, 228, 192, 255);
-        colors.highlightedColor = primary ? new Color32(49, 107, 83, 255) : new Color32(254, 241, 209, 255);
-        colors.pressedColor = primary ? Forest : (Color)new Color32(216, 193, 145, 255);
-        colors.selectedColor = primary ? new Color32(49, 107, 83, 255) : new Color32(253, 215, 147, 255);
-        colors.disabledColor = new Color32(103, 119, 107, 255);
+        colors.normalColor = primary ? Brass : Cream;
+        colors.highlightedColor = new Color32(255, 221, 154, 255);
+        colors.pressedColor = new Color32(214, 161, 79, 255);
+        colors.selectedColor = new Color32(255, 216, 137, 255);
+        colors.disabledColor = new Color32(157, 159, 125, 255);
         colors.fadeDuration = 0.1f;
         button.colors = colors;
-        label = Label("Label", rect, caption, 26, new Vector2(292f, 48f), Vector2.zero, primary ? Cream : Ink);
+        label = Label("Label", rect, caption, 25, new Vector2(246f, 49f), new Vector2(-16f, 1f), Ink);
+        label.fontStyle = primary ? FontStyle.Bold : FontStyle.Normal;
+        label.alignment = TextAnchor.MiddleLeft;
+        if (primary) Label("Arrow", rect, "›", 36, new Vector2(28f, 48f), new Vector2(125f, 1f), Ink);
         return button;
+    }
+
+    private static Sprite CreateRoundedSprite()
+    {
+        const int size = 40;
+        const float radius = 13f;
+        var pixels = new Color32[size * size];
+        for (int y = 0; y < size; ++y)
+        for (int x = 0; x < size; ++x)
+        {
+            float dx = Mathf.Max(0f, Mathf.Abs(x + .5f - size / 2f) - (size / 2f - radius));
+            float dy = Mathf.Max(0f, Mathf.Abs(y + .5f - size / 2f) - (size / 2f - radius));
+            float coverage = Mathf.Clamp01(radius + .5f - Mathf.Sqrt(dx * dx + dy * dy));
+            pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(255f * coverage));
+        }
+        return CreateSprite(size, size, pixels, Vector4.one * 14f);
+    }
+
+    private static Sprite CreateShade()
+    {
+        var pixels = new Color32[128];
+        for (int x = 0; x < pixels.Length; x++)
+        {
+            float progress = (float)x / (pixels.Length - 1);
+            float opacity = .66f * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.08f, .57f, progress)));
+            pixels[x] = new Color32(13, 28, 22, (byte)Mathf.RoundToInt(255f * opacity));
+        }
+        return CreateSprite(pixels.Length, 1, pixels, Vector4.zero);
+    }
+
+    private static Sprite CreateSprite(int width, int height, Color32[] pixels, Vector4 border)
+    {
+        var texture = new Texture2D(width, height, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+        texture.SetPixels32(pixels);
+        texture.Apply(false, true);
+        return Sprite.Create(texture, new Rect(0, 0, width, height), Vector2.one * .5f, 100f, 0, SpriteMeshType.FullRect, border);
+    }
+
+    private static void ReleaseSprite(Sprite sprite)
+    {
+        if (sprite == null) return;
+        Destroy(sprite.texture);
+        Destroy(sprite);
     }
 
     private static void SetNavigation(Button button, Button above, Button below)
