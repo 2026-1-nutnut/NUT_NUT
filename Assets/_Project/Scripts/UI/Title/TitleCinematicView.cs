@@ -98,7 +98,7 @@ internal sealed class TitleCinematicView
 
             runFrames = ReadRunFrames(Resources.Load<Texture2D>("NutNutTitleCinematicRunCycle"));
             BuildShadow();
-            actor = MakeRect("Running Squirrel", layers).gameObject.AddComponent<TitleCinematicGraphic>();
+            actor = MakeGraphic("Running Squirrel", layers);
             actor.raycastTarget = false;
             actor.rectTransform.pivot = ActorPivot;
             BuildActorMesh();
@@ -111,8 +111,7 @@ internal sealed class TitleCinematicView
 
     private void BuildShadow()
     {
-        var rect = MakeRect("Squirrel Contact Shadow", layers);
-        shadow = rect.gameObject.AddComponent<TitleCinematicGraphic>();
+        shadow = MakeGraphic("Squirrel Contact Shadow", layers);
         shadow.raycastTarget = false;
         const int segments = 20;
         var vertices = new Vector2[segments + 1];
@@ -160,8 +159,8 @@ internal sealed class TitleCinematicView
 
     private void BuildDoor(Sprite source)
     {
-        doorway = MakeRect("Open Doorway", layers).gameObject.AddComponent<TitleCinematicGraphic>();
-        door = MakeRect("Hinged Door", layers).gameObject.AddComponent<TitleCinematicGraphic>();
+        doorway = MakeGraphic("Open Doorway", layers);
+        door = MakeGraphic("Hinged Door", layers);
         foreach (var surface in new[] { doorway, door })
         {
             Stretch(surface.rectTransform);
@@ -421,6 +420,13 @@ internal sealed class TitleCinematicView
         return rect;
     }
 
+    private static TitleCinematicGraphic MakeGraphic(string name, Transform parent)
+    {
+        var rect = MakeRect(name, parent);
+        rect.gameObject.AddComponent<CanvasRenderer>();
+        return rect.gameObject.AddComponent<TitleCinematicGraphic>();
+    }
+
     private static void Stretch(RectTransform rect)
     {
         rect.anchorMin = Vector2.zero;
@@ -454,6 +460,12 @@ internal sealed class TitleCinematicGraphic : MaskableGraphic
     private Func<Vector2, Vector2> deform;
 
     public override Texture mainTexture => source != null ? source : Texture2D.whiteTexture;
+
+    protected override void Awake()
+    {
+        base.Awake();
+        useLegacyMeshGeneration = false;
+    }
 
     internal void SetMesh(Vector2[] points, Vector2[] uv, int[] indices, Color[] colors = null,
         Func<Vector2, Vector2> deform = null)
