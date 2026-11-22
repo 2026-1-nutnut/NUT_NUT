@@ -18,6 +18,8 @@ public interface ISettingsView
     event Action<int> FrameRateLimitChanged;
     event Action<bool> MuteAllChanged;
     event Action ResetRequested;
+    event Action ApplyRequested;
+    event Action SaveRequested;
     event Action CloseRequested;
 
     void Show();
@@ -26,4 +28,5 @@ public interface ISettingsView
     void RefreshGraphics(int preset, float renderScale, float shadowDistance, int antiAliasing, int textureQuality,
         bool vSync, int frameRateLimit);
     void RefreshSound(bool muted);
+    void RefreshActions(bool canApply, bool canSave, string status);
 }

@@ -38,7 +38,7 @@ public static class SettingsApplier
     {
         AudioListener.volume = GameSettings.MuteAll ? 0f : GameSettings.MasterVolume;
         ApplyPerformance();
-        if (!GameSettings.HasSavedDisplaySettings) return;
+        if (!GameSettings.HasDisplayOverride) return;
         var resolution = new Vector2Int(GameSettings.ResolutionWidth, GameSettings.ResolutionHeight);
         FullScreenMode mode = GameSettings.ScreenMode;
         if (LastDisplayRequest.HasValue && LastDisplayRequest.Value == resolution && LastDisplayMode == mode) return;

@@ -65,6 +65,10 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     private Dropdown frameRateDropdown;
     private SettingsSwitch vSyncSwitch;
     private SettingsSwitch muteSwitch;
+    private Button applyButton;
+    private Button saveButton;
+    private Button closeButton;
+    private Text actionStatus;
     private int shownGraphicsPreset;
     private readonly List<Vector2Int> resolutions = new List<Vector2Int>();
 
@@ -83,6 +87,8 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     public event Action<int> FrameRateLimitChanged;
     public event Action<bool> MuteAllChanged;
     public event Action ResetRequested;
+    public event Action ApplyRequested;
+    public event Action SaveRequested;
     public event Action CloseRequested;
 
     public void Show()
@@ -148,6 +154,25 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         muteSwitch.Show(muted);
     }
 
+    public void RefreshActions(bool canApply, bool canSave, string status)
+    {
+        EnsureBuilt();
+        var eventSystem = EventSystem.current;
+        var selected = eventSystem != null ? eventSystem.currentSelectedGameObject : null;
+        bool losesFocus = (selected == applyButton.gameObject && !canApply) ||
+            (selected == saveButton.gameObject && !canSave);
+
+        applyButton.interactable = canApply;
+        saveButton.interactable = canSave;
+        actionStatus.text = status;
+
+        if (losesFocus && overlay.activeInHierarchy)
+        {
+            var next = canSave ? saveButton : canApply ? applyButton : closeButton;
+            eventSystem.SetSelectedGameObject(next.gameObject);
+        }
+    }
+
     private void EnsureBuilt()
     {
         if (overlay != null) return;
@@ -195,11 +220,16 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         BuildSound(pages[1]);
         BuildControls(pages[2]);
         SelectTab(0);
+        actionStatus = Label("Actions Status", card, "", 18, 32f, 570f, ContentWidth, 34f);
         Surface(Rect("Footer Rule", card, 32f, 610f, ContentWidth, 2f), Edge, false);
-        var reset = ButtonAt(card, "Reset", "기본값", 32f, 636f, 158f, 46f, Mint, Ink, out _);
-        var close = ButtonAt(card, "Close", "닫기", 710f, 636f, 158f, 46f, Leaf, Paper, out _);
+        var reset = ButtonAt(card, "Reset", "기본값", 32f, 636f, 140f, 46f, Mint, Ink, out _);
+        applyButton = ButtonAt(card, "Apply", "적용", 428f, 636f, 136f, 46f, Mint, Ink, out _);
+        saveButton = ButtonAt(card, "Save", "저장", 580f, 636f, 136f, 46f, Leaf, Paper, out _);
+        closeButton = ButtonAt(card, "Close", "닫기", 732f, 636f, 136f, 46f, RowB, Ink, out _);
         reset.onClick.AddListener(() => ResetRequested?.Invoke());
-        close.onClick.AddListener(() => CloseRequested?.Invoke());
+        applyButton.onClick.AddListener(() => ApplyRequested?.Invoke());
+        saveButton.onClick.AddListener(() => SaveRequested?.Invoke());
+        closeButton.onClick.AddListener(() => CloseRequested?.Invoke());
         overlay.SetActive(false);
     }
 

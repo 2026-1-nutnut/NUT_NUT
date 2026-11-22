@@ -15,6 +15,7 @@ public sealed class SettingsController : MonoBehaviour
     private readonly List<BagGridUI> grids = new List<BagGridUI>();
     private readonly List<NestSleepController> sleepControllers = new List<NestSleepController>();
     private ISettingsView view;
+    private SettingsValues draft;
     private GameObject fallbackEventSystem;
     private GameObject previousSelection;
     private bool cachePending = true;
@@ -69,29 +70,35 @@ public sealed class SettingsController : MonoBehaviour
         DontDestroyOnLoad(gameObject);
         view = GetComponent<SettingsView_TEMP>();
         if (view == null) view = gameObject.AddComponent<SettingsView_TEMP>();
+        BindView();
+    }
+
+    private void BindView()
+    {
+        view.MasterVolumeChanged += value => { draft.MasterVolume = value; RefreshView(); };
+        view.BgmVolumeChanged += value => { draft.BgmVolume = value; RefreshView(); };
+        view.SfxVolumeChanged += value => { draft.SfxVolume = value; RefreshView(); };
+        view.MouseSensitivityChanged += value => { draft.MouseSensitivity = value; RefreshView(); };
+        view.ScreenModeChanged += value => { draft.ScreenMode = value; RefreshView(); };
+        view.ResolutionChanged += value => { draft.Resolution = value; RefreshView(); };
+        view.GraphicsPresetChanged += value => { draft.SetGraphicsPreset(value); RefreshView(); };
+        view.RenderScaleChanged += value => { draft.RenderScale = value; RefreshView(); };
+        view.ShadowDistanceChanged += value => { draft.ShadowDistance = value; RefreshView(); };
+        view.AntiAliasingChanged += value => { draft.AntiAliasing = value; RefreshView(); };
+        view.TextureQualityChanged += value => { draft.TextureQuality = value; RefreshView(); };
+        view.VSyncChanged += value => { draft.VSync = value; RefreshView(); };
+        view.FrameRateLimitChanged += value => { draft.FrameRateLimit = value; RefreshView(); };
+        view.MuteAllChanged += value => { draft.MuteAll = value; RefreshView(); };
+        view.ResetRequested += ResetDraft;
+        view.ApplyRequested += ApplyDraft;
+        view.SaveRequested += SaveDraft;
+        view.CloseRequested += Close;
     }
 
     private void OnEnable()
     {
         SceneManager.sceneLoaded += OnSceneLoaded;
         SceneManager.activeSceneChanged += OnActiveSceneChanged;
-        GameSettings.OnChanged += RefreshView;
-        view.MasterVolumeChanged += GameSettings.SetMasterVolume;
-        view.BgmVolumeChanged += GameSettings.SetBgmVolume;
-        view.SfxVolumeChanged += GameSettings.SetSfxVolume;
-        view.MouseSensitivityChanged += GameSettings.SetMouseSensitivity;
-        view.ScreenModeChanged += GameSettings.SetScreenMode;
-        view.ResolutionChanged += SetResolution;
-        view.GraphicsPresetChanged += GameSettings.SetGraphicsPreset;
-        view.RenderScaleChanged += GameSettings.SetRenderScale;
-        view.ShadowDistanceChanged += GameSettings.SetShadowDistance;
-        view.AntiAliasingChanged += GameSettings.SetAntiAliasing;
-        view.TextureQualityChanged += GameSettings.SetTextureQuality;
-        view.VSyncChanged += GameSettings.SetVSync;
-        view.FrameRateLimitChanged += GameSettings.SetFrameRateLimit;
-        view.MuteAllChanged += GameSettings.SetMuteAll;
-        view.ResetRequested += GameSettings.ResetToDefaults;
-        view.CloseRequested += Close;
         cachePending = true;
     }
 
@@ -101,23 +108,6 @@ public sealed class SettingsController : MonoBehaviour
         Close();
         SceneManager.sceneLoaded -= OnSceneLoaded;
         SceneManager.activeSceneChanged -= OnActiveSceneChanged;
-        GameSettings.OnChanged -= RefreshView;
-        view.MasterVolumeChanged -= GameSettings.SetMasterVolume;
-        view.BgmVolumeChanged -= GameSettings.SetBgmVolume;
-        view.SfxVolumeChanged -= GameSettings.SetSfxVolume;
-        view.MouseSensitivityChanged -= GameSettings.SetMouseSensitivity;
-        view.ScreenModeChanged -= GameSettings.SetScreenMode;
-        view.ResolutionChanged -= SetResolution;
-        view.GraphicsPresetChanged -= GameSettings.SetGraphicsPreset;
-        view.RenderScaleChanged -= GameSettings.SetRenderScale;
-        view.ShadowDistanceChanged -= GameSettings.SetShadowDistance;
-        view.AntiAliasingChanged -= GameSettings.SetAntiAliasing;
-        view.TextureQualityChanged -= GameSettings.SetTextureQuality;
-        view.VSyncChanged -= GameSettings.SetVSync;
-        view.FrameRateLimitChanged -= GameSettings.SetFrameRateLimit;
-        view.MuteAllChanged -= GameSettings.SetMuteAll;
-        view.ResetRequested -= GameSettings.ResetToDefaults;
-        view.CloseRequested -= Close;
     }
 
     private void OnDestroy()
@@ -208,6 +198,7 @@ public sealed class SettingsController : MonoBehaviour
             TownInputLock.Lock();
         }
 
+        draft = GameSettings.CurrentValues;
         view.Show();
         RefreshView();
     }
@@ -240,7 +231,6 @@ public sealed class SettingsController : MonoBehaviour
                 ? previousSelection : null);
         }
         previousSelection = null;
-        GameSettings.Save();
     }
 
     private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
@@ -256,16 +246,42 @@ public sealed class SettingsController : MonoBehaviour
         cachePending = true;
     }
 
-    private void RefreshView()
+    private void ResetDraft()
     {
-        if (!isOpen) return;
-        view.Refresh(GameSettings.MasterVolume, GameSettings.BgmVolume, GameSettings.SfxVolume,
-            GameSettings.MouseSensitivity, GameSettings.ScreenMode,
-            new Vector2Int(GameSettings.ResolutionWidth, GameSettings.ResolutionHeight));
-        view.RefreshGraphics(GameSettings.GraphicsPreset, GameSettings.RenderScale, GameSettings.ShadowDistance,
-            GameSettings.AntiAliasing, GameSettings.TextureQuality, GameSettings.VSync, GameSettings.FrameRateLimit);
-        view.RefreshSound(GameSettings.MuteAll);
+        draft = GameSettings.DefaultValues;
+        RefreshView();
     }
 
-    private static void SetResolution(Vector2Int size) => GameSettings.SetResolution(size.x, size.y);
+    private void ApplyDraft()
+    {
+        if (!isOpen) return;
+        GameSettings.Apply(draft);
+        draft = GameSettings.CurrentValues;
+        RefreshView(GameSettings.HasUnsavedChanges ? "적용했습니다. 다음 실행에도 유지하려면 저장하세요." : "설정을 적용했습니다.");
+    }
+
+    private void SaveDraft()
+    {
+        if (!isOpen) return;
+        GameSettings.Apply(draft);
+        GameSettings.Save();
+        draft = GameSettings.CurrentValues;
+        RefreshView("설정을 저장했습니다.");
+    }
+
+    private void RefreshView(string status = null)
+    {
+        if (!isOpen) return;
+        view.Refresh(draft.MasterVolume, draft.BgmVolume, draft.SfxVolume,
+            draft.MouseSensitivity, draft.ScreenMode, draft.Resolution);
+        view.RefreshGraphics(draft.GraphicsPreset, draft.RenderScale, draft.ShadowDistance,
+            draft.AntiAliasing, draft.TextureQuality, draft.VSync, draft.FrameRateLimit);
+        view.RefreshSound(draft.MuteAll);
+
+        bool canApply = !draft.Equals(GameSettings.CurrentValues);
+        bool canSave = canApply || GameSettings.HasUnsavedChanges;
+        if (status == null && canApply) status = "적용할 변경 사항이 있습니다.";
+        else if (status == null && canSave) status = "다음 실행에도 유지하려면 저장하세요.";
+        view.RefreshActions(canApply, canSave, status ?? string.Empty);
+    }
 }
