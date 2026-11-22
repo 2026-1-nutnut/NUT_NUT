@@ -18,9 +18,8 @@ public class GameManager : MonoBehaviour
 
     [SerializeField, Min(1)] private int currentDay = 1;
 
-    // 00_Bootstrap(또는 지역 씬이 아닌 씬)에서 재생할 때의 시작 단계.
-    // 지금은 이전 동작처럼 약탈(02_HouseRaid)부터 시작한다. 씬 통합 때 MorningNest로 바꾼다.
-    // 지역 씬을 직접 재생하면 이 값과 상관없이 그 씬에 맞춘다(02 → NightRaid, 03 → MorningNest).
+    // 샌드박스 등 지역 씬이 아닌 씬을 직접 재생할 때의 시작 단계.
+    // 타이틀은 MorningNest에서 시작하고, 지역 씬을 직접 재생하면 그 씬에 맞춘다.
     [SerializeField] private DayPhase startPhase = DayPhase.NightRaid;
 
     [SerializeField] private string raidSceneName = DefaultRaidSceneName;
@@ -28,11 +27,12 @@ public class GameManager : MonoBehaviour
 
     // 실행 중 단계. 예전 직렬화 필드 이름은 currentPhase였고, Resources/Services.prefab에
     // currentPhase: 1(NightRaid)이 남아 있다. 이름을 phase로 바꾸고 직렬화하지 않아서
-    // 프리팹을 수정하지 않고도 그 값이 무시되게 한다. 시작 단계는 startPhase로 정한다.
+    // 프리팹을 수정하지 않고도 그 값이 무시되게 한다.
     [NonSerialized] private DayPhase phase = DayPhase.MorningNest;
     [NonSerialized] private string currentRaidZoneId;
     [NonSerialized] private RaidEndReason? lastRaidResult;
     [NonSerialized] private bool isDuplicate;
+    [NonSerialized] private bool hasStarted;
 
     public int CurrentDay => currentDay;
     public DayPhase CurrentPhase => phase;
@@ -78,22 +78,36 @@ public class GameManager : MonoBehaviour
 
     private void Start()
     {
-        if (isDuplicate)
+        if (isDuplicate || hasStarted)
             return;
 
+        var activeSceneName = SceneManager.GetActiveScene().name;
+        if (activeSceneName == BootstrapSceneName)
+            return; // 타이틀의 게임 시작 입력을 기다린다.
+
+        // 직접 재생한 씬은 SceneLoader가 유지한다.
+        DayPhase initialPhase = startPhase;
+        if (activeSceneName == raidSceneName) initialPhase = DayPhase.NightRaid;
+        else if (activeSceneName == settlementSceneName) initialPhase = DayPhase.MorningNest;
+        Begin(initialPhase, activeSceneName);
+    }
+
+    public bool BeginFromTitle()
+    {
+        if (Instance != this || !isActiveAndEnabled || hasStarted ||
+            SceneManager.GetActiveScene().name != BootstrapSceneName)
+            return false;
+
+        Begin(DayPhase.MorningNest, BootstrapSceneName);
+        return true;
+    }
+
+    private void Begin(DayPhase initialPhase, string activeSceneName)
+    {
+        hasStarted = true;
         currentDay = Mathf.Max(1, currentDay);
         currentRaidZoneId = null;
         lastRaidResult = null;
-
-        // 지역 씬을 직접 재생했으면 그 씬에 맞는 단계로 맞춘다. 직접 재생한 씬은 SceneLoader가 유지한다.
-        var activeSceneName = SceneManager.GetActiveScene().name;
-        DayPhase initialPhase;
-        if (activeSceneName == raidSceneName)
-            initialPhase = DayPhase.NightRaid;
-        else if (activeSceneName == settlementSceneName)
-            initialPhase = DayPhase.MorningNest;
-        else
-            initialPhase = startPhase;
 
         if (initialPhase == DayPhase.Sleep)
         {

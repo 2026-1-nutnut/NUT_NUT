@@ -2,7 +2,9 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-// TEMP: 마을 테스트용 디버그 패널. F1로 열고 닫으며 아이템 추가와 도토리 추가만 한다.
+// TEMP: 마을 테스트용 디버그 패널. F1로 열고 닫으며 아이템 추가, 도토리 추가, 하루 단계 넘기기를 한다.
+// 단계 넘기기: MorningNest → StartRaid("debug") 후 바로 EndRaid(Extracted)로 약탈 후 마을(EveningSort, 다리 위치),
+// 그 밖은 GameManager.Instance.AdvancePhase()(EveningSort에서는 취침 연출 없이 바로 다음 날).
 // 인벤토리는 InventoryProvider.Current(IInventory)로만 접근한다(PlayerInventory/GridInventory 직접 참조 금지).
 // 고정 UI는 DebugCanvas_TEMP(에디터 메뉴 NutNut > Town > Setup Debug Panel (TEMP))이고 아이템 행만 실행 중에 만든다.
 // 릴리스 빌드에서는 Awake에서 스스로 꺼진다. 테스트가 끝나면 DebugCanvas_TEMP와 함께 지운다.
@@ -20,6 +22,10 @@ public class DebugPanel_TEMP : MonoBehaviour
     [SerializeField] private Button add100Button;
     [SerializeField] private Button add1000Button;
     [SerializeField] private Button zeroButton;
+
+    [Header("하루 흐름 (GameManager.Instance)")]
+    [SerializeField] private Text dayPhaseText;
+    [SerializeField] private Button advancePhaseButton;
 
     [Header("아이템 (에디터 메뉴가 Data/Items, Data/Shop의 ItemData로 채운다)")]
     [SerializeField] private ItemData[] items;
@@ -40,6 +46,7 @@ public class DebugPanel_TEMP : MonoBehaviour
     private bool holdsLock;
     private bool rowsBuilt;
     private int shownAcorns = int.MinValue;
+    private GameManager subscribedManager;
 
     // 디버그 패널이 열려 있거나 이번 프레임에 Esc로 닫혔으면 true. 다른 패널은 이때 Esc를 무시한다.
     public static bool BlocksEscape => openCount > 0 || escapeClosedFrame == Time.frameCount;
@@ -115,12 +122,93 @@ public class DebugPanel_TEMP : MonoBehaviour
         Bind(add100Button, () => AddAcorns(100));
         Bind(add1000Button, () => AddAcorns(1000));
         Bind(zeroButton, ZeroAcorns);
+        Bind(advancePhaseButton, AdvancePhase);
         Bind(closeButton, Close);
+    }
+
+    private void OnEnable()
+    {
+        SubscribeGameManager();
+    }
+
+    private void Start()
+    {
+        // OnEnable 시점에 GameManager가 아직 없었을 수 있어 한 번 더 시도한다.
+        SubscribeGameManager();
+        RefreshDayPhase();
     }
 
     private void OnDisable()
     {
         Close();
+        if (subscribedManager != null)
+        {
+            subscribedManager.OnPhaseChanged -= HandlePhaseChanged;
+            subscribedManager.OnDayChanged -= HandleDayChanged;
+            subscribedManager = null;
+        }
+    }
+
+    private void SubscribeGameManager()
+    {
+        GameManager manager = GameManager.Instance;
+        if (manager == null || manager == subscribedManager)
+        {
+            return;
+        }
+
+        if (subscribedManager != null)
+        {
+            subscribedManager.OnPhaseChanged -= HandlePhaseChanged;
+            subscribedManager.OnDayChanged -= HandleDayChanged;
+        }
+
+        subscribedManager = manager;
+        subscribedManager.OnPhaseChanged += HandlePhaseChanged;
+        subscribedManager.OnDayChanged += HandleDayChanged;
+    }
+
+    private void HandlePhaseChanged(DayPhase _) => RefreshDayPhase();
+
+    private void HandleDayChanged(int _) => RefreshDayPhase();
+
+    private void AdvancePhase()
+    {
+        GameManager manager = GameManager.Instance;
+        if (manager == null)
+        {
+            SetStatus("GameManager 없음 (GameManager.Instance = null)");
+            return;
+        }
+
+        DayPhase before = manager.CurrentPhase;
+        if (before == DayPhase.MorningNest)
+        {
+            // 약탈 씬에는 이 패널이 없으므로 약탈을 바로 끝내 '약탈 후 마을(EveningSort)'로 돌아온다.
+            // SceneLoader가 02_HouseRaid를 로드하는 중에 03_Settlement 요청을 받아 이어서 로드한다.
+            if (manager.StartRaid(GameManager.DebugRaidZoneId))
+            {
+                manager.EndRaid(RaidEndReason.Extracted);
+            }
+        }
+        else
+        {
+            manager.AdvancePhase();
+        }
+
+        SetStatus($"단계 넘기기: {before} → {manager.CurrentPhase}");
+        RefreshDayPhase();
+    }
+
+    private void RefreshDayPhase()
+    {
+        if (dayPhaseText == null)
+        {
+            return;
+        }
+
+        GameManager manager = GameManager.Instance;
+        dayPhaseText.text = manager != null ? $"Day {manager.CurrentDay} / {manager.CurrentPhase}" : "Day - / -";
     }
 
     private void Update()

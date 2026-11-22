@@ -56,6 +56,7 @@ public sealed class ItemSandboxPlayer_TEMP : MonoBehaviour
 
     private void Update()
     {
+        if (TitleMenu_TEMP.IsVisible || SettingsController.IsOpen) return;
         var keyboard = Keyboard.current;
         if (keyboard == null) return;
         Vector3 direction = new Vector3(
@@ -74,6 +75,7 @@ public sealed class ItemSandboxPlayer_TEMP : MonoBehaviour
 
     private void OnGUI()
     {
+        if (TitleMenu_TEMP.IsVisible || SettingsController.IsOpen) return;
         if (inventoryToggle != null && inventoryToggle.IsVisible) return;
         if (labelStyle == null)
         {

@@ -6797,6 +6797,54 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1666246733}
   m_Mesh: {fileID: 4300000, guid: c5aedb557849ead46b3b07fb56bc499a, type: 2}
+--- !u!1 &1667946873
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1667946875}
+  - component: {fileID: 1667946874}
+  m_Layer: 0
+  m_Name: NutNutTitlePreview_TEMP
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1667946874
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1667946873}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b9bd50a42996fbd499f2c75e90c3287d, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::TitleMenu_TEMP
+  sandboxPreview: 1
+  titleImage: {fileID: 0}
+  titleBgm: {fileID: 0}
+  titleFont: {fileID: 0}
+--- !u!4 &1667946875
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1667946873}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1673750269
 GameObject:
   m_ObjectHideFlags: 0
@@ -8637,3 +8685,4 @@ SceneRoots:
   - {fileID: 1391203576}
   - {fileID: 1540255575}
   - {fileID: 1297526174}
+  - {fileID: 1667946875}

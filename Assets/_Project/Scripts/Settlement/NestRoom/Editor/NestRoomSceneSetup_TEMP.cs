@@ -67,7 +67,6 @@ public static class NestRoomSceneSetup_TEMP
 
         NestRoomController room = GetOrAdd<NestRoomController>(controllerObject);
         sleep = GetOrAdd<NestSleepController>(controllerObject);
-        TownDayLoop_TEMP dayLoop = GetOrAdd<TownDayLoop_TEMP>(controllerObject);
 
         float standHeight = spawnObject != null
             ? playerObject.transform.position.y - spawnObject.transform.position.y
@@ -84,11 +83,6 @@ public static class NestRoomSceneSetup_TEMP
         roomSo.ApplyModifiedPropertiesWithoutUndo();
 
         SetupSleepCanvas(sleep, bedPoint, room);
-
-        var daySo = new SerializedObject(dayLoop);
-        daySo.FindProperty("sleep").objectReferenceValue = sleep;
-        daySo.FindProperty("shop").objectReferenceValue = shopLogic.GetComponent<SettlementShop>();
-        daySo.ApplyModifiedPropertiesWithoutUndo();
 
         _ = interior;
         EditorSceneManager.MarkSceneDirty(scene);

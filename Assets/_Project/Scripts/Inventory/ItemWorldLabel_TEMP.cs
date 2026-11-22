@@ -17,6 +17,7 @@ public sealed class ItemWorldLabel_TEMP : MonoBehaviour
 
     private void OnGUI()
     {
+        if (TitleMenu_TEMP.IsVisible || SettingsController.IsOpen) return;
         var camera = Camera.main;
         if (camera == null || worldItem == null || worldItem.Item == null) return;
         if (inventoryToggle != null && inventoryToggle.IsVisible) return;

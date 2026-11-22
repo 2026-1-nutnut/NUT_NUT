@@ -23,7 +23,11 @@ public sealed class ItemEquipment : MonoBehaviour
     public event Action<Vector3, float> OnMovementNoise;
     public event Action OnEquipmentChanged;
 
-    private void Awake() => audioSource = GetComponent<AudioSource>();
+    private void Awake()
+    {
+        audioSource = GetComponent<AudioSource>();
+        SettingsAudioGain.Bind(audioSource, SettingsAudioChannel.Sfx);
+    }
 
     private void OnEnable()
     {
