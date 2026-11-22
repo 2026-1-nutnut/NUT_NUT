@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // 마을 상점의 가격 로직. 판매·구매 처리와 UI는 Step 4.
-// 현재 Day는 외부에서 SetDay로만 받는다(GameManager 연결은 통합 단계에서 SM이 담당).
+// 현재 Day는 외부에서 SetDay로만 받는다(TownDayFlow가 GameManager의 날짜로 맞춘다).
 public class SettlementShop : MonoBehaviour
 {
     private static readonly IReadOnlyList<ShopCatalogEntry> EmptyEntries = new ShopCatalogEntry[0];

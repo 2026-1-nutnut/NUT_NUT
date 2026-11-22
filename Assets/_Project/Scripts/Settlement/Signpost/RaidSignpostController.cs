@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 
 // 마을 이정표에서 약탈 구역을 고른다. 열기: InteractPoint_Signpost의 E 또는 디버그 M 키. 닫기: M, Esc, [닫기].
 // 열려 있는 동안 TownInputLock을 정확히 한 번 건다. [출발]을 누르면 OnRaidZoneSelected(id)만 발생한다.
-// 씬 전환과 구역 id 전달은 통합 단계에서 SM이 이 이벤트에 연결한다.
+// 씬 전환과 구역 id 전달은 이 이벤트를 받는 TownDayFlow가 GameManager.StartRaid(id)로 한다.
 // 표시는 IRaidSignpostView로만 부르므로 RaidSignpostView_TEMP를 다른 구현으로 바꿔도 이 파일은 그대로 둔다.
 public class RaidSignpostController : MonoBehaviour
 {
