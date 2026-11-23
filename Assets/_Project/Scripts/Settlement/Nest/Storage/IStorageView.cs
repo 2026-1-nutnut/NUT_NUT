@@ -9,6 +9,7 @@ public struct StorageViewItem
     public Sprite icon;          // 없으면 뷰가 이름이 적힌 임시 색 사각형을 쓴다
     public Vector2Int origin;    // 왼쪽 위 칸
     public Vector2Int size;      // 차지하는 칸 수
+    public int count;            // 뭉친 개수. 2 이상일 때만 오른쪽 아래에 숫자를 그린다(0이면 1로 본다)
 }
 
 // 드래그 출발·도착 영역.

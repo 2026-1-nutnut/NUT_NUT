@@ -299,10 +299,12 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
                 icon.preserveAspect = true;
             }
 
-            Text label = Label("Label", rect, data.label, 18, TextAnchor.LowerCenter, new Color(0.1f, 0.08f, 0.05f));
+            // 숫자가 보이면 이름은 위쪽으로 올려 아래쪽 숫자와 겹치지 않게 한다.
+            Text label = Label("Label", rect, data.label, 18, data.count > 1 ? TextAnchor.UpperCenter : TextAnchor.LowerCenter, new Color(0.1f, 0.08f, 0.05f));
             Stretch((RectTransform)label.transform);
             ((RectTransform)label.transform).offsetMin = new Vector2(2f, 2f);
             ((RectTransform)label.transform).offsetMax = new Vector2(-2f, -2f);
+            AddCountLabel(rect, data.count);
 
             // 좌클릭만 이동. 우클릭·가운데 클릭은 무시한다.
             var click = rect.gameObject.AddComponent<StorageItemClick_TEMP>();
@@ -375,8 +377,9 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
             icon.preserveAspect = true;
         }
 
-        Text label = Label("Label", dragGhost, data.label, 18, TextAnchor.LowerCenter, new Color(0.1f, 0.08f, 0.05f));
+        Text label = Label("Label", dragGhost, data.label, 18, data.count > 1 ? TextAnchor.UpperCenter : TextAnchor.LowerCenter, new Color(0.1f, 0.08f, 0.05f));
         Stretch((RectTransform)label.transform);
+        AddCountLabel(dragGhost, data.count);
         CanvasGroup ghostGroup = dragGhost.gameObject.AddComponent<CanvasGroup>();
         ghostGroup.alpha = ghostAlpha;
         ghostGroup.blocksRaycasts = false;
@@ -456,6 +459,24 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
             // 패널은 화면 전체(가운데 기준)이므로 패널 로컬 좌표 = 고스트 anchoredPosition(앵커 가운데).
             dragGhost.anchoredPosition = pointer - dragGrabOffset + new Vector2(3f, -3f);
         }
+    }
+
+    // 수량 숫자: 오른쪽 아래, 배경·외곽선 없는 작은 볼드 글자, 2개 이상일 때만. 클릭을 가로채지 않는다.
+    private void AddCountLabel(RectTransform parent, int count)
+    {
+        if (count <= 1)
+        {
+            return;
+        }
+
+        Text text = Label("Count", parent, count.ToString(), 20, TextAnchor.LowerRight, new Color(0.1f, 0.08f, 0.05f));
+        text.fontStyle = FontStyle.Bold;
+        text.horizontalOverflow = HorizontalWrapMode.Overflow;
+        text.verticalOverflow = VerticalWrapMode.Overflow;
+        text.raycastTarget = false;
+        Stretch((RectTransform)text.transform);
+        ((RectTransform)text.transform).offsetMin = new Vector2(2f, 1f);
+        ((RectTransform)text.transform).offsetMax = new Vector2(-4f, -1f);
     }
 
     private static Vector2 ToLocal(RectTransform target, Vector3 world)
