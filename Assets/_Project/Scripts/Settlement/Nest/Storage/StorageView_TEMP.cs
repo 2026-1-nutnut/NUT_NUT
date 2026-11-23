@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 // TEMP: 창고 화면의 간이 uGUI 구현. 창고 로직(StorageController)은 IStorageView로만 부르므로
@@ -59,7 +60,7 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
     public event Action<int> StorageItemClicked;
     public event Action<int> BagItemClicked;
     public event Action CloseClicked;
-    public event Action<StorageArea, int, StorageArea, Vector2Int> ItemDropped;
+    public event Action<StorageArea, int, StorageArea, Vector2Int, bool> ItemDropped;
 
     [Header("드래그")]
     [Tooltip("드래그 중 고스트의 불투명도.")]
@@ -72,6 +73,9 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
     private int dragPointerId;
     private StorageArea dragFrom;
     private int dragIndex;
+    private bool dragRotated;
+    private Vector2Int dragFootprint;   // 지금 고스트가 차지하는 칸 수
+    private RectTransform dragGhostIcon;
     private Vector2 dragGrabOffset;     // 패널 좌표: 포인터 - 물건 칸 영역의 왼쪽 위
     private RectTransform dragGhost;
     private CanvasGroup dragSourceGroup;
@@ -108,6 +112,51 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
             CancelDrag();
             HideStatus();
         }
+    }
+
+    private void Update()
+    {
+        // 드래그 중 R: 물건을 90도 돌린다(총명 인벤토리와 같은 키). 창고 칸에 놓을 때만 적용된다.
+        if (dragging && dragGhost != null && Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
+        {
+            ToggleDragRotation();
+        }
+    }
+
+    // 물건의 중심을 고정한 채 돌린다(어디를 잡았든 물건 위치는 그대로, 가로·세로만 바뀐다).
+    // 잡은 지점은 포인터와의 상대 위치를 유지해 오프셋만 보정한다(패널 좌표는 y가 위로 커서 오프셋의 y는 음수다).
+    private void ToggleDragRotation()
+    {
+        float w = dragFootprint.x * cellSize;
+        float h = dragFootprint.y * cellSize;
+        dragGrabOffset = new Vector2(dragGrabOffset.x - (w - h) * 0.5f, dragGrabOffset.y + (h - w) * 0.5f);
+        dragRotated = !dragRotated;
+        dragFootprint = new Vector2Int(dragFootprint.y, dragFootprint.x);
+        dragGhost.sizeDelta = new Vector2(dragFootprint.x * cellSize - 6f, dragFootprint.y * cellSize - 6f);
+        if (dragGhostIcon != null)
+        {
+            FitIcon(dragGhostIcon, dragGhostIcon.GetComponent<Image>().sprite, dragFootprint, dragRotated);
+        }
+
+        Vector2 screen = Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
+        if (RectTransformUtility.ScreenPointToLocalPointInRectangle((RectTransform)panelRoot.transform, screen, null, out Vector2 pointer))
+        {
+            MoveGhost(pointer);
+        }
+    }
+
+    // 아이콘을 칸 수(footprint, 이미 돌린 크기)에 맞춘다. rotated면 가로·세로를 맞바꾼 사각형을 90도 돌려 그린다.
+    private void FitIcon(RectTransform iconRect, Sprite sprite, Vector2Int footprint, bool rotated)
+    {
+        Image icon = iconRect.GetComponent<Image>();
+        icon.sprite = sprite;
+        icon.preserveAspect = true;
+        iconRect.anchorMin = iconRect.anchorMax = iconRect.pivot = new Vector2(0.5f, 0.5f);
+        iconRect.anchoredPosition = Vector2.zero;
+        float w = footprint.x * cellSize - 14f;
+        float h = footprint.y * cellSize - 14f;
+        iconRect.sizeDelta = rotated ? new Vector2(h, w) : new Vector2(w, h);
+        iconRect.localRotation = rotated ? Quaternion.Euler(0f, 0f, -90f) : Quaternion.identity;
     }
 
     private void OnDisable()
@@ -290,19 +339,20 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
             if (data.icon != null)
             {
                 // 아이콘은 바탕 위에 비율을 지켜 얹는다.
-                RectTransform iconRect = Box("Icon", rect, Color.white);
-                Stretch(iconRect);
-                iconRect.offsetMin = new Vector2(4f, 4f);
-                iconRect.offsetMax = new Vector2(-4f, -4f);
-                Image icon = iconRect.GetComponent<Image>();
-                icon.sprite = data.icon;
-                icon.preserveAspect = true;
+                FitIcon(Box("Icon", rect, Color.white), data.icon, data.size, data.rotated);
             }
 
-            Text label = Label("Label", rect, data.label, 18, TextAnchor.LowerCenter, new Color(0.1f, 0.08f, 0.05f));
-            Stretch((RectTransform)label.transform);
-            ((RectTransform)label.transform).offsetMin = new Vector2(2f, 2f);
-            ((RectTransform)label.transform).offsetMax = new Vector2(-2f, -2f);
+            // 아이콘이 있으면 이름은 그리지 않는다(아이콘이 없는 물건만 이름으로 구분한다).
+            // 이름을 그릴 때 숫자가 보이면 이름은 위쪽으로 올려 아래쪽 숫자와 겹치지 않게 한다.
+            if (data.icon == null)
+            {
+                Text label = Label("Label", rect, data.label, 18, data.count > 1 ? TextAnchor.UpperCenter : TextAnchor.LowerCenter, new Color(0.1f, 0.08f, 0.05f));
+                Stretch((RectTransform)label.transform);
+                ((RectTransform)label.transform).offsetMin = new Vector2(2f, 2f);
+                ((RectTransform)label.transform).offsetMax = new Vector2(-2f, -2f);
+            }
+
+            AddCountLabel(rect, data.count);
 
             // 좌클릭만 이동. 우클릭·가운데 클릭은 무시한다.
             var click = rect.gameObject.AddComponent<StorageItemClick_TEMP>();
@@ -348,6 +398,8 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
         dragPointerId = e.pointerId;
         dragFrom = area;
         dragIndex = index;
+        dragRotated = data.rotated;
+        dragFootprint = footprint;
         dragGrabOffset = pressed - footprintTopLeft;
 
         // 원래 자리는 흐리게.
@@ -364,19 +416,19 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
         dragGhost.anchorMin = dragGhost.anchorMax = new Vector2(0.5f, 0.5f);
         dragGhost.pivot = new Vector2(0f, 1f);
         dragGhost.sizeDelta = new Vector2(footprint.x * cellSize - 6f, footprint.y * cellSize - 6f);
+        dragGhostIcon = null;
         if (data.icon != null)
         {
-            RectTransform iconRect = Box("Icon", dragGhost, Color.white);
-            Stretch(iconRect);
-            iconRect.offsetMin = new Vector2(4f, 4f);
-            iconRect.offsetMax = new Vector2(-4f, -4f);
-            Image icon = iconRect.GetComponent<Image>();
-            icon.sprite = data.icon;
-            icon.preserveAspect = true;
+            dragGhostIcon = Box("Icon", dragGhost, Color.white);
+            FitIcon(dragGhostIcon, data.icon, footprint, data.rotated);
+        }
+        else
+        {
+            Text label = Label("Label", dragGhost, data.label, 18, data.count > 1 ? TextAnchor.UpperCenter : TextAnchor.LowerCenter, new Color(0.1f, 0.08f, 0.05f));
+            Stretch((RectTransform)label.transform);
         }
 
-        Text label = Label("Label", dragGhost, data.label, 18, TextAnchor.LowerCenter, new Color(0.1f, 0.08f, 0.05f));
-        Stretch((RectTransform)label.transform);
+        AddCountLabel(dragGhost, data.count);
         CanvasGroup ghostGroup = dragGhost.gameObject.AddComponent<CanvasGroup>();
         ghostGroup.alpha = ghostAlpha;
         ghostGroup.blocksRaycasts = false;
@@ -427,9 +479,10 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
 
         StorageArea from = dragFrom;
         int index = dragIndex;
+        bool rotatedNow = dragRotated;
         // 표시를 먼저 원래대로 돌린 뒤 결과를 알린다(결과 처리로 목록이 다시 그려져도 안전하다).
         CancelDrag();
-        ItemDropped?.Invoke(from, index, to, origin);
+        ItemDropped?.Invoke(from, index, to, origin, rotatedNow);
     }
 
     public void CancelDrag()
@@ -445,6 +498,7 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
         }
 
         dragGhost = null;
+        dragGhostIcon = null;
         dragSourceGroup = null;
         dragging = false;
     }
@@ -456,6 +510,24 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
             // 패널은 화면 전체(가운데 기준)이므로 패널 로컬 좌표 = 고스트 anchoredPosition(앵커 가운데).
             dragGhost.anchoredPosition = pointer - dragGrabOffset + new Vector2(3f, -3f);
         }
+    }
+
+    // 수량 숫자: 오른쪽 아래, 배경·외곽선 없는 작은 볼드 글자, 2개 이상일 때만. 클릭을 가로채지 않는다.
+    private void AddCountLabel(RectTransform parent, int count)
+    {
+        if (count <= 1)
+        {
+            return;
+        }
+
+        Text text = Label("Count", parent, count.ToString(), 20, TextAnchor.LowerRight, new Color(0.1f, 0.08f, 0.05f));
+        text.fontStyle = FontStyle.Bold;
+        text.horizontalOverflow = HorizontalWrapMode.Overflow;
+        text.verticalOverflow = VerticalWrapMode.Overflow;
+        text.raycastTarget = false;
+        Stretch((RectTransform)text.transform);
+        ((RectTransform)text.transform).offsetMin = new Vector2(2f, 1f);
+        ((RectTransform)text.transform).offsetMax = new Vector2(-4f, -1f);
     }
 
     private static Vector2 ToLocal(RectTransform target, Vector3 world)
