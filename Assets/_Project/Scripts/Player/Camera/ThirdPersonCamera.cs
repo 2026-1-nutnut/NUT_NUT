@@ -77,7 +77,7 @@ public class ThirdPersonCamera : MonoBehaviour
 
     [Header("Lens")]
     [SerializeField, Range(30f, 100f)] private float fieldOfView = 60f;
-    [SerializeField, Min(0f), Tooltip("Extra FOV at dash speed for a sense of speed.")]
+    [SerializeField, Min(0f), Tooltip("Extra FOV as the player approaches the configured speed.")]
     private float speedFovBoost = 0f;
     [SerializeField, Min(0.1f)] private float speedForFullBoost = 10f;
     [SerializeField, Min(0.001f)] private float nearClip = 0.05f;
