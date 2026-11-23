@@ -7,11 +7,13 @@ public struct StoredItem
     public ItemData item;
     public Vector2Int origin;
     public int count;
+    public bool rotated; // 90도 돌려 놓았다(차지하는 칸의 가로·세로가 바뀐다)
 
-    public StoredItem(ItemData item, Vector2Int origin, int count = 1)
+    public StoredItem(ItemData item, Vector2Int origin, int count = 1, bool rotated = false)
     {
         this.item = item;
         this.origin = origin;
         this.count = count;
+        this.rotated = rotated;
     }
 }

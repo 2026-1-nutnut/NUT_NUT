@@ -37,9 +37,9 @@ public class NestStorage : IStorageContainer
         return true;
     }
 
-    public bool CanPlace(ItemData item, Vector2Int origin)
+    public bool CanPlace(ItemData item, Vector2Int origin, bool rotated = false)
     {
-        return item != null && StorageGridLayout.Fits(Occupied(), origin, StorageGridLayout.SizeOf(item), columns, Rows);
+        return item != null && StorageGridLayout.Fits(Occupied(), origin, StorageGridLayout.SizeOf(item, rotated), columns, Rows);
     }
 
     public bool CanAdd(ItemData item)
@@ -80,7 +80,7 @@ public class NestStorage : IStorageContainer
         return true;
     }
 
-    public int TryPlace(ItemData item, int count, Vector2Int origin)
+    public int TryPlace(ItemData item, int count, Vector2Int origin, bool rotated = false)
     {
         if (item == null || count <= 0)
         {
@@ -106,13 +106,13 @@ public class NestStorage : IStorageContainer
             return merged;
         }
 
-        if (!CanPlace(item, origin))
+        if (!CanPlace(item, origin, rotated))
         {
             return 0;
         }
 
         int placed = Mathf.Min(count, limit);
-        items.Add(new StoredItem(item, origin, placed));
+        items.Add(new StoredItem(item, origin, placed, rotated));
         OnChanged?.Invoke();
         return placed;
     }
@@ -168,23 +168,17 @@ public class NestStorage : IStorageContainer
 
     public bool CanMove(Vector2Int fromCell, Vector2Int toOrigin)
     {
-        int index = IndexAt(fromCell);
-        if (index < 0)
-        {
-            return false;
-        }
-
-        StoredItem stored = items[index];
-        int target = IndexAt(toOrigin);
-        if (target >= 0 && target != index && items[target].item == stored.item)
-        {
-            return StorageStackRule.Limit(stored.item) - items[target].count > 0;
-        }
-
-        return StorageGridLayout.Fits(Occupied(index), toOrigin, StorageGridLayout.SizeOf(stored.item), columns, Rows);
+        int i = IndexAt(fromCell);
+        return i >= 0 && CanMove(fromCell, toOrigin, items[i].rotated);
     }
 
     public bool TryMove(Vector2Int fromCell, Vector2Int toOrigin)
+    {
+        int i = IndexAt(fromCell);
+        return i >= 0 && TryMove(fromCell, toOrigin, items[i].rotated);
+    }
+
+    public bool CanMove(Vector2Int fromCell, Vector2Int toOrigin, bool rotated)
     {
         int index = IndexAt(fromCell);
         if (index < 0)
@@ -193,9 +187,32 @@ public class NestStorage : IStorageContainer
         }
 
         StoredItem stored = items[index];
-        if (stored.origin == toOrigin)
+        if (stored.origin == toOrigin && stored.rotated == rotated)
         {
-            return true; // 같은 위치: 변경 아님(이벤트 없음)
+            return true;
+        }
+
+        int target = IndexAt(toOrigin);
+        if (target >= 0 && target != index && items[target].item == stored.item)
+        {
+            return StorageStackRule.Limit(stored.item) - items[target].count > 0;
+        }
+
+        return StorageGridLayout.Fits(Occupied(index), toOrigin, StorageGridLayout.SizeOf(stored.item, rotated), columns, Rows);
+    }
+
+    public bool TryMove(Vector2Int fromCell, Vector2Int toOrigin, bool rotated)
+    {
+        int index = IndexAt(fromCell);
+        if (index < 0)
+        {
+            return false;
+        }
+
+        StoredItem stored = items[index];
+        if (stored.origin == toOrigin && stored.rotated == rotated)
+        {
+            return true; // 같은 위치와 방향: 변경 아님(이벤트 없음)
         }
 
         int target = IndexAt(toOrigin);
@@ -226,12 +243,13 @@ public class NestStorage : IStorageContainer
             return true;
         }
 
-        if (!StorageGridLayout.Fits(Occupied(index), toOrigin, StorageGridLayout.SizeOf(stored.item), columns, Rows))
+        if (!StorageGridLayout.Fits(Occupied(index), toOrigin, StorageGridLayout.SizeOf(stored.item, rotated), columns, Rows))
         {
             return false;
         }
 
         stored.origin = toOrigin;
+        stored.rotated = rotated;
         items[index] = stored;
         OnChanged?.Invoke();
         return true;
@@ -279,7 +297,7 @@ public class NestStorage : IStorageContainer
         {
             if (i != skipIndex)
             {
-                StorageGridLayout.Occupy(occupied, items[i].origin, StorageGridLayout.SizeOf(items[i].item));
+                StorageGridLayout.Occupy(occupied, items[i].origin, StorageGridLayout.SizeOf(items[i].item, items[i].rotated));
             }
         }
 
@@ -288,7 +306,7 @@ public class NestStorage : IStorageContainer
 
     private static bool Covers(StoredItem stored, Vector2Int cell)
     {
-        Vector2Int size = StorageGridLayout.SizeOf(stored.item);
+        Vector2Int size = StorageGridLayout.SizeOf(stored.item, stored.rotated);
         return cell.x >= stored.origin.x && cell.x < stored.origin.x + size.x
             && cell.y >= stored.origin.y && cell.y < stored.origin.y + size.y;
     }

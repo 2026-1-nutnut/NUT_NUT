@@ -291,7 +291,7 @@ public class StorageController : MonoBehaviour
 
     // ───────── 드래그 드롭 (뭉치 전체) ─────────
 
-    private void HandleItemDropped(StorageArea from, int index, StorageArea to, Vector2Int origin)
+    private void HandleItemDropped(StorageArea from, int index, StorageArea to, Vector2Int origin, bool rotated)
     {
         if (!isOpen || to == StorageArea.None)
         {
@@ -300,11 +300,11 @@ public class StorageController : MonoBehaviour
 
         if (from == StorageArea.Bag && to == StorageArea.Storage)
         {
-            DropBagToStorage(index, origin);
+            DropBagToStorage(index, origin, rotated);
         }
         else if (from == StorageArea.Storage && to == StorageArea.Storage)
         {
-            DropStorageToStorage(index, origin);
+            DropStorageToStorage(index, origin, rotated);
         }
         else if (from == StorageArea.Storage && to == StorageArea.Bag)
         {
@@ -315,7 +315,7 @@ public class StorageController : MonoBehaviour
     }
 
     // 가방 뭉치(N개) → 창고 칸: TryPlace로 놓은 개수 P만큼 가방에서 Remove P번.
-    private void DropBagToStorage(int index, Vector2Int origin)
+    private void DropBagToStorage(int index, Vector2Int origin, bool rotated)
     {
         IInventory inventory = InventoryProvider.Current;
         if (inventory == null || index < 0 || index >= bagSnapshot.Count || bagSnapshot[index] == null)
@@ -325,7 +325,7 @@ public class StorageController : MonoBehaviour
 
         ItemData item = bagSnapshot[index];
         int count = bagCounts[index];
-        int placed = storage.TryPlace(item, count, origin);
+        int placed = storage.TryPlace(item, count, origin, rotated);
         if (placed <= 0)
         {
             ShowStatus(cannotPlaceMessage);
@@ -356,7 +356,7 @@ public class StorageController : MonoBehaviour
     }
 
     // 창고 뭉치 → 창고 칸: TryMove(통째로 이동, 같은 아이템 위면 여유만큼 합침). 같은 자리면 아무 일도 없다.
-    private void DropStorageToStorage(int index, Vector2Int origin)
+    private void DropStorageToStorage(int index, Vector2Int origin, bool rotated)
     {
         if (index < 0 || index >= storageSnapshot.Count)
         {
@@ -364,12 +364,12 @@ public class StorageController : MonoBehaviour
         }
 
         StoredItem stored = storageSnapshot[index];
-        if (stored.origin == origin)
+        if (stored.origin == origin && stored.rotated == rotated)
         {
             return;
         }
 
-        if (!storage.TryMove(stored.origin, origin))
+        if (!storage.TryMove(stored.origin, origin, rotated))
         {
             ShowStatus(cannotPlaceMessage);
             return;
@@ -548,7 +548,8 @@ public class StorageController : MonoBehaviour
                 label = ItemName(stored.item),
                 icon = stored.item != null ? stored.item.icon : null,
                 origin = stored.origin,
-                size = StorageGridLayout.SizeOf(stored.item),
+                size = StorageGridLayout.SizeOf(stored.item, stored.rotated),
+                rotated = stored.rotated,
                 count = stored.count
             });
         }

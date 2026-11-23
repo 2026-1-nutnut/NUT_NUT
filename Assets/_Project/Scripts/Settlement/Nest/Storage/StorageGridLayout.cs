@@ -15,6 +15,13 @@ public static class StorageGridLayout
         return new Vector2Int(Mathf.Max(1, item.iconSize.x), Mathf.Max(1, item.iconSize.y));
     }
 
+    // 회전하면 가로·세로가 바뀐다.
+    public static Vector2Int SizeOf(ItemData item, bool rotated)
+    {
+        Vector2Int size = SizeOf(item);
+        return rotated ? new Vector2Int(size.y, size.x) : size;
+    }
+
     public static bool Fits(HashSet<Vector2Int> occupied, Vector2Int origin, Vector2Int size, int columns, int rows)
     {
         if (origin.x < 0 || origin.y < 0 || origin.x + size.x > columns || origin.y + size.y > rows)
