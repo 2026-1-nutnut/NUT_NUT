@@ -18,10 +18,6 @@ public static class ShopSceneSetup_TEMP
     private const string InventoryPanelPath = "Assets/_Project/Prefabs/UI/InventoryPanel.prefab";
     private const string EventSystemPath = "Assets/_Project/Prefabs/Common/EventSystem.prefab";
 
-    // 총명님 타입은 컴파일 의존 없이 이름으로만 찾는다(상점 코드는 IInventory만 사용).
-    private const string PlayerInventoryTypeName = "PlayerInventory, Assembly-CSharp";
-    private const string InventoryUiTypeName = "InventoryUI, Assembly-CSharp";
-
     private static Font font;
 
     [MenuItem("NutNut/Town/Setup Shop (TEMP)")]
@@ -146,23 +142,6 @@ public static class ShopSceneSetup_TEMP
         PlaceLeft("Nest_TEMP");
         PlaceLeft("InteractPoint_Nest");
 
-        // 인벤토리 공급(TEMP). 상점 코드는 InventoryProvider.Current로만 접근한다.
-        GameObject playerInventoryObject = GameObject.Find("PlayerInventory_TEMP");
-        if (playerInventoryObject == null)
-        {
-            playerInventoryObject = new GameObject("PlayerInventory_TEMP");
-            Undo.RegisterCreatedObjectUndo(playerInventoryObject, "Create PlayerInventory_TEMP");
-            System.Type inventoryType = System.Type.GetType(PlayerInventoryTypeName);
-            if (inventoryType != null)
-            {
-                playerInventoryObject.AddComponent(inventoryType);
-            }
-            else
-            {
-                Debug.LogWarning("[ShopSetup_TEMP] PlayerInventory 타입을 찾지 못했습니다.");
-            }
-        }
-
         GameObject grantObject = GameObject.Find("ShopDebugGrant_TEMP");
         if (grantObject == null)
         {
@@ -194,8 +173,7 @@ public static class ShopSceneSetup_TEMP
             Undo.RegisterCreatedObjectUndo(instance, "Create EventSystem");
         }
 
-        System.Type playerInventoryType = System.Type.GetType(PlayerInventoryTypeName);
-        SetupInventoryCanvas(playerInventoryType != null ? playerInventoryObject.GetComponent(playerInventoryType) : null);
+        SetupInventoryCanvas();
         ShopView_TEMP view = SetupShopCanvas();
 
         GameObject controllerObject = GameObject.Find("ShopController");
@@ -244,7 +222,7 @@ public static class ShopSceneSetup_TEMP
         go.transform.position = new Vector3(-p.x, p.y, p.z);
     }
 
-    private static void SetupInventoryCanvas(Component playerInventory)
+    private static void SetupInventoryCanvas()
     {
         GameObject canvasObject = GameObject.Find("InventoryCanvas");
         if (canvasObject == null)
@@ -252,24 +230,12 @@ public static class ShopSceneSetup_TEMP
             canvasObject = CreateCanvas("InventoryCanvas", 20);
         }
 
-        Transform existing = canvasObject.transform.Find("InventoryPanel");
-        GameObject panel = existing != null ? existing.gameObject : null;
-        if (panel == null)
-        {
-            var prefab = Load<GameObject>(InventoryPanelPath);
-            panel = (GameObject)PrefabUtility.InstantiatePrefab(prefab, canvasObject.transform);
-            Undo.RegisterCreatedObjectUndo(panel, "Create InventoryPanel");
-        }
+        if (canvasObject.transform.Find("InventoryPanel") != null)
+            return;
 
-        // 프리팹은 수정하지 않고 인스턴스 오버라이드로 연결한다.
-        System.Type inventoryUiType = System.Type.GetType(InventoryUiTypeName);
-        Component inventoryUi = inventoryUiType != null ? panel.GetComponentInChildren(inventoryUiType, true) : null;
-        if (inventoryUi != null)
-        {
-            var so = new SerializedObject(inventoryUi);
-            so.FindProperty("playerInventory").objectReferenceValue = playerInventory;
-            so.ApplyModifiedPropertiesWithoutUndo();
-        }
+        var prefab = Load<GameObject>(InventoryPanelPath);
+        var panel = (GameObject)PrefabUtility.InstantiatePrefab(prefab, canvasObject.transform);
+        Undo.RegisterCreatedObjectUndo(panel, "Create InventoryPanel");
     }
 
     private static GameObject CreateCanvas(string objectName, int sortingOrder)

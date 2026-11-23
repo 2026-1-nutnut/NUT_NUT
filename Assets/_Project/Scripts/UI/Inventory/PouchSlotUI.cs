@@ -2,7 +2,8 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 
-public sealed class PouchSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+public sealed class PouchSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler,
+    IPointerEnterHandler, IPointerExitHandler
 {
     [SerializeField] private Image background;
     [SerializeField] private Text itemLabel;
@@ -60,6 +61,10 @@ public sealed class PouchSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler
     {
         if (pointer.button == PointerEventData.InputButton.Left && owner != null) owner.EndItemDrag(pointer);
     }
+
+    public void OnPointerEnter(PointerEventData pointer) => owner?.ShowItemDetails(DisplayedItem, 1, pointer);
+
+    public void OnPointerExit(PointerEventData pointer) => owner?.HideItemDetails();
 
     public void Refresh(PlayerInventory inventory)
     {

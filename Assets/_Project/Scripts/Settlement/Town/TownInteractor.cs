@@ -6,39 +6,47 @@ using UnityEngine.InputSystem;
 // 물리 트리거 이벤트에 의존하지 않고 transform 위치만 쓴다(나중에 플레이어를 교체해도 그대로 쓸 수 있다).
 public class TownInteractor : MonoBehaviour
 {
+    [SerializeField] private PlayerInteractor itemPickup;
     private TownInteractable current;
+    private InventoryToggle inventoryToggle;
 
     public TownInteractable Current => current;
 
     public event Action<TownInteractable> OnCurrentChanged;
 
+    private void Start() => inventoryToggle = FindFirstObjectByType<InventoryToggle>();
+
     private void Update()
     {
-        bool locked = TownInputLock.IsLocked;
-        SetCurrent(locked ? null : FindNearest());
+        bool locked = TownInputLock.IsLocked || SettingsController.IsOpen ||
+            (inventoryToggle != null && inventoryToggle.IsVisible);
+        float stationDistance = 0f;
+        TownInteractable station = locked ? null : FindNearest(out stationDistance);
+        bool pickupSelected = itemPickup != null && itemPickup.SelectNearbyPickup(stationDistance);
+        SetCurrent(pickupSelected ? null : station);
 
-        if (locked || current == null)
-        {
-            return;
-        }
+        if (locked) return;
 
         Keyboard keyboard = Keyboard.current;
-        if (keyboard != null && keyboard.eKey.wasPressedThisFrame)
+        if (keyboard != null && keyboard.eKey.wasPressedThisFrame &&
+            !keyboard.iKey.wasPressedThisFrame && !keyboard.escapeKey.wasPressedThisFrame)
         {
-            current.Interact();
+            if (pickupSelected) itemPickup.StartSelectedPickup();
+            else current?.Interact();
         }
     }
 
     private void OnDisable()
     {
+        if (itemPickup != null) itemPickup.SelectNearbyPickup(0f);
         SetCurrent(null);
     }
 
-    private TownInteractable FindNearest()
+    private TownInteractable FindNearest(out float bestSqr)
     {
         Vector3 origin = transform.position;
         TownInteractable best = null;
-        float bestSqr = float.MaxValue;
+        bestSqr = float.PositiveInfinity;
 
         var all = TownInteractable.All;
         for (int i = 0; i < all.Count; i++)

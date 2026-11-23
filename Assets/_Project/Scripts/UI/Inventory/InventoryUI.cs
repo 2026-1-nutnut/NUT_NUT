@@ -5,7 +5,7 @@ public sealed class InventoryUI : MonoBehaviour
     [SerializeField] private PlayerInventory playerInventory;
     [SerializeField] private BagGridUI bagGrid;
     [SerializeField] private PouchSlotUI pouchSlot;
-    [SerializeField] private Vector2 preferredPanelSize = new Vector2(744f, 504f);
+    [SerializeField] private Vector2 preferredPanelSize = new Vector2(888f, 664f);
     private PlayerInventory subscribedInventory;
 
     public PlayerInventory Inventory => playerInventory != null ? playerInventory : InventoryProvider.Current as PlayerInventory;

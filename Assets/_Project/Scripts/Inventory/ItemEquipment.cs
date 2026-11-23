@@ -14,6 +14,9 @@ public sealed class ItemEquipment : MonoBehaviour
     private GameObject footwear;
     private float travelled;
 
+    private PlayerInventory SessionInventory =>
+        inventory is PlayerInventory playerInventory && playerInventory.IsSessionInventory ? playerInventory : null;
+
     public ItemEquipmentProfile Equipped { get; private set; }
     public IReadOnlyList<ItemEquipmentProfile> Profiles => profiles ?? Array.Empty<ItemEquipmentProfile>();
     public float SpeedMultiplier => Equipped != null ? Equipped.speedMultiplier : 1f;
@@ -43,10 +46,30 @@ public sealed class ItemEquipment : MonoBehaviour
 
     private void BindInventory(IInventory current)
     {
-        if (inventory != null) inventory.OnInventoryChanged -= ValidateEquipment;
+        var previousSession = SessionInventory;
+        if (previousSession != null)
+            previousSession.OnFootwearChanged -= RefreshSessionFootwear;
+        else if (inventory != null)
+            inventory.OnInventoryChanged -= ValidateEquipment;
+
         inventory = current;
+        var session = SessionInventory;
+        if (session != null)
+        {
+            session.OnFootwearChanged += RefreshSessionFootwear;
+            RefreshSessionFootwear();
+            return;
+        }
+
         if (inventory != null) inventory.OnInventoryChanged += ValidateEquipment;
-        ValidateEquipment();
+        if (previousSession != null) Unequip();
+        else ValidateEquipment();
+    }
+
+    private void RefreshSessionFootwear()
+    {
+        TrySelectProfile(SessionInventory?.EquippedFootwear, out ItemEquipmentProfile profile);
+        if (Equipped != profile) SetEquipment(profile);
     }
 
     private bool Owns(ItemData item)
@@ -87,15 +110,21 @@ public sealed class ItemEquipment : MonoBehaviour
     public bool TryEquip(ItemData item)
     {
         if (!TrySelectProfile(item, out ItemEquipmentProfile selected)) return false;
-        if (Equipped == selected) return true;
-        SetEquipment(selected);
+        var session = SessionInventory;
+        if (session != null)
+            session.SetEquippedFootwear(item);
+        else if (Equipped != selected)
+            SetEquipment(selected);
         return true;
     }
 
     public void Unequip()
     {
-        if (Equipped == null && footwear == null) return;
-        SetEquipment(null);
+        var session = SessionInventory;
+        if (session != null)
+            session.SetEquippedFootwear(null);
+        else if (Equipped != null || footwear != null)
+            SetEquipment(null);
     }
 
     private void SetEquipment(ItemEquipmentProfile profile)

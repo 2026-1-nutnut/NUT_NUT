@@ -24,13 +24,13 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     public void OnPointerEnter(PointerEventData pointer)
     {
         if (owner == null) return;
-        owner.ShowItemDetails(Item);
+        owner.ShowItemDetails(Item, DisplayedStackCount, pointer);
         if (!owner.IsDragging) SetHover(true);
     }
     public void OnPointerExit(PointerEventData pointer)
     {
         if (owner == null) return;
-        owner.ShowItemDetails(null);
+        owner.HideItemDetails();
         if (!owner.IsDragging) SetHover(false);
     }
     private void SetHover(bool hover)

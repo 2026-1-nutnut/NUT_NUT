@@ -47,7 +47,7 @@ public static class InventoryLayoutBuilder_TEMP
             Clear(pouch.transform); Clear(bags.transform); Clear(shoes.transform);
             var tabs = outer.Find("Equipment Tabs");
             if (tabs != null) Object.DestroyImmediate(tabs.gameObject);
-            frame.sizeDelta = new Vector2(720, 488);
+            frame.sizeDelta = new Vector2(864, 640);
             frame.anchoredPosition = Vector2.zero;
             frame.GetComponent<Image>().sprite = rounded;
             frame.GetComponent<Image>().type = Image.Type.Sliced;
@@ -62,7 +62,7 @@ public static class InventoryLayoutBuilder_TEMP
             shadow.GetComponent<Image>().sprite = rounded;
             shadow.GetComponent<Image>().type = Image.Type.Sliced;
             shadow.GetComponent<Image>().color = new Color(.25f,.31f,.20f,.18f);
-            Set(ui, "preferredPanelSize", new Vector2(744, 504));
+            Set(ui, "preferredPanelSize", new Vector2(888, 664));
 
             ImageAt("HeaderPill", frame, 20, 12, 152, 36, InventoryTheme.Button);
             var leaf = ImageAt("LeafOne", frame, 31, 20, 11, 20, InventoryTheme.Valid, false);
@@ -70,39 +70,31 @@ public static class InventoryLayoutBuilder_TEMP
             var leafTwo = ImageAt("LeafTwo", frame, 41, 20, 8, 15, new Color(.50f,.69f,.43f), false);
             leafTwo.transform.localEulerAngles = new Vector3(0,0,30);
             Label("Title", frame, "소지품", 24, 58, 11, 112, 38, Ink);
-            Label("Subtitle", frame, "칸 밖 드래그로 버리기 · R 회전", 16, 192, 18, 368, 26, Muted);
-            var close = ButtonAt("Close", frame, "닫기  Esc", 588, 14, 112, 32);
+            Label("Subtitle", frame, "R 회전", 16, 192, 18, 112, 26, Muted);
+            var close = ButtonAt("Close", frame, "닫기  Esc", 728, 14, 112, 32);
             var toggle = root.GetComponentInChildren<InventoryToggle>(true);
             if (toggle != null) UnityEventTools.AddPersistentListener(close.onClick, toggle.Close);
-            var details = ImageAt("ItemInfoPanel", frame, 364, 200, 336, 280, InventoryTheme.Card).rectTransform;
-            Border(details);
-            ImageAt("IconWell", details, 16, 16, 72, 72, new Color(.79f,.85f,.72f));
-            var detailIcon = Icon("DetailIcon", details, 20, 20, 64, 64);
-            var detailTitle = Label("DetailTitle", details, "아이템 정보", 20, 104, 16, 216, 54, Ink);
-            var detailMeta = Label("DetailMeta", details, "마우스를 올려 확인", 16, 104, 72, 216, 24, Muted);
-            var detail = Label("ItemDetails", details, "아이템에 마우스를 올려 확인", 16, 16, 104, 304, 88, Ink);
-            ImageAt("FeedbackPill", details, 12, 202, 312, 58, new Color(.87f,.93f,.79f));
-            var feedback = Label("DropFeedback", details, "위 슬롯에 놓기 · 장비 착용\n칸 밖에 놓기 · 묶음 버리기", 16, 24, 206, 288, 50, Ink);
+            var feedback = Label("DropFeedback", frame, string.Empty, 16, 112, 610, 640, 24, Ink);
             feedback.alignment = TextAnchor.MiddleLeft;
 
             var pocket = (RectTransform)pouch.transform;
-            MakeCard(pocket, frame, 20, "볼주머니");
+            MakeCard(pocket, frame, 24, "볼주머니");
             pocket.GetComponent<Image>().color = InventoryTheme.Pocket;
             var pocketIcon = Icon("ItemIcon", pocket, 12, 38, 48, 48);
-            var pocketName = Label("ItemName", pocket, "비어 있어요", 18, 72, 36, 132, 28, Ink);
-            var pocketStatus = Label("Capacity", pocket, "0 / 1", 16, 72, 66, 132, 24, Muted);
+            var pocketName = Label("ItemName", pocket, "비어 있어요", 18, 72, 36, 180, 28, Ink);
+            var pocketStatus = Label("Capacity", pocket, "0 / 1", 16, 72, 66, 180, 24, Muted);
             Set(pouch, "background", pocket.GetComponent<Image>());
             Set(pouch, "itemLabel", pocketName); Set(pouch, "itemIcon", pocketIcon);
             Set(pouch, "statusLabel", pocketStatus); Set(pouch, "dropArea", pocket);
             Set(pouch, "emptyColor", InventoryTheme.Pocket); Set(pouch, "occupiedColor", InventoryTheme.Item);
 
             var bag = (RectTransform)bags.transform;
-            MakeCard(bag, frame, 252, "착용 가방");
+            MakeCard(bag, frame, 300, "착용 가방");
             bag.GetComponent<Image>().color = InventoryTheme.Bag;
             var bagIcon = Icon("EquippedIcon", bag, 12, 38, 48, 48);
-            var bagName = Label("EquippedName", bag, "미착용", 18, 72, 36, 132, 28, Ink);
-            var bagSize = Label("Capacity", bag, "", 16, 72, 66, 132, 24, Muted);
-            var bagUnequip = ButtonAt("Unequip", bag, "벗기", 158, 8, 46, 26);
+            var bagName = Label("EquippedName", bag, "미착용", 18, 72, 36, 180, 28, Ink);
+            var bagSize = Label("Capacity", bag, "", 16, 72, 66, 180, 24, Muted);
+            var bagUnequip = ButtonAt("Unequip", bag, "벗기", 206, 8, 46, 26);
             Set(bags, "equippedIcon", bagIcon); Set(bags, "equippedName", bagName);
             Set(bags, "capacity", bagSize); Set(bags, "status", feedback);
             Set(bags, "unequip", bagUnequip); Set(bags, "dropArea", bag);
@@ -114,30 +106,32 @@ public static class InventoryLayoutBuilder_TEMP
             definitions.ApplyModifiedPropertiesWithoutUndo();
 
             var shoe = (RectTransform)shoes.transform;
-            MakeCard(shoe, frame, 484, "착용 신발");
+            MakeCard(shoe, frame, 576, "착용 신발");
             shoe.GetComponent<Image>().color = InventoryTheme.Shoes;
             var shoeIcon = Icon("EquippedIcon", shoe, 12, 38, 48, 48);
-            var shoeName = Label("EquippedName", shoe, "미착용", 18, 72, 36, 132, 28, Ink);
-            var effect = Label("Effect", shoe, "기본 효과", 16, 72, 66, 132, 24, Muted);
-            var shoeUnequip = ButtonAt("Unequip", shoe, "벗기", 158, 8, 46, 26);
+            var shoeName = Label("EquippedName", shoe, "미착용", 18, 72, 36, 180, 28, Ink);
+            var effect = Label("Effect", shoe, "기본 효과", 16, 72, 66, 180, 24, Muted);
+            var shoeUnequip = ButtonAt("Unequip", shoe, "벗기", 206, 8, 46, 26);
             Set(shoes, "equippedIcon", shoeIcon); Set(shoes, "equippedName", shoeName);
             Set(shoes, "equippedEffect", effect); Set(shoes, "unequipButton", shoeUnequip);
             Set(shoes, "statusLabel", feedback); Set(shoes, "dropArea", shoe);
 
-            Label("BagHeading", frame, "가방 수납", 18, 20, 170, 160, 26, Ink);
-            var capacity = Label("Capacity", frame, "0 / 24 칸", 16, 192, 172, 156, 24, Muted);
+            Label("BagHeading", frame, "가방 수납", 18, 112, 192, 160, 26, Ink);
+            var capacity = Label("Capacity", frame, "0 / 24 칸", 16, 572, 194, 180, 24, Muted);
             capacity.alignment = TextAnchor.UpperRight;
-            var area = ImageAt("BagArea_TEMP", frame, 20, 200, 328, 280, new Color(.85f,.90f,.77f)).rectTransform;
+            var area = ImageAt("BagArea_TEMP", frame, 112, 225, 640, 382, new Color(.85f,.90f,.77f)).rectTransform;
             Border(area);
             grid.transform.SetParent(area, false);
-            Place((RectTransform)grid.transform, 12, 7, 303.24f, 111.84f);
-            Set(grid, "spacing", new Vector2(3, 3));
-            Set(grid, "maxDisplaySize", new Vector2(312, 270));
+            Place((RectTransform)grid.transform, 12, 8, 586, 216);
+            var layout = grid.GetComponent<GridLayoutGroup>();
+            layout.cellSize = new Vector2(68, 68);
+            layout.spacing = new Vector2(6, 6);
+            Set(grid, "cellSize", layout.cellSize);
+            Set(grid, "spacing", layout.spacing);
+            Set(grid, "maxDisplaySize", new Vector2(616, 366));
             Set(grid, "pouchSlot", pouch); Set(grid, "bagEquipment", bags); Set(grid, "footwearEquipment", shoes);
             Set(grid, "worldDropper", dropper);
             Set(grid, "capacityLabel", capacity); Set(grid, "interactionLabel", feedback);
-            Set(grid, "detailLabel", detail);
-            Set(grid, "detailTitle", detailTitle); Set(grid, "detailMeta", detailMeta); Set(grid, "detailIcon", detailIcon);
             foreach (var t in new[] { pocket, bag, shoe }) t.gameObject.SetActive(true);
             PrefabUtility.SaveAsPrefabAsset(root, path);
         }
@@ -200,7 +194,7 @@ public static class InventoryLayoutBuilder_TEMP
     }
     private static void MakeCard(RectTransform r,Transform frame,float x,string title)
     {
-        r.SetParent(frame,false);Place(r,x,60,216,100);
+        r.SetParent(frame,false);Place(r,x,64,264,108);
         var i=r.GetComponent<Image>() ?? r.gameObject.AddComponent<Image>();i.sprite=rounded;i.type=Image.Type.Sliced;i.pixelsPerUnitMultiplier=3f;i.enabled=true;i.color=Card;Border(r);
         Label("Heading",r,title,16,12,8,140,26,Ink);
     }
