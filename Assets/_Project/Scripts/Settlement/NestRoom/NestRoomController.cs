@@ -41,6 +41,13 @@ public class NestRoomController : MonoBehaviour
         if (MoveTo(townReturnPoint))
         {
             insideNest = false;
+            // 나온 자리가 들어가기 지점 안이어도, 그 자리를 한 번 벗어나기 전에는 안내(E)가 뜨지 않게 한다.
+            TownInteractor interactor = player != null ? player.GetComponent<TownInteractor>() : null;
+            if (interactor != null)
+            {
+                interactor.SuppressUntilExit(townNestInteractable);
+            }
+
             Debug.Log("[NestRoom] Exit nest", this);
         }
     }

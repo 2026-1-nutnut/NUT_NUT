@@ -8,6 +8,7 @@ using UnityEngine.InputSystem;
 public class TownInteractor : MonoBehaviour
 {
     private TownInteractable current;
+    private TownInteractable suppressed;
 
     public TownInteractable Current => current;
 
@@ -54,16 +55,26 @@ public class TownInteractor : MonoBehaviour
             }
 
             float verticalRange = candidate.VerticalRange;
-            if (verticalRange > 0f && Mathf.Abs(feetY - candidate.transform.position.y) > verticalRange)
-            {
-                continue;
-            }
+            bool heightOk = verticalRange <= 0f || Mathf.Abs(feetY - candidate.transform.position.y) <= verticalRange;
 
             Vector3 delta = candidate.transform.position - origin;
             delta.y = 0f;
             float sqr = delta.sqrMagnitude;
             float radius = candidate.Radius;
-            if (sqr <= radius * radius && sqr < bestSqr)
+            bool inRange = heightOk && sqr <= radius * radius;
+
+            // 억제 중인 지점: 범위 안에 있는 동안은 건너뛰고, 한 번 범위 밖으로 나가면 억제를 푼다.
+            if (candidate == suppressed)
+            {
+                if (inRange)
+                {
+                    continue;
+                }
+
+                suppressed = null;
+            }
+
+            if (inRange && sqr < bestSqr)
             {
                 best = candidate;
                 bestSqr = sqr;
@@ -71,6 +82,12 @@ public class TownInteractor : MonoBehaviour
         }
 
         return best;
+    }
+
+    // 이 지점은 플레이어가 범위 밖으로 한 번 나갈 때까지 후보에서 뺀다(둥지에서 나온 직후 안내가 바로 뜨지 않게).
+    public void SuppressUntilExit(TownInteractable interactable)
+    {
+        suppressed = interactable;
     }
 
     private void SetCurrent(TownInteractable next)

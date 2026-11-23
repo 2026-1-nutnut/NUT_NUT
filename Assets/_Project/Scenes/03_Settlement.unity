@@ -25779,7 +25779,7 @@ SphereCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Radius: 1
+  m_Radius: 0.5
   m_Center: {x: 0, y: 0, z: 0}
 --- !u!114 &1617089011
 MonoBehaviour:
@@ -25794,7 +25794,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TownInteractable
   label: "\uB4E4\uC5B4\uAC00\uAE30"
-  interactRadius: 1
+  interactRadius: 0.5
   verticalRange: 1
   onInteract:
     m_PersistentCalls:
