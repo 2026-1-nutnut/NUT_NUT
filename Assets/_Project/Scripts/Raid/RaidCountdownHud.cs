@@ -18,17 +18,12 @@ public sealed class RaidCountdownHud : MonoBehaviour
 
     private void Awake()
     {
-        var hud = new GameObject("Raid Countdown Canvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+        var hud = new GameObject("Raid Countdown Canvas", typeof(RectTransform), typeof(Canvas));
         hud.transform.SetParent(transform, false);
         canvas = hud.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 100;
         canvas.enabled = false;
-
-        var scaler = hud.GetComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
-        scaler.matchWidthOrHeight = 0.5f;
 
         var background = new GameObject("Timer Plate", typeof(RectTransform), typeof(Image));
         panel = background.GetComponent<RectTransform>();
@@ -71,11 +66,15 @@ public sealed class RaidCountdownHud : MonoBehaviour
             canvas.enabled = true;
         }
 
-        float inset = (Screen.height - Screen.safeArea.yMax) / Mathf.Max(canvas.scaleFactor, 0.01f);
+        // Keep the digits legible in a small docked Game view as well as in a full-size window.
+        float scale = Mathf.Max(0.67f, Mathf.Sqrt(Screen.width / 1920f * (Screen.height / 1080f)));
+        if (!Mathf.Approximately(scale, canvas.scaleFactor))
+            canvas.scaleFactor = scale;
+        float inset = 16f + (Screen.height - Screen.safeArea.yMax) / scale;
         if (!Mathf.Approximately(inset, topInset))
         {
             topInset = inset;
-            panel.anchoredPosition = Vector2.down * (16f + inset);
+            panel.anchoredPosition = Vector2.down * inset;
         }
 
         int remaining = (int)System.Math.Ceiling(System.Math.Max(0d, deadline - now));

@@ -848,7 +848,8 @@ public sealed partial class NpcBrain : MonoBehaviour
         noisePanelValue ??= new GUIStyle(noisePanelLabel) { fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleRight };
         noisePanelTitle ??= new GUIStyle(noisePanelLabel) { fontStyle = FontStyle.Bold, fontSize = 15 };
         float innerWidth = width - 2f * margin;
-        var panel = new Rect(safeArea.xMax - width - margin, Screen.height - safeArea.yMax + margin, width, 178f);
+        float top = Screen.height - safeArea.yMax + (safeArea.width < 660f ? 48f : margin);
+        var panel = new Rect(safeArea.xMax - width - margin, top, width, 178f);
         GUI.Box(panel, GUIContent.none);
         GUI.BeginGroup(panel);
         GUI.Label(new Rect(margin, 7f, innerWidth, 24f), "소음 디버그", noisePanelTitle);
