@@ -183,20 +183,18 @@ public static class NpcSandboxSetup_TEMP
                 }
             }
             if (!placed) { log.AppendLine("no reachable floor point for " + def.Room + "/" + def.Id); continue; }
-            var look = def.FaceAway ? stand + axis * 2f + Vector3.up * 1.2f : new Vector3(fb.center.x, rb.min.y + 1.2f, fb.center.z);
+            Vector3 facing = def.FaceAway ? (furniture != null ? furniture.forward : axis) : fb.center - stand;
             var go = new GameObject("Spot_" + def.Id, typeof(ActivitySpot));
             go.transform.SetParent(zone.transform, true);
             go.transform.position = stand;
             var activity = go.GetComponent<ActivitySpot>();
-            activity.Configure(def.Id, def.Anim, def.Pose, look, new Vector2(def.Min, def.Max), def.Effects, def.Cooldown, def.Chain);
-            if (furniture != null)
+            activity.Configure(def.Id, def.Anim, def.Pose, new Vector2(def.Min, def.Max), def.Effects, def.Cooldown, def.Chain);
+            Vector3 posePosition = stand;
+            if (furniture != null && def.Pose == NpcPosture.Sit)
             {
-                bool seated = def.Pose == NpcPosture.Sit;
-                var facing = def.FaceAway ? furniture.forward : fb.center - stand;
-                facing.y = 0f;
                 float seatHeight = def.Id == "Toilet" ? 0.43f : 0.45f;
-                var seat = new Vector3(fb.center.x, (zone.Floor == 1 ? family : openplan).transform.position.y + seatHeight, fb.center.z);
-                if (seated && (def.Furniture.Contains("Desk") || def.Furniture.Contains("Dining")))
+                posePosition = new Vector3(fb.center.x, (zone.Floor == 1 ? family : openplan).transform.position.y + seatHeight, fb.center.z);
+                if (def.Furniture.Contains("Desk") || def.Furniture.Contains("Dining"))
                 {
                     float closest = float.PositiveInfinity;
                     foreach (var chair in (zone.Floor == 1 ? family : openplan).GetComponentsInChildren<Renderer>())
@@ -207,13 +205,21 @@ public static class NpcSandboxSetup_TEMP
                         float distance = (center - fb.center).sqrMagnitude;
                         if (distance >= closest) continue;
                         closest = distance;
-                        furniture = chair.transform;
                         facing = chair.transform.forward;
-                        seat = new Vector3(center.x, (zone.Floor == 1 ? family : openplan).transform.position.y + 0.49f, center.z);
+                        posePosition = new Vector3(center.x, (zone.Floor == 1 ? family : openplan).transform.position.y + 0.49f, center.z);
                     }
                 }
-                activity.SetFurniturePose(furniture, facing.normalized, seat, seated);
             }
+            else if (def.Pose == NpcPosture.Lie)
+                posePosition = new Vector3(fb.center.x, Mathf.Lerp(fb.min.y, fb.max.y, 0.55f), fb.center.z);
+
+            var pose = new GameObject("Anim_" + def.Id).transform;
+            pose.SetParent(zone.transform, true);
+            pose.position = posePosition;
+            facing.y = 0f;
+            if (facing.sqrMagnitude > 0.0001f)
+                pose.rotation = Quaternion.LookRotation(facing, Vector3.up);
+            activity.SetAnimationSpot(pose);
             spotCount++;
         }
 

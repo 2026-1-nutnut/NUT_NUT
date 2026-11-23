@@ -1357,26 +1357,29 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 50e0ab84a28277a41a02177aebf16254, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NpcBrain
+  alertLevel: 1
   squirrel: {fileID: 1555002441}
   sightRange: 13
   sightAngle: 130
   sneakSightFactor: 0.65
   proximitySense: 1.2
   noticeTime: 1
+  noticeCue: {fileID: 8300000, guid: fc4f40d1d7be9bd4a90b1447df9e12c2, type: 3}
   postCatchCalm: 8
   lostSightDelay: 1.5
-  searchDuration: 3.5
-  searchWalkRange: 4
+  searchDuration: 5
+  searchApproachTime: 6
+  searchWalkRange: 3.5
   chaseSpeed: 2.8
-  attackRange: 2
+  attackRange: 1.5
   grabMaxHeight: 2.1
-  grabRadius: 0.5
-  grabWindup: 0.15
-  grabStrike: 0.35
-  attackDuration: 0.75
-  attackCooldown: 0.4
+  grabRadius: 0.12
+  grabWindup: 0.4
+  grabStrike: 0.18
+  grabRecovery: 0.75
+  grabCue: {fileID: 8300000, guid: 642f3da8f5fb1f944a8356fed352c76c, type: 3}
   lungeSpeed: 3.4
-  leadTime: 0.3
+  leadTime: 0.12
   hearingRange: 14
   hearingThreshold: 1.5
   runThreshold: 6
@@ -12936,7 +12939,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerNoiseEmitter
   pickupScale: 1
-  footstepScale: 0.08
+  footstepScale: 3.5
+  sneakFootstepMultiplier: 0.55
   showDebugHud: 0
 --- !u!1 &1555464318
 GameObject:
