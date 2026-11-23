@@ -25,7 +25,6 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
 
     private GameObject canvasRoot;
     private CanvasGroup menu;
-    private Image menuShade;
     private Button startButton;
     private Button settingsButton;
     private GameObject previousSelection;
@@ -41,9 +40,8 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
     private float previousTimeScale;
     private CursorLockMode previousCursorLock;
     private bool previousCursorVisible;
-    private TitleCinematicView cinematic;
-    private TitleScreenFade cinematicFade;
-    private Coroutine cinematicRoutine;
+    private TitleScreenFade transitionFade;
+    private Coroutine transitionRoutine;
     private Func<bool> requestSceneStart;
     private SceneLoader sceneLoader;
 
@@ -60,15 +58,15 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
 
     private void OnDisable()
     {
-        if (cinematicRoutine != null)
+        if (transitionRoutine != null)
         {
-            StopCoroutine(cinematicRoutine);
-            cinematicRoutine = null;
+            StopCoroutine(transitionRoutine);
+            transitionRoutine = null;
         }
-        if (cinematicFade != null)
+        if (transitionFade != null)
         {
-            cinematicFade.Cancel();
-            cinematicFade = null;
+            transitionFade.Cancel();
+            transitionFade = null;
         }
         if (canvasRoot != null) SetVisible(false);
     }
@@ -112,11 +110,11 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
 
         HasRequestedStart = true;
         StartRequestCount++;
-        cinematicFade = TitleScreenFade.Begin();
+        transitionFade = TitleScreenFade.Begin();
         startButton.interactable = false;
         SyncModalInput();
         PlaySelectionSound();
-        cinematicRoutine = StartCoroutine(PlayStartCinematic());
+        transitionRoutine = StartCoroutine(TransitionToGame(transitionFade));
         return true;
     }
 
@@ -126,28 +124,13 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         sceneLoader = loader;
     }
 
-    private IEnumerator PlayStartCinematic()
+    private IEnumerator TransitionToGame(TitleScreenFade fade)
     {
-        const float menuFadeDuration = 0.16f;
-        for (float elapsed = 0f; elapsed < menuFadeDuration; elapsed += Time.unscaledDeltaTime)
-        {
-            float alpha = 1f - Mathf.SmoothStep(0f, 1f, elapsed / menuFadeDuration);
-            menu.alpha = alpha;
-            menuShade.color = new Color(1f, 1f, 1f, alpha);
-            yield return null;
-        }
-        menu.alpha = 0f;
-        menuShade.color = Color.clear;
-        menu.gameObject.SetActive(false);
-
-        var fade = cinematicFade;
-        if (cinematic != null) yield return cinematic.Play(fade.SetOpacity);
-        else yield return fade.DipToBlack();
-        fade.SetOpacity(1f);
+        yield return fade.DipToBlack();
 
         // From here the overlay owns the transition and may outlive the title scene.
-        cinematicFade = null;
-        cinematicRoutine = null;
+        transitionFade = null;
+        transitionRoutine = null;
         if (sandboxPreview)
         {
             SetVisible(false);
@@ -165,7 +148,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
     private void RestoreAfterFailedStart()
     {
         if (this == null || !isActiveAndEnabled) return;
-        ResetStartPresentation();
+        ResetStartRequest();
         focusPending = true;
     }
 
@@ -214,7 +197,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
                     if (inventory.IsVisible) inventory.Close();
                 Time.timeScale = 0f;
             }
-            ResetStartPresentation();
+            ResetStartRequest();
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             previousSelection = eventSystem != null ? eventSystem.currentSelectedGameObject : null;
@@ -243,13 +226,9 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         if (music != null) music.Stop();
     }
 
-    private void ResetStartPresentation()
+    private void ResetStartRequest()
     {
         HasRequestedStart = false;
-        cinematic?.Reset();
-        menu.alpha = 1f;
-        menuShade.color = Color.white;
-        menu.gameObject.SetActive(true);
         startButton.interactable = true;
     }
 
@@ -306,13 +285,11 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
             var aspect = artwork.gameObject.AddComponent<AspectRatioFitter>();
             aspect.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
             aspect.aspectRatio = titleArtwork.rect.width / titleArtwork.rect.height;
-            cinematic = new TitleCinematicView(artwork, titleArtwork);
         }
         var shade = Rect("Menu Shade", backdrop, Vector2.zero, Vector2.zero);
         Stretch(shade);
         backdropGradient = CreateShade();
-        menuShade = Fill(shade, Color.white);
-        menuShade.sprite = backdropGradient;
+        Fill(shade, Color.white).sprite = backdropGradient;
 
         var panel = Rect("Title Menu", backdrop, new Vector2(500f, 530f), Vector2.zero);
         panel.anchorMin = panel.anchorMax = new Vector2(0.085f, 0.49f);
