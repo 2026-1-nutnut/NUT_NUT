@@ -8,7 +8,7 @@ public sealed class InventoryUI : MonoBehaviour
     [SerializeField] private Vector2 preferredPanelSize = new Vector2(744f, 504f);
     private PlayerInventory subscribedInventory;
 
-    public PlayerInventory Inventory => playerInventory;
+    public PlayerInventory Inventory => playerInventory != null ? playerInventory : InventoryProvider.Current as PlayerInventory;
 
     private void OnEnable()
     {
@@ -16,9 +16,8 @@ public sealed class InventoryUI : MonoBehaviour
         ConfigurePixelCanvas(canvas);
         Canvas.willRenderCanvases += FitToScreen;
         FitToScreen();
-        subscribedInventory = playerInventory;
-        if (subscribedInventory != null)
-            subscribedInventory.OnInventoryChanged += Refresh;
+        InventoryProvider.OnCurrentChanged += OnCurrentInventoryChanged;
+        SubscribeInventory(Inventory);
         Refresh();
     }
 
@@ -63,16 +62,33 @@ public sealed class InventoryUI : MonoBehaviour
     private void OnDisable()
     {
         Canvas.willRenderCanvases -= FitToScreen;
-        if (subscribedInventory != null)
+        InventoryProvider.OnCurrentChanged -= OnCurrentInventoryChanged;
+        SubscribeInventory(null);
+    }
+
+    private void OnCurrentInventoryChanged(IInventory _)
+    {
+        if (SubscribeInventory(Inventory)) Refresh();
+    }
+
+    private bool SubscribeInventory(PlayerInventory inventory)
+    {
+        if (ReferenceEquals(subscribedInventory, inventory)) return false;
+
+        if (!ReferenceEquals(subscribedInventory, null))
             subscribedInventory.OnInventoryChanged -= Refresh;
-        subscribedInventory = null;
+        subscribedInventory = inventory;
+        if (subscribedInventory != null)
+            subscribedInventory.OnInventoryChanged += Refresh;
+        return true;
     }
 
     public void Refresh()
     {
+        var inventory = Inventory;
         if (bagGrid != null)
-            bagGrid.Refresh(playerInventory);
+            bagGrid.Refresh(inventory);
         if (pouchSlot != null)
-            pouchSlot.Refresh(playerInventory);
+            pouchSlot.Refresh(inventory);
     }
 }
