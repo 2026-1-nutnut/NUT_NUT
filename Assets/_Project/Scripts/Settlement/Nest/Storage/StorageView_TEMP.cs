@@ -123,15 +123,15 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
         }
     }
 
-    // 잡은 위치를 새 크기 안에 두고(가로·세로 맞바꿈) 고스트와 아이콘을 돌린다.
+    // 물건의 중심을 고정한 채 돌린다(어디를 잡았든 물건 위치는 그대로, 가로·세로만 바뀐다).
+    // 잡은 지점은 포인터와의 상대 위치를 유지해 오프셋만 보정한다(패널 좌표는 y가 위로 커서 오프셋의 y는 음수다).
     private void ToggleDragRotation()
     {
+        float w = dragFootprint.x * cellSize;
+        float h = dragFootprint.y * cellSize;
+        dragGrabOffset = new Vector2(dragGrabOffset.x - (w - h) * 0.5f, dragGrabOffset.y + (h - w) * 0.5f);
         dragRotated = !dragRotated;
         dragFootprint = new Vector2Int(dragFootprint.y, dragFootprint.x);
-        // 패널 좌표는 y가 위로 커서 오프셋의 y는 음수다(왼쪽 위에서 아래로 내려간 거리).
-        dragGrabOffset = new Vector2(
-            Mathf.Clamp(-dragGrabOffset.y, 0f, dragFootprint.x * cellSize),
-            -Mathf.Clamp(dragGrabOffset.x, 0f, dragFootprint.y * cellSize));
         dragGhost.sizeDelta = new Vector2(dragFootprint.x * cellSize - 6f, dragFootprint.y * cellSize - 6f);
         if (dragGhostIcon != null)
         {
