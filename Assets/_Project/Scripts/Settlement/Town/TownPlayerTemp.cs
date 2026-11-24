@@ -49,6 +49,21 @@ public class TownPlayerTemp : MonoBehaviour
     private float nextDashTime;
     private Vector3 dashDirection = Vector3.forward;
 
+    // 이 시각(Time.time) 전까지는 점프 입력을 무시한다. 대화를 Space로 닫은 직후 점프가 나가지 않게 한다.
+    private static float jumpBlockedUntil;
+
+    // 지금부터 seconds 동안 점프 입력을 막는다. 이미 더 길게 막혀 있으면 그대로 둔다.
+    public static void BlockJump(float seconds)
+    {
+        jumpBlockedUntil = Mathf.Max(jumpBlockedUntil, Time.time + Mathf.Max(0f, seconds));
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetJumpBlock()
+    {
+        jumpBlockedUntil = 0f;
+    }
+
     private void Awake()
     {
         controller = GetComponent<CharacterController>();
@@ -60,7 +75,7 @@ public class TownPlayerTemp : MonoBehaviour
         bool locked = TownInputLock.IsLocked;
         Vector3 direction = locked ? Vector3.zero : ReadMoveDirection();
         Keyboard keyboard = Keyboard.current;
-        bool jumpPressed = !locked && keyboard != null && keyboard.spaceKey.wasPressedThisFrame;
+        bool jumpPressed = !locked && Time.time >= jumpBlockedUntil && keyboard != null && keyboard.spaceKey.wasPressedThisFrame;
         bool jumpHeld = !locked && keyboard != null && keyboard.spaceKey.isPressed;
         bool dashPressed = !locked && keyboard != null && keyboard.leftShiftKey.wasPressedThisFrame;
         float dt = Time.deltaTime;
