@@ -102,6 +102,7 @@ public sealed partial class NpcBrain : MonoBehaviour
 
     private void Start()
     {
+        ThreatHud.Register(this, gameObject);
         startingBed = FindStartingBed();
         if (startingBed != null)
         {
@@ -794,13 +795,11 @@ public sealed partial class NpcBrain : MonoBehaviour
     private GUIStyle noisePanelLabel;
     private GUIStyle noisePanelValue;
     private GUIStyle noisePanelTitle;
-    private GUIStyle attentionCueStyle;
 
     private float NoiseAt(float time) => time < noiseVisibleUntil ? displayedNoise : 0f;
 
     private void OnGUI()
     {
-        if (Event.current.type == EventType.Repaint) DrawAttentionCue();
         if (showNoiseDebugPanel && !RaidMediaDebug.CoversRightHud) DrawNoiseDebugPanel();
         if (!showDebugHud) return;
         GUI.Box(new Rect(10, 140, 520, 100),
@@ -809,31 +808,6 @@ public sealed partial class NpcBrain : MonoBehaviour
             $"alert {AlertLevel}  pickup noise {AccumulatedPickupNoise:F1}  hearing {CurrentHearingRange:F0} m\n" +
             $"{needs.Describe()}\n" +
             $"doors opened {DoorsOpened} closed {DoorsClosed} left open {DoorsLeftOpen}  heard {heard:F1}/{hearingThreshold:F1}");
-    }
-
-    private void DrawAttentionCue()
-    {
-        bool spotted = simTime < spottedUntil;
-        if (!spotted && !IsWatching && simTime >= soundWarningUntil) return;
-        var camera = Camera.main;
-        if (camera == null || squirrel == null) return;
-        Vector3 eye = animationBridge != null ? animationBridge.EyePosition : transform.position + Vector3.up * 1.55f;
-        var point = camera.WorldToScreenPoint(eye + Vector3.up * 0.35f);
-        if (point.z <= 0f || !Screen.safeArea.Contains(point) || !ClearSight(camera.transform.position, eye)) return;
-
-        attentionCueStyle ??= new GUIStyle(GUI.skin.label)
-        {
-            alignment = TextAnchor.MiddleCenter,
-            fontSize = 28,
-            fontStyle = FontStyle.Bold
-        };
-        var label = new Rect(point.x - 18f, Screen.height - point.y - 18f, 36f, 36f);
-        var color = GUI.color;
-        GUI.color = Color.black;
-        GUI.Label(new Rect(label.x + 1f, label.y + 2f, label.width, label.height), spotted ? "!" : "?", attentionCueStyle);
-        GUI.color = spotted ? new Color(1f, 0.36f, 0.26f) : new Color(1f, 0.84f, 0.36f);
-        GUI.Label(label, spotted ? "!" : "?", attentionCueStyle);
-        GUI.color = color;
     }
 
     private void DrawNoiseDebugPanel()

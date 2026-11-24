@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.AI;
 
 [DisallowMultipleComponent, RequireComponent(typeof(DogPose), typeof(AudioSource))]
-public sealed class DogBrain : MonoBehaviour
+public sealed class DogBrain : MonoBehaviour, IThreatSource
 {
     private enum Behavior { Sleeping, Idle, Patrol, Notice, Bark, Calm }
 
@@ -36,8 +36,22 @@ public sealed class DogBrain : MonoBehaviour
     private AudioSource barkSource;
     private Behavior behavior;
 
+    // ThreatHud: "?" while it is making up its mind (fills over noticeTime), "!" while barking.
+    public bool ThreatActive => isActiveAndEnabled;
+    public ThreatLevel ThreatLevel => behavior switch
+    {
+        Behavior.Bark => ThreatLevel.Alert,
+        Behavior.Notice => ThreatLevel.Curious,
+        _ => ThreatLevel.None,
+    };
+    public float ThreatFill => behavior == Behavior.Notice
+        ? Mathf.Clamp01(1f - (until - Time.time) / Mathf.Max(0.01f, noticeTime)) : 1f;
+    public Vector3 ThreatAnchor =>
+        (eyes != null ? eyes.position : transform.position + Vector3.up * 0.55f) + Vector3.up * 0.4f;
+
     private void Start()
     {
+        ThreatHud.Register(this, gameObject);
         pose = GetComponent<DogPose>();
         barkSource = GetComponent<AudioSource>();
         player = FindFirstObjectByType<PlayerController>();
