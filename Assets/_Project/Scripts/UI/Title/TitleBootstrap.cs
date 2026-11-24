@@ -48,9 +48,9 @@ internal static class TitleBootstrap
 
 internal sealed class TitleSplash : MonoBehaviour
 {
-    private const float FadeInSeconds = 0.12f;
-    private const float FadeOutSeconds = 0.35f;
-    private const float HoldSeconds = 1f;
+    private const float FadeInSeconds = 0.24f;
+    private const float FadeOutSeconds = 0.7f;
+    private const float HoldSeconds = 1.5f;
 
     internal void Show(Action onComplete)
     {
