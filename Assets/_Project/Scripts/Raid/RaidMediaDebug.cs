@@ -76,6 +76,10 @@ public sealed class RaidMediaDebug : MonoBehaviour
         AddSource("배경음악", music, "레이드 BGM 클립 없음");
         AddSource("공간 환경음", ambience, "반복 3D 환경음 클립 없음");
         AddBackground(Camera.main);
+        var lighting = RaidLighting.Current;
+        if (lighting != null)
+            rows.Add(new Row("조명 모드", lighting.CurrentMode == RaidLighting.Mode.Night
+                ? "밤 · 켜진 층 " + LitFloorsText(lighting) : "낮 · 실내등 꺼짐", Status.Connected));
 
         var player = FindFirstObjectByType<PlayerController>();
         var equipment = player != null ? player.GetComponent<ItemEquipment>() : null;
@@ -145,6 +149,15 @@ public sealed class RaidMediaDebug : MonoBehaviour
 
     private void AddMissing(string label, string detail) => rows.Add(new Row(label, detail, Status.Missing));
 
+    private static string LitFloorsText(RaidLighting lighting)
+    {
+        if (lighting.AllLit) return "전체";
+        string text = "";
+        if ((lighting.LitFloors & 2) != 0) text += "1층 ";
+        if ((lighting.LitFloors & 4) != 0) text += "2층";
+        return text.Length > 0 ? text.Trim() : "없음(수면등만)";
+    }
+
     // Debug-only reads of the clip slots used by the existing playback code.
     private static AudioClip ReadClip(Behaviour owner, string field)
     {
@@ -172,7 +185,9 @@ public sealed class RaidMediaDebug : MonoBehaviour
         {
             float buttonWidth = Mathf.Min(148f, safe.width * 0.5f - 52f - Margin);
             string wording = buttonWidth >= 126f ? "사운드·배경" : buttonWidth >= 69f ? "소리 점검" : "열기";
-            if (GUI.Button(new Rect(x, y, Mathf.Clamp(buttonWidth, 36f, width), 28f), wording)) Toggle();
+            float openWidth = Mathf.Clamp(buttonWidth, 36f, width);
+            if (GUI.Button(new Rect(x, y, openWidth, 28f), wording)) Toggle();
+            DrawDayNightToggle(new Rect(x + openWidth + 6f, y, 64f, 28f));
             GUI.depth = originalDepth;
             return;
         }
@@ -191,7 +206,8 @@ public sealed class RaidMediaDebug : MonoBehaviour
         GUI.color = originalColor;
         GUI.Box(panel, GUIContent.none);
         GUI.BeginGroup(panel);
-        GUI.Label(new Rect(10f, 0f, width - 72f, header), "사운드·배경 연결", headingStyle);
+        GUI.Label(new Rect(10f, 0f, width - 140f, header), "사운드·배경 연결", headingStyle);
+        DrawDayNightToggle(new Rect(width - 125f, 7f, 62f, 22f));
         if (GUI.Button(new Rect(width - 57f, 7f, 49f, 22f), "접기")) Toggle();
         if (height > header + 5f)
         {
@@ -205,6 +221,15 @@ public sealed class RaidMediaDebug : MonoBehaviour
         }
         GUI.EndGroup();
         GUI.depth = originalDepth;
+    }
+
+    // Switches the raid house between day and night lighting (RaidLighting).
+    private static void DrawDayNightToggle(Rect rect)
+    {
+        var lighting = RaidLighting.Current;
+        if (lighting == null) return;
+        bool night = lighting.CurrentMode == RaidLighting.Mode.Night;
+        if (GUI.Button(rect, night ? "밤 → 낮" : "낮 → 밤")) lighting.Toggle();
     }
 
     private void DrawRow(Row row, float y, float width)
