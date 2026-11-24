@@ -1,7 +1,10 @@
+using System;
+using System.Collections;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 internal static class TitleBootstrap
 {
@@ -30,7 +33,85 @@ internal static class TitleBootstrap
             input.AddComponent<InputSystemUIInputModule>();
         }
 
-        var menu = root.AddComponent<TitleMenu_TEMP>();
-        menu.ConfigureSceneStart(game.BeginFromTitle, loader);
+        root.AddComponent<TitleSplash>().Show(() =>
+        {
+            if (root == null || game == null || loader == null) return;
+            var menu = root.AddComponent<TitleMenu_TEMP>();
+            menu.ConfigureSceneStart(game.BeginFromTitle, loader);
+        });
+    }
+}
+
+internal sealed class TitleSplash : MonoBehaviour
+{
+    private const float FadeSeconds = 0.35f;
+    private const float HoldSeconds = 1f;
+
+    internal void Show(Action onComplete)
+    {
+        var texture = Resources.Load<Texture2D>("GstnSplash");
+        if (texture == null)
+        {
+            Debug.LogWarning("[TitleSplash] Splash image is missing; continuing to the title.");
+            onComplete?.Invoke();
+            Destroy(this);
+            return;
+        }
+        StartCoroutine(ShowRoutine(texture, onComplete));
+    }
+
+    private IEnumerator ShowRoutine(Texture2D texture, Action onComplete)
+    {
+        var canvasRoot = new GameObject("GSTN Splash", typeof(RectTransform), typeof(Canvas));
+        canvasRoot.transform.SetParent(transform, false);
+        var canvas = canvasRoot.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 30000;
+
+        var background = new GameObject("Background", typeof(RectTransform), typeof(Image));
+        background.transform.SetParent(canvasRoot.transform, false);
+        Stretch((RectTransform)background.transform);
+        background.GetComponent<Image>().color = Color.white;
+
+        var logo = new GameObject("Logo", typeof(RectTransform), typeof(RawImage), typeof(AspectRatioFitter));
+        logo.transform.SetParent(canvasRoot.transform, false);
+        var logoRect = (RectTransform)logo.transform;
+        logoRect.anchorMin = new Vector2(0.3f, 0f);
+        logoRect.anchorMax = new Vector2(0.7f, 1f);
+        logoRect.offsetMin = logoRect.offsetMax = Vector2.zero;
+        logo.GetComponent<RawImage>().texture = texture;
+        var aspect = logo.GetComponent<AspectRatioFitter>();
+        aspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+        aspect.aspectRatio = (float)texture.width / texture.height;
+
+        var veil = new GameObject("Fade", typeof(RectTransform), typeof(Image));
+        veil.transform.SetParent(canvasRoot.transform, false);
+        Stretch((RectTransform)veil.transform);
+        var image = veil.GetComponent<Image>();
+        yield return Fade(image, 1f, 0f);
+        yield return new WaitForSecondsRealtime(HoldSeconds);
+        yield return Fade(image, 0f, 1f);
+        Destroy(canvasRoot);
+        onComplete?.Invoke();
+        Destroy(this);
+    }
+
+    private static IEnumerator Fade(Image image, float from, float to)
+    {
+        float elapsed = 0f;
+        while (elapsed < FadeSeconds)
+        {
+            image.color = new Color(0f, 0f, 0f, Mathf.Lerp(from, to, elapsed / FadeSeconds));
+            yield return null;
+            elapsed += Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+        }
+        image.color = new Color(0f, 0f, 0f, to);
+    }
+
+    private static void Stretch(RectTransform rect)
+    {
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
     }
 }
