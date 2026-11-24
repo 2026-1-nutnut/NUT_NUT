@@ -37,6 +37,7 @@ public sealed partial class NpcBrain
     public float HeardNoise => heard;
     public bool RunsToNoise => runToNoise;
     public float HearingThreshold => hearingThreshold;
+    public float RunThreshold => runThreshold;
     public float CurrentHearingRange => AlertLevel == NpcAlertLevel.Searching
         ? Mathf.Max(hearingRange, searchHearingRange) : hearingRange;
     public bool IsInvestigating => Machine?.Current is InvestigateState;

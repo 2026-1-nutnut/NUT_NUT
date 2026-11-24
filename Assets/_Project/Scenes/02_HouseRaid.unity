@@ -1513,6 +1513,7 @@ GameObject:
   - component: {fileID: 204748122}
   - component: {fileID: 204748124}
   - component: {fileID: 204748123}
+  - component: {fileID: 204748125}
   m_Layer: 0
   m_Name: NPC_MiddleAgedMan
   m_TagString: Untagged
@@ -1688,6 +1689,35 @@ CapsuleCollider:
   m_Height: 1.7
   m_Direction: 1
   m_Center: {x: 0, y: 0.85, z: 0}
+--- !u!114 &204748125
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 204748119}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 84fa487608ff85945a25c6130d67ffe1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::NpcFootsteps
+  stepClips:
+  - {fileID: 8300000, guid: 567316a3b3acddb47a86a5ded5e6b172, type: 3}
+  - {fileID: 8300000, guid: 78cc31e401f32054d84bf29433caca4e, type: 3}
+  - {fileID: 8300000, guid: 9002accdc2da9a44da63167bc6169ddd, type: 3}
+  - {fileID: 8300000, guid: a1c2bed83f56f394bb9a174551835b48, type: 3}
+  - {fileID: 8300000, guid: 7bed4d5e0fa414844ac9b33f9f3e2582, type: 3}
+  doorCloseClips:
+  - {fileID: 8300000, guid: 2c8a407d648f89f4f9397fb47b9a89e6, type: 3}
+  - {fileID: 8300000, guid: 4d5ca78469d6c094985eddbe9272b751, type: 3}
+  - {fileID: 8300000, guid: ff533b2811de3124abcac6fb3d42e0e9, type: 3}
+  strideLength: 0.72
+  walkVolume: 0.55
+  runVolume: 0.95
+  doorVolume: 0.8
+  minDistance: 2
+  maxDistance: 16
+  runSpeed: 2.4
 --- !u!1 &205405622
 GameObject:
   m_ObjectHideFlags: 0
@@ -18840,7 +18870,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2a10ee80e2274d77a3398914dd3d8d71, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RaidMediaDebug
   openOnWideScreens: 1
 --- !u!1660057539 &9223372036854775807
