@@ -50,14 +50,18 @@ public sealed partial class NpcBrain
     private void Hear(NoiseEvent e)
     {
         if (Machine?.Current == null || e.Source == gameObject) return;
-        LastPerceived = 0f;
-        if (showNoiseDebugPanel)
+        bool scoreOnly = e.Kind == NoiseBus.PickupComplete;
+        if (!scoreOnly)
         {
-            displayedNoise = Mathf.Max(0f, e.Loudness);
-            noiseVisibleUntil = Time.unscaledTime + e.Duration;
+            LastPerceived = 0f;
+            if (showNoiseDebugPanel)
+            {
+                displayedNoise = Mathf.Max(0f, e.Loudness);
+                noiseVisibleUntil = Time.unscaledTime + e.Duration;
+            }
         }
         bool startsSearching = RecordPickupNoise(e.PickupAlertPoints);
-        if (TryWakeForBedroomNoise(e))
+        if (!scoreOnly && TryWakeForBedroomNoise(e))
         {
             LastPerceived = Mathf.Max(0f, e.Loudness);
             return;
@@ -69,7 +73,7 @@ public sealed partial class NpcBrain
             phaseSearchPending = true;
             return;
         }
-        if (IsSleeping || phaseSearchPending) return;
+        if (scoreOnly || IsSleeping || phaseSearchPending || e.Loudness <= 0f) return;
 
         var ear = transform.position + Vector3.up * 1.6f;
         float distance = Vector3.Distance(ear, e.Position);
@@ -107,6 +111,13 @@ public sealed partial class NpcBrain
         }
         weakNoiseAt = float.NegativeInfinity;
         listenUntil = float.NegativeInfinity;
+        if (e.Kind == "Pickup" && hasNoise && IsInvestigating && (e.Position - noisePosition).sqrMagnitude < 0.04f)
+        {
+            queuedNoiseAt = simTime;
+            heard = Mathf.Max(heard, perceived);
+            runToNoise |= perceived >= runThreshold;
+            return;
+        }
         if (hasNoise && simTime - queuedNoiseAt <= 1.25f && perceived < heard) return;
         QueueNoise(e.Position, perceived, perceived >= runThreshold);
     }

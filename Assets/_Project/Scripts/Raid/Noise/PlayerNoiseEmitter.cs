@@ -1,8 +1,7 @@
 using UnityEngine;
 
 // Connects the squirrel's existing noise sources to NoiseBus so house NPCs can hear them:
-//  - an item going into the inventory: PlayerInteractor.OnPickedUp (raised after inventory.TryAdd succeeds)
-//    with the item's ItemData.noiseOnPickup ("noise is the price": acorn 1 ... jukebox 25)
+//  - pickup sounds while the interaction runs, with alert points awarded when the item reaches inventory
 //  - grounded footsteps: ItemEquipment.OnMovementNoise, with a further reduction while sneaking
 //  - jump takeoff and movement while climbing
 // The NPC side (NpcBrain.Hearing) judges each noise by loudness, distance and walls, and comes to check a loud one.
@@ -10,6 +9,7 @@ using UnityEngine;
 public sealed class PlayerNoiseEmitter : MonoBehaviour
 {
     private const float ClimbStepDistance = 0.8f;
+    private const float PickupPulseInterval = 0.25f;
 
     [SerializeField, Min(0f), Tooltip("Scales audible pickup loudness. Raid alert uses the item's original value.")]
     private float pickupScale = 1f;
@@ -28,6 +28,7 @@ public sealed class PlayerNoiseEmitter : MonoBehaviour
     private ItemEquipment equipment;
     private PlayerController player;
     private float distanceToClimbNoise;
+    private double nextPickupPulseAt;
     private string lastText = "-";
     private float lastAt = float.NegativeInfinity;
 
@@ -52,13 +53,24 @@ public sealed class PlayerNoiseEmitter : MonoBehaviour
         if (equipment != null) equipment.OnMovementNoise -= HandleFootstep;
     }
 
-    private void HandlePickedUp(ItemData item)
+    internal void ResetPickupNoise() => nextPickupPulseAt = double.NegativeInfinity;
+
+    internal void EmitPickupNoise(ItemData item)
     {
-        if (item == null) return;
+        if (item == null || !isActiveAndEnabled || Time.timeScale <= 0f) return;
+        double now = Time.timeAsDouble;
+        if (now < nextPickupPulseAt) return;
+        nextPickupPulseAt = now + PickupPulseInterval;
         float loudness = item.noiseOnPickup * pickupScale;
-        NoiseBus.Emit(transform.position, loudness, 1f, gameObject, "Pickup", item.noiseOnPickup);
+        NoiseBus.Emit(transform.position, loudness, PickupPulseInterval, gameObject, "Pickup");
         lastText = $"{item.displayName} 줍기 소음 {loudness:F1}";
         lastAt = Time.time;
+    }
+
+    private void HandlePickedUp(ItemData item)
+    {
+        if (item == null || item.noiseOnPickup <= 0f) return;
+        NoiseBus.Emit(transform.position, 0f, 1f, gameObject, NoiseBus.PickupComplete, item.noiseOnPickup);
     }
 
     private void HandleFootstep(Vector3 position, float noise)

@@ -24,6 +24,7 @@ public sealed class PlayerInteractor : MonoBehaviour
     private CharacterController character;
     private PlayerController player;
     private PlayerPusher pusher;
+    private PlayerNoiseEmitter noiseEmitter;
     private Pushable heldPushTarget;
     private Vector3 heldPushDirection;
     private WorldItem pickingTarget;
@@ -64,6 +65,7 @@ public sealed class PlayerInteractor : MonoBehaviour
         character = GetComponent<CharacterController>();
         player = GetComponent<PlayerController>();
         pusher = GetComponent<PlayerPusher>();
+        noiseEmitter = GetComponent<PlayerNoiseEmitter>();
         // Existing player instances receive the same feedback without editing
         // every scene or keeping UI on persistent inventory services.
         if (GetComponent<ItemPickupFeedback>() == null)
@@ -157,6 +159,7 @@ public sealed class PlayerInteractor : MonoBehaviour
 
         SetProgress(Mathf.Clamp01((Time.time - pickupStartedAt) / pickingDuration));
         if (Progress >= 1f) CompletePickup();
+        else if (noiseEmitter != null) noiseEmitter.EmitPickupNoise(pickingItem);
     }
 
     private void CacheInventoryToggle()
@@ -285,6 +288,7 @@ public sealed class PlayerInteractor : MonoBehaviour
         pickupStartedAt = Time.time;
         pickingDuration = CalculatePickupDuration(item.weight, pickupWeightScale);
         IsPicking = true;
+        if (noiseEmitter != null) noiseEmitter.ResetPickupNoise();
         SetProgress(0f);
     }
 

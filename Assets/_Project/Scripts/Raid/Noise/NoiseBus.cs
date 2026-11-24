@@ -1,8 +1,7 @@
 using System;
 using UnityEngine;
 
-// One sound the house can hear. Loudness is in ItemData.noiseOnPickup units (acorn 1 ... jukebox 25); Duration says how
-// much of it a listener takes in: 1 for one-shot sounds (a pickup, a footstep).
+// A short sound or a pickup alert update. Loudness uses the same units as ItemData.noiseOnPickup.
 public readonly struct NoiseEvent
 {
     public readonly Vector3 Position;
@@ -28,6 +27,8 @@ public readonly struct NoiseEvent
 // Kept outside Core on purpose; promote to the shared API only after SM agrees.
 public static class NoiseBus
 {
+    internal const string PickupComplete = "PickupComplete";
+
     public static event Action<NoiseEvent> OnNoise;
     public static NoiseEvent Last { get; private set; }
 
