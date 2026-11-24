@@ -351,7 +351,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
                 rect.localRotation = Quaternion.Euler(0f, 0f, 13f * Mathf.Sin(settle * Mathf.PI * 4f) * decay);
             }
             yield return null;
-            elapsed += Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+            elapsed += Mathf.Min(Time.unscaledDeltaTime, 0.05f) * 1.5f;
         }
         for (int i = 0; i < buttons.Length; i++)
         {
