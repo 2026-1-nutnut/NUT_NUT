@@ -1,4 +1,4 @@
-using System;
+using Action = System.Action;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.EventSystems;
