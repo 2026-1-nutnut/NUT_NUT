@@ -31,7 +31,14 @@ public sealed class GrabFeedback : MonoBehaviour
     private float nearMissSlowDuration = 0.3f;
     [SerializeField, Range(0.05f, 1f)] private float nearMissTimeScale = 0.35f;
 
+    [Header("Giant footsteps")]
+    [SerializeField, Min(0f), Tooltip("Camera shake per resident footstep right next to the squirrel.")]
+    private float footstepShake = 0.025f;
+    [SerializeField, Min(0.1f), Tooltip("Footsteps further than this from the squirrel do not shake the camera.")]
+    private float footstepShakeRadius = 3f;
+
     private const int Segments = 48;
+    private Transform squirrel;
 
     private LineRenderer warning;
     private Material lineMaterial;
@@ -73,12 +80,35 @@ public sealed class GrabFeedback : MonoBehaviour
         BuildFlash();
     }
 
-    private void OnEnable() => NpcBrain.GrabMomentRaised += OnGrab;
+    private void OnEnable()
+    {
+        NpcBrain.GrabMomentRaised += OnGrab;
+        NpcFootsteps.Stepped += OnResidentStep;
+    }
 
     private void OnDisable()
     {
         NpcBrain.GrabMomentRaised -= OnGrab;
+        NpcFootsteps.Stepped -= OnResidentStep;
         EndSlow();
+    }
+
+    public int GiantStepsFelt { get; private set; }
+
+    // The house shakes a little when a person walks right past a squirrel-sized camera.
+    private void OnResidentStep(Vector3 position, float strength)
+    {
+        if (footstepShake <= 0f) return;
+        if (squirrel == null)
+        {
+            var player = FindFirstObjectByType<PlayerController>();
+            if (player == null) return;
+            squirrel = player.transform;
+        }
+        float distance = Vector3.Distance(position, squirrel.position);
+        if (distance >= footstepShakeRadius || Mathf.Abs(position.y - squirrel.position.y) > 1.5f) return;
+        GiantStepsFelt++;
+        Shake(footstepShake * strength * (1f - distance / footstepShakeRadius));
     }
 
     private void OnDestroy()

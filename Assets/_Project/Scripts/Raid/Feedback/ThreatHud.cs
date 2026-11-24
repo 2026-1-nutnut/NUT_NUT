@@ -65,6 +65,7 @@ public sealed class ThreatHud : MonoBehaviour
                 instance = go.AddComponent<ThreatHud>();
                 go.AddComponent<NoiseFeedback>();
                 go.AddComponent<GrabFeedback>();
+                go.AddComponent<HidingFeedback>();
             }
         }
         instance.Add(source, owner.transform);

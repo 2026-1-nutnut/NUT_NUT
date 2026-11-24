@@ -134,6 +134,8 @@ public sealed partial class NpcBrain
         var flat = target - transform.position;
         flat.y = 0f;
         if (flat.magnitude <= 0.9f) return reachCheckResult = true; // right in front of him
+        // Hiding under a table he saw it dive under: reach in from the edge (no walkable floor under it).
+        if (SquirrelHidden && sawSquirrelHide) return reachCheckResult = true;
         if (!NavMesh.SamplePosition(new Vector3(target.x, transform.position.y, target.z), out var ground, 0.6f, NavMesh.AllAreas) ||
             Mathf.Abs(ground.position.y - transform.position.y) > 0.3f)
             return reachCheckResult = true; // on furniture / no floor right under it: reach from where he stands
@@ -176,6 +178,13 @@ public sealed partial class NpcBrain
         if (squirrel == null || !squirrel.isActiveAndEnabled) return;
         if (capture == null) BindSquirrel(squirrel);
         TrackSquirrel(dt);
+
+        // Going into a hiding spot in full view (or mid-chase) does not hide it from him.
+        bool hidden = HidingSpot.IsHidden(SquirrelPosition);
+        if (hidden && !SquirrelHidden)
+            sawSquirrelHide = seesSquirrel && (visibility >= 0.6f || Machine.Current is ChaseState || Machine.Current is AttackState);
+        if (!hidden) sawSquirrelHide = false;
+        SquirrelHidden = hidden;
 
         // Asleep: sees nothing.
         seesSquirrel = !IsSleeping && capture.CanBeCaught && CanSeeSquirrel();
@@ -242,6 +251,17 @@ public sealed partial class NpcBrain
         bool calm = simTime < calmUntil;
         if (calm) range = Mathf.Min(range, 5f); // just let it go: only something right in front of him
         if (delta.sqrMagnitude > range * range) return false;
+        // He watched it dive under the furniture: he knows where it is even though the table top is in the way.
+        if (SquirrelHidden && sawSquirrelHide && !calm)
+        {
+            sightByProximity = false;
+            sightGain = 1f;
+            return true;
+        }
+        // Hidden under furniture: invisible unless he saw it go in, or it moves right next to him.
+        if (SquirrelHidden && !sawSquirrelHide &&
+            (flat.sqrMagnitude > hiddenRevealDistance * hiddenRevealDistance || squirrelVelocity.magnitude < 0.5f))
+            return false;
         float halfAngle = calm ? 35f : sightAngle * 0.5f;
         sightByProximity = false;
         if (angle > halfAngle)
@@ -331,8 +351,38 @@ public sealed partial class NpcBrain
         return true;
     }
 
+    // A squirrel under a table sits on an island of NavMesh (or none): walk to the closest reachable floor around
+    // it instead, close enough to reach in.
+    private bool BuildEdgePath(Vector3 position)
+    {
+        if (edgePath == null) edgePath = new NavMeshPath();
+        Vector3 best = default;
+        float bestLength = float.PositiveInfinity;
+        foreach (float radius in new[] { 0.9f, 1.3f, 1.7f })
+        {
+            for (int i = 0; i < 12; i++)
+            {
+                float a = i * Mathf.PI / 6f;
+                var probe = position + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * radius;
+                if (!NavMesh.SamplePosition(probe, out var hit, 0.35f, NavMesh.AllAreas) ||
+                    Mathf.Abs(hit.position.y - position.y) > 0.4f) continue;
+                if (!NavMesh.CalculatePath(transform.position, hit.position, NavMesh.AllAreas, edgePath) ||
+                    edgePath.status != NavMeshPathStatus.PathComplete) continue;
+                float length = 0f;
+                var c = edgePath.corners;
+                for (int k = 1; k < c.Length; k++) length += Vector3.Distance(c[k - 1], c[k]);
+                if (length < bestLength) { bestLength = length; best = hit.position; }
+            }
+            if (!float.IsPositiveInfinity(bestLength)) break; // prefer the closest ring
+        }
+        return !float.IsPositiveInfinity(bestLength) && BuildPath(best);
+    }
+
+    private NavMeshPath edgePath;
+
     private bool BuildThreatPath(Vector3 position)
     {
+        if (SquirrelHidden && BuildEdgePath(position)) return true;
         if (NavMesh.SamplePosition(position, out var destination, 0.8f, NavMesh.AllAreas) &&
             Mathf.Abs(destination.position.y - position.y) <= 0.7f)
             return BuildPath(destination.position);
@@ -380,6 +430,15 @@ public sealed partial class NpcBrain
 
     public float GrabWindupTime => grabWindup;
 
+    [SerializeField, Min(0f), Tooltip("A hidden squirrel that moves this close to him is noticed anyway.")]
+    private float hiddenRevealDistance = 1f;
+    [SerializeField, Min(0f), Tooltip("Seconds he glares at a squirrel he saw hide but cannot reach before giving up.")]
+    private float hiddenStareTime = 4f;
+    private bool sawSquirrelHide;
+    // The squirrel is inside a HidingSpot; SawSquirrelHide = he saw it go in (so it is not hidden from him).
+    public bool SquirrelHidden { get; private set; }
+    public bool SawSquirrelHide => sawSquirrelHide;
+
     private void RaiseGrabMoment(GrabMoment moment, Vector3 point) => GrabMomentRaised?.Invoke(this, moment, point);
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -400,6 +459,7 @@ public sealed partial class NpcBrain
     private sealed class ChaseState : NpcState
     {
         private float repath;
+        private float stare;
         public ChaseState(NpcBrain owner) : base(owner) { }
         public override string Name => "Chase";
         public override void Enter(State<NpcBrain> previous)
@@ -419,9 +479,28 @@ public sealed partial class NpcBrain
             if (o.simTime - o.lastSeenAt >= o.lostSightDelay) { o.BeginSearch(); return; }
             if (o.seesSquirrel && o.CanReachNow(o.SquirrelPosition))
             {
+                stare = 0f;
                 o.Machine.ChangeState<AttackState>();
                 return;
             }
+            // It dived under a table in front of him and his arm cannot get in: he glares from the edge for a
+            // while, then gives up on that spot and searches around (the squirrel got away by hiding).
+            var gap = o.SquirrelPosition - o.transform.position; gap.y = 0f;
+            if (o.SquirrelHidden && o.sawSquirrelHide && gap.magnitude <= o.attackRange)
+            {
+                o.SetAnimation("LookAround", NpcPosture.Stand);
+                o.FacePoint(o.SquirrelPosition, dt);
+                stare += dt;
+                if (stare < o.hiddenStareTime) return;
+                stare = 0f;
+                o.sawSquirrelHide = false;
+                o.visibility = 0f;
+                o.Note("can't reach it under the furniture, gives up");
+                o.BeginSearch();
+                return;
+            }
+            stare = 0f;
+            o.SetAnimation("Run", NpcPosture.Stand);
             if ((repath -= dt) <= 0f)
             {
                 repath = 0.35f;
