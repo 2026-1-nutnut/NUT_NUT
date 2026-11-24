@@ -33,6 +33,10 @@ internal static class TitleBootstrap
             input.AddComponent<InputSystemUIInputModule>();
         }
 
+        var titleMusic = Resources.Load<AudioClip>("NutNutMusic/Music_Bootstrap");
+        if (titleMusic != null && SoundManager.Instance != null)
+            SoundManager.Instance.PlayBgm(titleMusic, 1.5f);
+
         root.AddComponent<TitleSplash>().Show(() =>
         {
             if (root == null || game == null || loader == null) return;
