@@ -4,10 +4,10 @@ using UnityEngine.SceneManagement;
 internal static class SceneMusic
 {
     private const float FadeSeconds = 1.5f;
-    private static bool playingNest;
+    private static bool playingSceneMusic;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void Reset() => playingNest = false;
+    private static void Reset() => playingSceneMusic = false;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Initialize()
@@ -27,21 +27,29 @@ internal static class SceneMusic
         var sound = SoundManager.Instance;
         if (sound == null) return;
 
+        string resource = null;
         if (scene.name == GameManager.DefaultSettlementSceneName)
+            resource = "NutNutMusic/Music_Nest";
+        else if (scene.name == GameManager.DefaultRaidSceneName)
+            resource = "NutNutMusic/Music_HouseRaid_atmos1";
+
+        if (resource != null)
         {
-            var clip = Resources.Load<AudioClip>("NutNutMusic/Music_Nest");
+            var clip = Resources.Load<AudioClip>(resource);
             if (clip == null)
             {
-                Debug.LogWarning("[SceneMusic] Nest music was not found.");
+                Debug.LogWarning($"[SceneMusic] Music was not found: {resource}");
+                if (playingSceneMusic) sound.StopBgm(FadeSeconds);
+                playingSceneMusic = false;
                 return;
             }
             sound.PlayBgm(clip, FadeSeconds);
-            playingNest = true;
+            playingSceneMusic = true;
         }
-        else if (playingNest)
+        else if (playingSceneMusic)
         {
             sound.StopBgm(FadeSeconds);
-            playingNest = false;
+            playingSceneMusic = false;
         }
     }
 }
