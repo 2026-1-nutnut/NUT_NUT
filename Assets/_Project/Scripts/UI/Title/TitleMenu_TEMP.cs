@@ -242,6 +242,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
             music.loop = true;
             SettingsAudioGain.Bind(music, SettingsAudioChannel.Bgm);
         }
+        if (titleBgm == null) titleBgm = Resources.Load<AudioClip>("NutNutMusic/title");
         if (titleBgm == null && generatedMusic == null) generatedMusic = TitleMenuSounds.CreateLoop();
         music.clip = titleBgm != null ? titleBgm : generatedMusic;
         music.Play();

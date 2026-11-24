@@ -9,7 +9,6 @@ public sealed class SoundTestButton_TEMP : MonoBehaviour
     private const string ClipPath = "Assets/_Project/Audio/SFX/sfx_click.ogg";
     private PanelSettings panel;
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Register()
     {
         SceneManager.sceneLoaded -= AddToScene;
