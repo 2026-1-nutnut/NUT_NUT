@@ -409,6 +409,7 @@ public sealed partial class NpcBrain
             Machine.ChangeState<DoorState>();
             return false;
         }
+        if (SkipPassedCorner()) return cornerIndex >= corners.Count;
         if (StepTowards(corners[cornerIndex], dt, 0.01f, speed)) cornerIndex++;
         return cornerIndex >= corners.Count;
     }

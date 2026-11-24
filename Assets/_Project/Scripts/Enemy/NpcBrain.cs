@@ -20,6 +20,8 @@ public sealed partial class NpcBrain : MonoBehaviour
     [Header("Movement")]
     [SerializeField, Min(0.1f)] private float walkSpeed = 1.35f;
     [SerializeField, Min(30f)] private float turnSpeed = 300f;
+    [SerializeField, Min(0f), Tooltip("Within this distance of a path corner he heads for the next one when the way is straight.")]
+    private float cornerSkipDistance = 0.35f;
 
     [Header("Decision")]
     [SerializeField] private NpcNeeds needs = new NpcNeeds();
@@ -186,6 +188,24 @@ public sealed partial class NpcBrain : MonoBehaviour
     }
 
     // Moves towards point on the NavMesh; returns true when reached.
+    // Close to the current corner and the next one is in a straight, walkable line (no door in between): move on.
+    // Corners are reached within 1 cm, and a corner just off the walkable surface (the top of the stairs) or one
+    // re-added behind him by a repath made him circle it ("spinning at the top of the stairs").
+    private bool SkipPassedCorner()
+    {
+        if (cornerIndex + 1 >= corners.Count) return false;
+        var pos = transform.position;
+        var corner = corners[cornerIndex];
+        var next = corners[cornerIndex + 1];
+        var flat = corner - pos; flat.y = 0f;
+        if (flat.magnitude > cornerSkipDistance || Mathf.Abs(corner.y - pos.y) > 0.3f) return false;
+        if (House.DoorNear(corner, next) != null || House.DoorNear(pos, next) != null ||
+            House.DoorOnSegment(pos, next) != null) return false;
+        if (NavMesh.Raycast(pos, next, out _, NavMesh.AllAreas)) return false; // not a straight walk
+        cornerIndex++;
+        return true;
+    }
+
     private bool StepTowards(Vector3 point, float dt, float arriveDistance = 0.08f, float speed = -1f)
     {
         var pos = transform.position;
@@ -513,6 +533,11 @@ public sealed partial class NpcBrain : MonoBehaviour
                 }
             }
 
+            if (o.SkipPassedCorner())
+            {
+                lastDistance = float.MaxValue; stuckTimer = 0f;
+                return;
+            }
             var target = o.corners[o.cornerIndex];
             if (o.StepTowards(target, dt, 0.01f))
             {
