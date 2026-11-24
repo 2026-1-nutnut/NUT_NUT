@@ -114,6 +114,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         startButton.interactable = false;
         SyncModalInput();
         PlaySelectionSound();
+        if (!sandboxPreview && SoundManager.Instance != null) SoundManager.Instance.StopBgm();
         transitionRoutine = StartCoroutine(TransitionToGame(transitionFade));
         return true;
     }
@@ -150,6 +151,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         if (this == null || !isActiveAndEnabled) return;
         ResetStartRequest();
         focusPending = true;
+        PlayMusic();
     }
 
     private void OpenSettings()
@@ -224,6 +226,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         canvasRoot.SetActive(false);
         IsVisible = false;
         if (music != null) music.Stop();
+        if (!sandboxPreview && SoundManager.Instance != null) SoundManager.Instance.StopBgm();
     }
 
     private void ResetStartRequest()
@@ -234,6 +237,12 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
 
     private void PlayMusic()
     {
+        if (titleBgm == null) titleBgm = Resources.Load<AudioClip>("NutNutMusic/Music_Bootstrap");
+        if (!sandboxPreview && titleBgm != null && SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlayBgm(titleBgm);
+            return;
+        }
         if (music == null)
         {
             music = gameObject.AddComponent<AudioSource>();
@@ -242,7 +251,6 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
             music.loop = true;
             SettingsAudioGain.Bind(music, SettingsAudioChannel.Bgm);
         }
-        if (titleBgm == null) titleBgm = Resources.Load<AudioClip>("NutNutMusic/title");
         if (titleBgm == null && generatedMusic == null) generatedMusic = TitleMenuSounds.CreateLoop();
         music.clip = titleBgm != null ? titleBgm : generatedMusic;
         music.Play();

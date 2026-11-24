@@ -28,7 +28,7 @@ internal static class SceneMusic
 
         if (scene.name == GameManager.DefaultSettlementSceneName)
         {
-            var clip = Resources.Load<AudioClip>("NutNutMusic/nest");
+            var clip = Resources.Load<AudioClip>("NutNutMusic/Music_Nest");
             if (clip == null)
             {
                 Debug.LogWarning("[SceneMusic] Nest music was not found.");
