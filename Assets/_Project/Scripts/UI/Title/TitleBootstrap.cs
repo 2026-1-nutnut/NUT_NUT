@@ -48,7 +48,8 @@ internal static class TitleBootstrap
 
 internal sealed class TitleSplash : MonoBehaviour
 {
-    private const float FadeSeconds = 0.35f;
+    private const float FadeInSeconds = 0.12f;
+    private const float FadeOutSeconds = 0.35f;
     private const float HoldSeconds = 1f;
 
     internal void Show(Action onComplete)
@@ -92,20 +93,22 @@ internal sealed class TitleSplash : MonoBehaviour
         veil.transform.SetParent(canvasRoot.transform, false);
         Stretch((RectTransform)veil.transform);
         var image = veil.GetComponent<Image>();
-        yield return Fade(image, 1f, 0f);
+        image.color = Color.black;
+        yield return null;
+        yield return Fade(image, 1f, 0f, FadeInSeconds);
         yield return new WaitForSecondsRealtime(HoldSeconds);
-        yield return Fade(image, 0f, 1f);
+        yield return Fade(image, 0f, 1f, FadeOutSeconds);
         Destroy(canvasRoot);
         onComplete?.Invoke();
         Destroy(this);
     }
 
-    private static IEnumerator Fade(Image image, float from, float to)
+    private static IEnumerator Fade(Image image, float from, float to, float duration)
     {
         float elapsed = 0f;
-        while (elapsed < FadeSeconds)
+        while (elapsed < duration)
         {
-            image.color = new Color(0f, 0f, 0f, Mathf.Lerp(from, to, elapsed / FadeSeconds));
+            image.color = new Color(0f, 0f, 0f, Mathf.Lerp(from, to, elapsed / duration));
             yield return null;
             elapsed += Mathf.Min(Time.unscaledDeltaTime, 0.05f);
         }
