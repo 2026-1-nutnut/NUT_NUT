@@ -15,7 +15,7 @@ public static class ShopSceneSetup_TEMP
     private const string ShopDataFolder = "Assets/_Project/Data/Shop";
     private const string ItemsFolder = "Assets/_Project/Data/Items";
     private const string FontPath = "Assets/_Project/Prefabs/UI/Art/Fonts/Jua-Regular.ttf";
-    private const string InventoryPanelPath = "Assets/_Project/Prefabs/UI/InventoryPanel.prefab";
+    private const string InventoryPanelPath = "Assets/_Project/Art/UI/Yoonju/Inventory/InventoryPanel.prefab";
     private const string EventSystemPath = "Assets/_Project/Prefabs/Common/EventSystem.prefab";
 
     // 총명님 타입은 컴파일 의존 없이 이름으로만 찾는다(상점 코드는 IInventory만 사용).
