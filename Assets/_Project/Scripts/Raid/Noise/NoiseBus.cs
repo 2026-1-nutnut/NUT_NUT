@@ -28,6 +28,7 @@ public readonly struct NoiseEvent
 public static class NoiseBus
 {
     internal const string PickupComplete = "PickupComplete";
+    internal const string DogBark = "DogBark";
 
     public static event Action<NoiseEvent> OnNoise;
     public static NoiseEvent Last { get; private set; }

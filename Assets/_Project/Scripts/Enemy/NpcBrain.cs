@@ -801,7 +801,7 @@ public sealed partial class NpcBrain : MonoBehaviour
     private void OnGUI()
     {
         if (Event.current.type == EventType.Repaint) DrawAttentionCue();
-        if (showNoiseDebugPanel) DrawNoiseDebugPanel();
+        if (showNoiseDebugPanel && !RaidMediaDebug.CoversRightHud) DrawNoiseDebugPanel();
         if (!showDebugHud) return;
         GUI.Box(new Rect(10, 140, 520, 100),
             $"TEMP NPC  state {StateName}  room {(CurrentRoom != null ? CurrentRoom.RoomId : "-")}\n" +
