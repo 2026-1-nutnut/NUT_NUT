@@ -3,6 +3,7 @@ using UnityEngine.SceneManagement;
 
 internal static class SceneMusic
 {
+    private const float FadeSeconds = 1.5f;
     private static bool playingNest;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -34,12 +35,12 @@ internal static class SceneMusic
                 Debug.LogWarning("[SceneMusic] Nest music was not found.");
                 return;
             }
-            sound.PlayBgm(clip);
+            sound.PlayBgm(clip, FadeSeconds);
             playingNest = true;
         }
         else if (playingNest)
         {
-            sound.StopBgm();
+            sound.StopBgm(FadeSeconds);
             playingNest = false;
         }
     }

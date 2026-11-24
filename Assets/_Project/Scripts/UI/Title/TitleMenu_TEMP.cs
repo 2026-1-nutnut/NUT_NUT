@@ -8,6 +8,7 @@ using UnityEngine.UI;
 [DisallowMultipleComponent]
 public sealed class TitleMenu_TEMP : MonoBehaviour
 {
+    private const float MusicFadeSeconds = 1.5f;
     private static readonly Color Forest = new Color32(14, 37, 29, 255);
     private static readonly Color Cream = new Color32(255, 246, 220, 255);
     private static readonly Color Ink = new Color32(19, 33, 23, 255);
@@ -114,7 +115,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         startButton.interactable = false;
         SyncModalInput();
         PlaySelectionSound();
-        if (!sandboxPreview && SoundManager.Instance != null) SoundManager.Instance.StopBgm();
+        if (!sandboxPreview && SoundManager.Instance != null) SoundManager.Instance.StopBgm(MusicFadeSeconds);
         transitionRoutine = StartCoroutine(TransitionToGame(transitionFade));
         return true;
     }
@@ -127,7 +128,10 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
 
     private IEnumerator TransitionToGame(TitleScreenFade fade)
     {
+        float musicFadeEndsAt = Time.realtimeSinceStartup + MusicFadeSeconds;
         yield return fade.DipToBlack();
+        while (!sandboxPreview && SoundManager.Instance != null && Time.realtimeSinceStartup < musicFadeEndsAt)
+            yield return null;
 
         // From here the overlay owns the transition and may outlive the title scene.
         transitionFade = null;
@@ -226,7 +230,8 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         canvasRoot.SetActive(false);
         IsVisible = false;
         if (music != null) music.Stop();
-        if (!sandboxPreview && SoundManager.Instance != null) SoundManager.Instance.StopBgm();
+        if (!sandboxPreview && !HasRequestedStart && SoundManager.Instance != null)
+            SoundManager.Instance.StopBgm(MusicFadeSeconds);
     }
 
     private void ResetStartRequest()
@@ -240,7 +245,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         if (titleBgm == null) titleBgm = Resources.Load<AudioClip>("NutNutMusic/Music_Bootstrap");
         if (!sandboxPreview && titleBgm != null && SoundManager.Instance != null)
         {
-            SoundManager.Instance.PlayBgm(titleBgm);
+            SoundManager.Instance.PlayBgm(titleBgm, MusicFadeSeconds);
             return;
         }
         if (music == null)
