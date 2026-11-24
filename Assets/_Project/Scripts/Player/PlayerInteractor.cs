@@ -6,8 +6,12 @@ using UnityEngine.InputSystem;
 public sealed class PlayerInteractor : MonoBehaviour
 {
     private const float DefaultPickupWeightScale = 1f;
+    private const float DefaultPickupReach = 0.9f;
 
-    [SerializeField, Min(0.01f)] private float interactRadius = 1.5f;
+    [SerializeField, Min(0.01f), Tooltip("Radius for finding nearby item colliders.")]
+    private float interactRadius = 1.5f;
+    [SerializeField, Min(0.01f), Tooltip("Maximum distance from the player's body to an item's pickup point.")]
+    private float pickupReach = DefaultPickupReach;
     [SerializeField] private LayerMask itemMask = ~0;
     [SerializeField, Min(0.01f), Tooltip("Weight at the 2.75-second midpoint. Duration starts at 0.5 seconds and approaches 5 seconds as weight increases.")]
     private float pickupWeightScale = DefaultPickupWeightScale;
@@ -15,9 +19,14 @@ public sealed class PlayerInteractor : MonoBehaviour
     private bool showDebugPrompt = true;
 
     private readonly Collider[] nearbyColliders = new Collider[128];
+    private readonly RaycastHit[] pickupObstructions = new RaycastHit[24];
     private InputAction interactAction;
     private CharacterController character;
     private PlayerController player;
+    private PlayerPusher pusher;
+    private PlayerNoiseEmitter noiseEmitter;
+    private Pushable heldPushTarget;
+    private Vector3 heldPushDirection;
     private WorldItem pickingTarget;
     private ItemData pickingItem;
     private InventoryToggle cachedInventoryToggle;
@@ -28,6 +37,7 @@ public sealed class PlayerInteractor : MonoBehaviour
     public WorldItem Target { get; private set; }
     public float Progress { get; private set; }
     public bool IsPicking { get; private set; }
+    internal float PickupReach => pickupReach;
     public float PickupDuration => IsPicking ? pickingDuration :
         Target != null && Target.Item != null ? CalculatePickupDuration(Target.Item.weight, pickupWeightScale) : 0f;
 
@@ -54,6 +64,8 @@ public sealed class PlayerInteractor : MonoBehaviour
     {
         character = GetComponent<CharacterController>();
         player = GetComponent<PlayerController>();
+        pusher = GetComponent<PlayerPusher>();
+        noiseEmitter = GetComponent<PlayerNoiseEmitter>();
         // Existing player instances receive the same feedback without editing
         // every scene or keeping UI on persistent inventory services.
         if (GetComponent<ItemPickupFeedback>() == null)
@@ -71,6 +83,7 @@ public sealed class PlayerInteractor : MonoBehaviour
     private void OnDisable()
     {
         interactAction?.Disable();
+        heldPushTarget = null;
         ResetPickup();
         SetTarget(null);
     }
@@ -79,12 +92,19 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     private void Update()
     {
-        if (player?.Machine?.Current is PlayerDoorHangState || IsInventoryOpen())
+        if (player?.Machine?.Current is PlayerDoorHangState ||
+            player?.Machine?.Current is PlayerCapturedState || IsInventoryOpen())
         {
+            heldPushTarget = null;
             ResetPickup();
             SetTarget(null);
             return;
         }
+
+        // One E press owns a single interaction until the key is released.
+        if (heldPushTarget != null && interactAction.IsPressed())
+            return;
+        heldPushTarget = null;
 
         WorldItem nearest = FindNearestTarget();
         if (!ReferenceEquals(Target, nearest))
@@ -93,10 +113,22 @@ public sealed class PlayerInteractor : MonoBehaviour
             SetTarget(nearest);
         }
 
-        if (!IsPicking && interactAction.WasPressedThisFrame() && !TryOpenDoor() && Target != null)
-        {
+        if (IsPicking || !interactAction.WasPressedThisFrame() || TryOpenDoor())
+            return;
+
+        if (player?.Machine?.Current is PlayerGroundedState && pusher != null &&
+            pusher.TrySelectTarget(transform.forward, out heldPushTarget, out heldPushDirection))
+            SetTarget(null);
+        else if (Target != null)
             BeginPickup();
-        }
+    }
+
+    internal bool TryGetHeldPush(out Pushable target, out Vector3 direction)
+    {
+        target = heldPushTarget;
+        direction = heldPushDirection;
+        return target != null && target.CanPush && interactAction != null && interactAction.IsPressed() &&
+               !IsInventoryOpen();
     }
 
     private void LateUpdate()
@@ -127,6 +159,7 @@ public sealed class PlayerInteractor : MonoBehaviour
 
         SetProgress(Mathf.Clamp01((Time.time - pickupStartedAt) / pickingDuration));
         if (Progress >= 1f) CompletePickup();
+        else if (noiseEmitter != null) noiseEmitter.EmitPickupNoise(pickingItem);
     }
 
     private void CacheInventoryToggle()
@@ -144,8 +177,10 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     private WorldItem FindNearestTarget()
     {
-        Vector3 origin = transform.position;
-        int count = Physics.OverlapSphereNonAlloc(origin, interactRadius, nearbyColliders,
+        // Door leaves can move in Update, before the next physics step.
+        Physics.SyncTransforms();
+        Vector3 origin = character != null ? character.bounds.center : transform.position;
+        int count = Physics.OverlapSphereNonAlloc(origin, Mathf.Max(interactRadius, pickupReach), nearbyColliders,
             itemMask, QueryTriggerInteraction.Collide);
         if (count == nearbyColliders.Length && !reportedFullBuffer)
         {
@@ -171,9 +206,11 @@ public sealed class PlayerInteractor : MonoBehaviour
                 candidate.transform.IsChildOf(transform))
                 continue;
 
-            float distance = (candidateCollider.ClosestPoint(origin) - origin).sqrMagnitude;
+            var point = candidate.PickupPoint;
+            float distance = (point - origin).sqrMagnitude;
             // Keep an equally close existing target to avoid cancelling between tied colliders.
-            if (distance < nearestDistance || (distance == nearestDistance && candidate == Target))
+            if ((distance < nearestDistance || (distance == nearestDistance && candidate == Target)) &&
+                CanReachPickup(origin, point, candidate))
             {
                 nearestDistance = distance;
                 nearest = candidate;
@@ -181,6 +218,26 @@ public sealed class PlayerInteractor : MonoBehaviour
         }
 
         return nearest;
+    }
+
+    internal bool CanReachPickup(Vector3 origin, Vector3 point, WorldItem item = null)
+    {
+        Vector3 offset = point - origin;
+        float distanceSquared = offset.sqrMagnitude;
+        if (distanceSquared > pickupReach * pickupReach) return false;
+        if (distanceSquared <= 0.000001f) return true;
+
+        float distance = Mathf.Sqrt(distanceSquared);
+        int count = Physics.RaycastNonAlloc(origin, offset / distance, pickupObstructions, distance,
+            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        if (count == pickupObstructions.Length) return false;
+        for (int i = 0; i < count; i++)
+        {
+            var blocker = pickupObstructions[i].collider;
+            if (blocker != null && !blocker.transform.IsChildOf(transform) &&
+                (item == null || !blocker.transform.IsChildOf(item.transform))) return false;
+        }
+        return true;
     }
 
     private bool TryOpenDoor()
@@ -231,6 +288,7 @@ public sealed class PlayerInteractor : MonoBehaviour
         pickupStartedAt = Time.time;
         pickingDuration = CalculatePickupDuration(item.weight, pickupWeightScale);
         IsPicking = true;
+        if (noiseEmitter != null) noiseEmitter.ResetPickupNoise();
         SetProgress(0f);
     }
 
@@ -306,6 +364,9 @@ public sealed class PlayerInteractor : MonoBehaviour
     private void OnValidate()
     {
         interactRadius = Mathf.Max(0.01f, interactRadius);
+        if (float.IsNaN(pickupReach) || float.IsInfinity(pickupReach))
+            pickupReach = DefaultPickupReach;
+        pickupReach = Mathf.Max(0.01f, pickupReach);
         if (float.IsNaN(pickupWeightScale) || float.IsInfinity(pickupWeightScale))
             pickupWeightScale = DefaultPickupWeightScale;
         pickupWeightScale = Mathf.Max(0.01f, pickupWeightScale);

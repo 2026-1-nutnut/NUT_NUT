@@ -1,12 +1,7 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
-// Hooks for later steps. Nothing here changes how he behaves yet.
-//  - Alert level (W3-6 computes it): the house's alert stage. W3-6 calls SetAlertLevel; anything can read
-//    AlertLevel or listen to OnAlertLevelChanged.
-//  - Caught (W3-9 acts on it): raised once each time he gets hold of the squirrel. W3-9 listens to
-//    NpcBrain.SquirrelCaught (static, so it needs no scene reference) and calls GameManager.EndRaid(Caught)
-//    and does the confiscation. This class does neither.
 public enum NpcAlertLevel
 {
     Quiet = 1,     // 조용함
@@ -31,10 +26,22 @@ public readonly struct NpcCaughtEvent
 
 public sealed partial class NpcBrain
 {
-    [Header("Alert (set by W3-6)")]
+    [Header("Raid Alert")]
     [SerializeField] private NpcAlertLevel alertLevel = NpcAlertLevel.Quiet;
+    [SerializeField, Min(0.01f), Tooltip("Total item pickup noise required to wake up.")]
+    private float wakeNoiseThreshold = 12f;
+    [SerializeField, Min(0.01f), Tooltip("Total item pickup noise required to start searching.")]
+    private float searchNoiseThreshold = 30f;
+
+    private ActivitySpot startingBed;
+    private bool WantsToSleep => startingBed != null && startingBed.isActiveAndEnabled &&
+        alertLevel < NpcAlertLevel.Awake;
+    private float AwakeThreshold => Mathf.Max(0.01f, wakeNoiseThreshold);
+    private float SearchThreshold => Mathf.Max(AwakeThreshold, searchNoiseThreshold);
 
     public NpcAlertLevel AlertLevel => alertLevel;
+    public float AccumulatedPickupNoise { get; private set; }
+    public bool IsSleeping => Machine?.Current is SleepState;
     public event Action<NpcBrain, NpcAlertLevel> OnAlertLevelChanged;
 
     // Raised for every resident in the scene; W3-9 subscribes here.
@@ -46,7 +53,110 @@ public sealed partial class NpcBrain
     {
         if (level == alertLevel) return;
         alertLevel = level;
+        Note($"raid alert {level} (pickup noise {AccumulatedPickupNoise:F1})");
         OnAlertLevelChanged?.Invoke(this, level);
+    }
+
+    private ActivitySpot FindStartingBed()
+    {
+        if (House == null) return null;
+
+        var beds = new List<ActivitySpot>();
+        foreach (var spot in House.Spots)
+        {
+            if (spot == null || !spot.isActiveAndEnabled || spot.Occupied ||
+                spot.ActivityId != "Sleep" || spot.Posture != NpcPosture.Lie || !spot.HasAnimationSpot)
+                continue;
+
+            if (spot.Room?.RoomId is "1F_Bedroom" or "2F_Bedroom")
+                beds.Add(spot);
+        }
+        return beds.Count > 0 ? beds[rng.Next(beds.Count)] : null;
+    }
+
+    // True only for the pickup that first reaches the search threshold.
+    private bool RecordPickupNoise(float points)
+    {
+        if (!(points > 0f) || float.IsInfinity(points)) return false;
+
+        AccumulatedPickupNoise += points;
+        if (alertLevel < NpcAlertLevel.Awake && AccumulatedPickupNoise >= AwakeThreshold)
+            SetAlertLevel(NpcAlertLevel.Awake);
+
+        if (alertLevel >= NpcAlertLevel.Searching || AccumulatedPickupNoise < SearchThreshold) return false;
+
+        SetAlertLevel(NpcAlertLevel.Searching);
+        return true;
+    }
+
+    private bool TryWakeForBedroomNoise(NoiseEvent noise)
+    {
+        if (!IsSleeping || noise.Kind is not ("Jump" or "Pickup") || Target?.Room == null ||
+            !Target.Room.Contains(noise.Position + Vector3.up * 0.05f) ||
+            noise.Source == null || !noise.Source.TryGetComponent(out PlayerController intruder))
+            return false;
+
+        if (squirrel != intruder || capture == null) BindSquirrel(intruder);
+        lastSeenPosition = noise.Position;
+        lastSeenDirection = Vector3.zero;
+        lastSeenAt = simTime;
+        visibility = 1f;
+        Note($"wakes for {noise.Kind} in {Target.Room.RoomId}");
+        QueueNoise(noise.Position, noise.Loudness, true, precise: true);
+        BeginInvestigate(); // SleepState exits to walkable ground before the grab check.
+
+        var direction = Vector3.ProjectOnPlane(noise.Position - transform.position, Vector3.up);
+        if (direction.sqrMagnitude > 0.0001f)
+            transform.rotation = Quaternion.LookRotation(direction);
+        if (capture.CanBeCaught && CanReachNow(SquirrelPosition))
+        {
+            ClearInvestigationNoise();
+            Machine.ChangeState<AttackState>();
+        }
+        return true;
+    }
+
+    private sealed class SleepState : NpcState
+    {
+        private ActivitySpot bed;
+        private Vector3 bedside;
+
+        public SleepState(NpcBrain owner) : base(owner) { }
+        public override string Name => "Sleep";
+
+        public override void Enter(State<NpcBrain> previous)
+        {
+            var o = Owner;
+            bed = o.Target;
+            bedside = o.SpotGoal(bed.transform.position);
+            bed.Occupied = true;
+            o.transform.position = bed.AnimationPosition;
+            var facing = bed.FacingDirection;
+            if (facing != Vector3.zero)
+                o.transform.rotation = Quaternion.LookRotation(facing, Vector3.up);
+            o.SetAnimation(bed.AnimationKey, bed.Posture);
+            o.Note(previous == null ? $"starts asleep in {bed.Room.RoomId}" : $"goes back to sleep in {bed.Room.RoomId}");
+        }
+
+        public override void Tick(float dt)
+        {
+            if (Owner.AlertLevel >= NpcAlertLevel.Awake)
+            {
+                Machine.ChangeState<ThinkState>();
+                return;
+            }
+
+            foreach (var effect in bed.Effects)
+                Owner.needs.Restore(effect.need, effect.perSecond * dt);
+        }
+
+        public override void Exit(State<NpcBrain> next)
+        {
+            Owner.transform.position = bedside;
+            if (bed != null) bed.Occupied = false;
+            if (Owner.Target == bed) Owner.Target = null;
+            bed = null;
+        }
     }
 
     private void RaiseCaught()

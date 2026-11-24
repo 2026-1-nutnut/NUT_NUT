@@ -5,6 +5,7 @@ public class PlayerClimbState : State<PlayerController>
     private const float Clearance = 0.025f;
     private const float PositionTolerance = 0.005f;
     private const float InputDeadZone = 0.01f;
+    private const float DropAwaySpeed = 1.2f;
 
     private ClimbableSurface target;
     private Vector3 climbDirection;
@@ -26,6 +27,7 @@ public class PlayerClimbState : State<PlayerController>
     public override void Enter(State<PlayerController> previous)
     {
         Owner.VerticalVelocity = 0f;
+        Owner.HorizontalVelocity = Vector3.zero;
         isMantling = false;
     }
 
@@ -39,6 +41,12 @@ public class PlayerClimbState : State<PlayerController>
         }
 
         Owner.FaceClimbWall(climbDirection, deltaTime);
+        if (Owner.CurrentInput.SneakHeld)
+        {
+            LeaveWall(-climbDirection * DropAwaySpeed);
+            return;
+        }
+
         if (Owner.CurrentInput.JumpPressed)
         {
             float jumpSpeed = target.JumpOffSpeed;
@@ -187,9 +195,7 @@ public class PlayerClimbState : State<PlayerController>
 
     private void LeaveWall(Vector3 horizontalVelocity = default, float verticalVelocity = 0f)
     {
-        Owner.WallJumpVelocity = horizontalVelocity;
-        Owner.VerticalVelocity = verticalVelocity;
-        Machine.ChangeState<PlayerAirborneState>();
+        Owner.LeaveClimb(horizontalVelocity, verticalVelocity);
     }
 
     public override void Exit(State<PlayerController> next)

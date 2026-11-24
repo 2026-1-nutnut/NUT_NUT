@@ -289,6 +289,9 @@ public sealed class HouseNavigation : MonoBehaviour
                     !NavMesh.SamplePosition(upper, out var b, 0.4f, NavMesh.AllAreas)) continue;
                 bool ascending = from.y < to.y;
                 entry = fromOn ? from : (ascending ? a.position : b.position);
+                // Already at the landing (a repath right at the top/bottom of the flight): start from here instead
+                // of turning back to the landing point he just walked over.
+                if (!fromOn && Flat(entry - from) < 1f && Mathf.Abs(entry.y - from.y) < 0.4f) entry = from;
                 exit = toOn ? to : (ascending ? b.position : a.position);
                 return true;
             }

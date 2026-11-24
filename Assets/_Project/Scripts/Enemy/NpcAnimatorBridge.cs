@@ -59,7 +59,7 @@ public sealed class NpcAnimatorBridge : MonoBehaviour
     {
         if (animator == null || brain == null) return;
         animator.speed = current == "Walk" && walkClipSpeed > 0f
-            ? Mathf.Clamp(brain.Speed / walkClipSpeed, 0.5f, 2.3f)
+            ? brain.IsPausingForAttention ? 0f : Mathf.Clamp(brain.Speed / walkClipSpeed, 0.5f, 2.3f)
             : 1f;
     }
 
@@ -67,22 +67,23 @@ public sealed class NpcAnimatorBridge : MonoBehaviour
     {
         if (animator == null || brain == null) return;
         animator.transform.localPosition = modelRestPosition;
-        if (brain.HasSeat && hips != null)
-            animator.transform.position += brain.SeatPosition - hips.position;
+        if (brain.AlignActivityHips && hips != null)
+            animator.transform.position += brain.transform.position - hips.position;
         if (!brain.IsGrabbing && !brain.IsHolding) return;
         if (rightUpperArm == null || rightForearm == null || rightHand == null) return;
         Vector3 target;
         if (brain.IsGrabbing)
         {
             float reach = brain.GrabReach;
-            // Aim between where he committed and where the squirrel actually is.
-            var aim = Vector3.Lerp(brain.GrabTarget, brain.SquirrelPosition, 0.6f);
+            float preparation = brain.GrabPreparation;
+            var aim = brain.GrabTarget;
             float height = aim.y - brain.transform.position.y;
-            // Crouch and bend only for low targets; a squirrel mid-jump gets an upward snatch.
             float low = Mathf.Clamp01((1.0f - height) / 0.85f);
-            animator.transform.localPosition = modelRestPosition + Vector3.down * (0.62f * reach * low);
-            if (chest != null) chest.rotation *= Quaternion.Euler(40f * reach * low, 0, 0);
-            target = Vector3.Lerp(rightHand.position, aim, reach);
+            animator.transform.localPosition = modelRestPosition + Vector3.down * ((0.24f * preparation + 0.62f * reach) * low);
+            if (chest != null) chest.rotation *= Quaternion.Euler((20f * preparation + 40f * reach) * low, 0, 0);
+            var pullBack = rightUpperArm.position + brain.transform.right * 0.27f -
+                           brain.transform.forward * 0.22f - Vector3.up * 0.18f;
+            target = Vector3.Lerp(Vector3.Lerp(rightHand.position, aim, reach), pullBack, preparation);
         }
         else
         {
@@ -91,6 +92,7 @@ public sealed class NpcAnimatorBridge : MonoBehaviour
                 target += brain.transform.forward * 0.25f + Vector3.down * 0.25f;
         }
         AimArm(target);
+        if (brain.IsGrabbing) brain.SampleGrabHand(rightForearm.position, rightHand.position);
     }
 
     private void AimArm(Vector3 target)
