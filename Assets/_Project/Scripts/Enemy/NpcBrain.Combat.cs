@@ -369,10 +369,27 @@ public sealed partial class NpcBrain
         Machine.ChangeState<SearchState>();
     }
 
+    // ---- Grab feedback hooks (GrabFeedback turns these into hit-stop, shake, slow motion, warnings).
+    public enum GrabMoment { Windup, Caught, Thrown, NearMiss, Missed }
+
+    // npc, moment, world point (grab target / squirrel)
+    public static event System.Action<NpcBrain, GrabMoment, Vector3> GrabMomentRaised;
+
+    [SerializeField, Min(0f), Tooltip("A missed grab that ended this close to the squirrel counts as a near miss.")]
+    private float nearMissDistance = 0.9f;
+
+    public float GrabWindupTime => grabWindup;
+
+    private void RaiseGrabMoment(GrabMoment moment, Vector3 point) => GrabMomentRaised?.Invoke(this, moment, point);
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetGrabEvents() => GrabMomentRaised = null;
+
     private void ReleaseCaughtPlayer()
     {
         if (capture != null && capture.Captor == this)
         {
+            RaiseGrabMoment(GrabMoment.Thrown, SquirrelPosition);
             capture.Throw(transform.forward);
             // Dealt with it: give the player a real chance to get away before he reacts again.
             calmUntil = simTime + postCatchCalm;
@@ -540,6 +557,7 @@ public sealed partial class NpcBrain
             Owner.GrabTarget = Owner.SquirrelPosition;
             Owner.SetAnimation("Attack", NpcPosture.Stand);
             Owner.PlayThreatCue(Owner.grabCue, 0.65f);
+            Owner.RaiseGrabMoment(GrabMoment.Windup, Owner.GrabTarget);
         }
 
         public override void Exit(State<NpcBrain> next)
@@ -589,6 +607,14 @@ public sealed partial class NpcBrain
                 return;
             }
 
+            if (previous < strikeEnd && o.Machine.Current == this)
+            {
+                // The swing is over and he did not get it (a catch switches to HoldState).
+                float miss = Vector3.Distance(o.GrabTarget, o.SquirrelPosition);
+                bool near = miss <= o.nearMissDistance;
+                o.RaiseGrabMoment(near ? GrabMoment.NearMiss : GrabMoment.Missed, o.SquirrelPosition);
+                if (near) o.Note($"just missed the squirrel ({miss:F2} m)");
+            }
             o.GrabReach = 1f - Mathf.SmoothStep(0f, 1f, (elapsed - strikeEnd) / o.grabRecovery);
             if (elapsed < strikeEnd + o.grabRecovery) return;
             if (o.seesSquirrel || o.simTime - o.lastSeenAt < o.lostSightDelay)
@@ -619,6 +645,7 @@ public sealed partial class NpcBrain
         if (!overlapsSquirrel || !ClearSight(elbow, hand) || !capture.TryCatch(this)) return;
         Machine.ChangeState<HoldState>();
         RaiseCaught();
+        RaiseGrabMoment(GrabMoment.Caught, SquirrelPosition);
     }
 
     private void FacePointFast(Vector3 point, float dt, float multiplier)

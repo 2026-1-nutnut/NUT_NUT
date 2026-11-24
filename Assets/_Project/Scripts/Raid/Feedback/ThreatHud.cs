@@ -64,6 +64,7 @@ public sealed class ThreatHud : MonoBehaviour
                 UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, owner.scene);
                 instance = go.AddComponent<ThreatHud>();
                 go.AddComponent<NoiseFeedback>();
+                go.AddComponent<GrabFeedback>();
             }
         }
         instance.Add(source, owner.transform);
