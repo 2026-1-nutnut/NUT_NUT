@@ -202,8 +202,12 @@ public sealed class SoundManager : MonoBehaviour
 
     private void UpdateFade(float t)
     {
-        currentBgm.volume = Mathf.Lerp(currentStart, stopping ? 0f : 1f, t);
-        outgoingBgm.volume = Mathf.Lerp(outgoingStart, 0f, t);
+        // Fade the square root of amplitude so the drop is audible throughout,
+        // while still starting exactly at the current level after an interruption.
+        float current = Mathf.Lerp(Mathf.Sqrt(currentStart), stopping ? 0f : 1f, t);
+        float outgoing = Mathf.Lerp(Mathf.Sqrt(outgoingStart), 0f, t);
+        currentBgm.volume = current * current;
+        outgoingBgm.volume = outgoing * outgoing;
         if (t < 1f) return;
 
         ClearVoice(outgoingBgm);
