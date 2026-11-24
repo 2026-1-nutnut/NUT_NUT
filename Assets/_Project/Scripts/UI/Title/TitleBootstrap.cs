@@ -84,6 +84,7 @@ internal sealed class TitleSplash : MonoBehaviour
         logoRect.anchorMin = new Vector2(0.3f, 0f);
         logoRect.anchorMax = new Vector2(0.7f, 1f);
         logoRect.offsetMin = logoRect.offsetMax = Vector2.zero;
+        logoRect.localScale = Vector3.one * 0.5f;
         logo.GetComponent<Image>().sprite = sprite;
         var aspect = logo.GetComponent<AspectRatioFitter>();
         aspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
