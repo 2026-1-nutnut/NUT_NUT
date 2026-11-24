@@ -307,14 +307,14 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
 
     private IEnumerator AnimateButtonEntrance()
     {
-        const float fallTime = 0.52f;
-        const float stagger = 0.17f;
-        const float settleTime = 0.55f;
+        const float fallTime = 0.9f;
+        const float stagger = 0.24f;
+        const float settleTime = 0.75f;
         var buttons = new[] { startButton, settingsButton, quitButton };
         var positions = buttonPositions;
         var landed = new bool[buttons.Length];
         var canvasRect = (RectTransform)canvasRoot.transform;
-        float dropHeight = Mathf.Max(1000f, canvasRect.rect.height + 300f);
+        float dropHeight = Mathf.Max(650f, canvasRect.rect.height * 0.7f + 150f);
         for (int i = 0; i < buttons.Length; i++)
         {
             var rect = (RectTransform)buttons[i].transform;
@@ -335,7 +335,8 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
                 if (time < fallTime)
                 {
                     float t = time / fallTime;
-                    rect.anchoredPosition = positions[i] + Vector2.up * (dropHeight * (1f - t * t));
+                    float remaining = 1f - t;
+                    rect.anchoredPosition = positions[i] + Vector2.up * (dropHeight * remaining * remaining);
                     continue;
                 }
                 if (!landed[i])
@@ -346,11 +347,11 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
                 }
                 float settle = Mathf.Clamp01((time - fallTime) / settleTime);
                 float decay = (1f - settle) * (1f - settle);
-                rect.anchoredPosition = positions[i] + Vector2.up * (18f * Mathf.Abs(Mathf.Sin(settle * Mathf.PI * 2f)) * decay);
-                rect.localRotation = Quaternion.Euler(0f, 0f, 9f * Mathf.Sin(settle * Mathf.PI * 4f) * decay);
+                rect.anchoredPosition = positions[i] + Vector2.up * (24f * Mathf.Abs(Mathf.Sin(settle * Mathf.PI * 2f)) * decay);
+                rect.localRotation = Quaternion.Euler(0f, 0f, 13f * Mathf.Sin(settle * Mathf.PI * 4f) * decay);
             }
-            elapsed += Time.unscaledDeltaTime;
             yield return null;
+            elapsed += Mathf.Min(Time.unscaledDeltaTime, 0.05f);
         }
         for (int i = 0; i < buttons.Length; i++)
         {
