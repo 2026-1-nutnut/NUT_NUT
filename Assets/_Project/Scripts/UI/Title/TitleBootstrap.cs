@@ -49,18 +49,18 @@ internal sealed class TitleSplash : MonoBehaviour
 
     internal void Show(Action onComplete)
     {
-        var texture = Resources.Load<Texture2D>("GstnSplash");
-        if (texture == null)
+        var sprite = Resources.Load<Sprite>("GstnSplash");
+        if (sprite == null)
         {
             Debug.LogWarning("[TitleSplash] Splash image is missing; continuing to the title.");
             onComplete?.Invoke();
             Destroy(this);
             return;
         }
-        StartCoroutine(ShowRoutine(texture, onComplete));
+        StartCoroutine(ShowRoutine(sprite, onComplete));
     }
 
-    private IEnumerator ShowRoutine(Texture2D texture, Action onComplete)
+    private IEnumerator ShowRoutine(Sprite sprite, Action onComplete)
     {
         var canvasRoot = new GameObject("GSTN Splash", typeof(RectTransform), typeof(Canvas));
         canvasRoot.transform.SetParent(transform, false);
@@ -73,16 +73,16 @@ internal sealed class TitleSplash : MonoBehaviour
         Stretch((RectTransform)background.transform);
         background.GetComponent<Image>().color = Color.white;
 
-        var logo = new GameObject("Logo", typeof(RectTransform), typeof(RawImage), typeof(AspectRatioFitter));
+        var logo = new GameObject("Logo", typeof(RectTransform), typeof(Image), typeof(AspectRatioFitter));
         logo.transform.SetParent(canvasRoot.transform, false);
         var logoRect = (RectTransform)logo.transform;
         logoRect.anchorMin = new Vector2(0.3f, 0f);
         logoRect.anchorMax = new Vector2(0.7f, 1f);
         logoRect.offsetMin = logoRect.offsetMax = Vector2.zero;
-        logo.GetComponent<RawImage>().texture = texture;
+        logo.GetComponent<Image>().sprite = sprite;
         var aspect = logo.GetComponent<AspectRatioFitter>();
         aspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
-        aspect.aspectRatio = (float)texture.width / texture.height;
+        aspect.aspectRatio = sprite.rect.width / sprite.rect.height;
 
         var veil = new GameObject("Fade", typeof(RectTransform), typeof(Image));
         veil.transform.SetParent(canvasRoot.transform, false);
