@@ -151,14 +151,16 @@ public sealed class InventoryDebugHarness_TEMP : MonoBehaviour
             changed = null;
             larger.item = bagItem;
             Require(!player.CanEquipBag(larger) && !player.TryEquipBag(larger), "Unowned bag was equipped.");
-            Require(player.TryAdd(bagItem) && player.TryEquipBag(larger), "Owned bag could not be equipped.");
-            Require(!player.Remove(bagItem), "Equipped bag's last copy was removed.");
-            player.ClearPouch();
+            Require(player.TryAdd(bagItem), "Add equippable bag.");
             long bagId = player.Placements[player.Placements.Count - 1].Id;
-            Require(player.TryMoveToPouch(bagId), "Equipped bag could not move to pouch.");
+            Require(player.TryEquipBag(larger, bagId) && !player.TryGetPlacement(bagId, out _) &&
+                !player.Remove(bagItem), "Wearing the bag must remove its occupied placement.");
             player.ClearPouch();
-            Require(player.GetPouch() == bagItem && player.CurrentBag == larger, "Clearing pouch deleted the equipped bag.");
-            Require(player.TryMoveFromPouch(new Vector2Int(0, 2), false) && player.TryUnequipBag() && player.Remove(bagItem), "Unequipped bag could not be removed.");
+            Require(player.TrySetPouch(bagItem), "Added a separate copy to the pouch.");
+            player.ClearPouch();
+            Require(player.GetPouch() == null && player.CurrentBag == larger, "Clearing the pouch must keep the worn bag.");
+            Require(player.TryUnequipBag() && player.TryGetPlacement(bagId, out _) && player.Remove(bagItem),
+                "Unequipping must return the original bag to the grid.");
             BagResizePassedChecks++;
             Debug.Log($"[InventoryDebugHarness_TEMP] BAG RESIZE PASS {BagResizePassedChecks}/6", this);
         }
@@ -499,6 +501,8 @@ public sealed class InventoryDebugHarness_TEMP : MonoBehaviour
     private static void Empty(IInventory inventory)
     {
         var player = inventory as PlayerInventory;
+        while (inventory.GetItems().Count > 0)
+            Require(inventory.Remove(inventory.GetItems()[0]), "Could not clean up harness inventory.");
         if (player != null && player.CurrentBag != null)
             Require(player.TryUnequipBag(), "Unequip the bag before emptying this harness inventory.");
         while (inventory.GetItems().Count > 0)

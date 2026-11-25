@@ -30140,6 +30140,65 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RaidMediaDebug
   openOnWideScreens: 1
+--- !u!114 &1532766036 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 1396608437553801241, guid: 064b0ec60fe564548a16e7d5e40de73c, type: 3}
+  m_PrefabInstance: {fileID: 498131008}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 30cabef67ac9b3243ad06bc17566fe58, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::InventoryToggle
+--- !u!1 &1549170777
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1549170778}
+  - component: {fileID: 1549170779}
+  m_Layer: 0
+  m_Name: ExtractionPoint
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1549170778
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1549170777}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 6.611, y: 0.0041, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1549170779
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1549170777}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6fbbbc2886194db99bf0845cb51aeeef, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::RaidExtraction
+  player: {fileID: 1555002433}
+  inventoryToggle: {fileID: 1532766036}
+  promptFont: {fileID: 12800000, guid: 2c20cab67a6ac584b9e2c1e77f4b2fc1, type: 3}
+  radius: 1.05
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -30164,3 +30223,4 @@ SceneRoots:
   - {fileID: 3100000012}
   - {fileID: 188525484}
   - {fileID: 1287316828}
+  - {fileID: 1549170778}

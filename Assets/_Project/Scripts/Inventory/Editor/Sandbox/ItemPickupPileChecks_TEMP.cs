@@ -30,7 +30,7 @@ public static class ItemPickupPileChecks_TEMP
         public bool originalCharacterEnabled, originalUiOpen, originalBackground;
         public bool backgroundChanged, virtualStarted, subscribed, originalStateCaptured, activeStatesComplete;
         public BagData originalBag, testBag;
-        public readonly Dictionary<ItemData, int> originalItems = new Dictionary<ItemData, int>();
+        public bool inventoryFixtureReady;
         public readonly List<PileResult> results = new List<PileResult>();
         public ItemData acorn, lastSuccess, lastFailure;
         public int fillerCount, baselineCount, index, collectedThisPile, collectedTotal;
@@ -111,9 +111,9 @@ public static class ItemPickupPileChecks_TEMP
         run.originalBag = run.inventory.CurrentBag;
         Require(run.originalBag != null && run.originalBag.item != null && run.inventory.GetPouch() == null,
             "Start a fresh Play session with its starting bag and empty pouch.");
-        Require(run.inventory.GetItems().Count == 1 && run.inventory.GetItems()[0] == run.originalBag.item,
-            "Start a fresh Play session containing only the original starting bag.");
-        run.originalItems.Add(run.originalBag.item, 1);
+        Require(run.inventory.GetItems().Count == 0,
+            "Start a fresh Play session with the original starting bag equipped and an empty grid.");
+        run.inventoryFixtureReady = true;
         run.testBag = AssetDatabase.LoadAssetAtPath<BagData>("Assets/_Project/Data/Bags/Bag_Large_TEMP.asset");
         run.acorn = AssetDatabase.LoadAssetAtPath<ItemData>("Assets/_Project/Data/Items/Item_acorn.asset");
         Require(run.testBag != null && run.testBag.item != null && run.acorn != null && run.acorn.iconSize == Vector2Int.one,
@@ -194,8 +194,9 @@ public static class ItemPickupPileChecks_TEMP
                     Require(run.inventory.TryAdd(run.testBag.item) && run.inventory.TryEquipBag(run.testBag),
                         "Could not equip the real large-bag fixture.");
                     run.baselineCount = run.inventory.GetItems().Count;
-                    Require(run.baselineCount == 2 && run.inventory.BagWidth == 8 && run.inventory.BagHeight == 7,
-                        "Large-bag fixture must retain the original bag and one temporary large bag.");
+                    Require(run.baselineCount == 1 && run.inventory.GetItems()[0] == run.originalBag.item &&
+                        run.inventory.BagWidth == 8 && run.inventory.BagHeight == 7,
+                        "Large-bag fixture must store only the previous bag.");
                     Schedule(Phase.Target, 2);
                     break;
                 case Phase.Target:
@@ -347,27 +348,21 @@ public static class ItemPickupPileChecks_TEMP
 
     private static void RestoreInventory()
     {
-        if (run.inventory == null || run.originalItems.Count == 0) return;
-        var items = new HashSet<ItemData>(run.inventory.GetItems());
-        foreach (var item in items)
+        if (run.inventory == null || !run.inventoryFixtureReady) return;
+        RemoveTestItems();
+        Require(run.inventory.TryEquipBag(run.originalBag), "Could not restore the original equipped bag.");
+        RemoveTestItems();
+        Require(run.inventory.GetItems().Count == 0, "Original empty grid was not restored.");
+    }
+
+    private static void RemoveTestItems()
+    {
+        foreach (var item in new HashSet<ItemData>(run.inventory.GetItems()))
         {
-            int desired = run.originalItems.TryGetValue(item, out int count) ? count : 0;
-            while (Count(item) > desired)
-            {
-                if (!run.inventory.Remove(item)) break; // Keep the last equipped copy until the original bag is restored.
-            }
-        }
-        if (run.originalBag != null)
-            Require(run.inventory.TryEquipBag(run.originalBag), "Could not restore the original equipped bag.");
-        items = new HashSet<ItemData>(run.inventory.GetItems());
-        foreach (var item in items)
-        {
-            int desired = run.originalItems.TryGetValue(item, out int count) ? count : 0;
+            int desired = run.inventory.CurrentBag != run.originalBag && item == run.originalBag.item ? 1 : 0;
             while (Count(item) > desired)
                 Require(run.inventory.Remove(item), "Could not remove temporary inventory unit: " + item.id);
         }
-        foreach (var pair in run.originalItems)
-            Require(Count(pair.Key) == pair.Value, "Original item count changed: " + pair.Key.id);
     }
 
     private static int Count(ItemData item)

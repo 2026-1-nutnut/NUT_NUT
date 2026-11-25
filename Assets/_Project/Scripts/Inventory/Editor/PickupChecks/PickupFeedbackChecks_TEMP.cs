@@ -36,7 +36,7 @@ public static class PickupFeedbackChecks_TEMP
         public Mouse originalMouse;
         public InputSettings originalSettings, temporarySettings;
         public InputAction observer;
-        public readonly Dictionary<ItemData, int> originalItems = new Dictionary<ItemData, int>();
+        public bool inventoryFixtureReady;
         public readonly List<Sample> results = new List<Sample>();
         public Sample sample;
         public Phase phase;
@@ -93,9 +93,9 @@ public static class PickupFeedbackChecks_TEMP
         run.originalBackground = Application.runInBackground; run.originalBag = run.inventory.CurrentBag;
         run.captured = true;
         Require(run.originalBag != null && run.originalBag.item != null && run.inventory.GetPouch() == null &&
-            run.inventory.GetItems().Count == 1 && run.inventory.GetItems()[0] == run.originalBag.item,
-            "Start a fresh Play session containing only the starting bag.");
-        run.originalItems.Add(run.originalBag.item, 1);
+            run.inventory.GetItems().Count == 0,
+            "Start a fresh Play session with the starting bag equipped and an empty grid.");
+        run.inventoryFixtureReady = true;
         run.largeBag = AssetDatabase.LoadAssetAtPath<BagData>("Assets/_Project/Data/Bags/Bag_Large_TEMP.asset");
         Require(run.largeBag != null && run.inventory.TryAdd(run.largeBag.item) && run.inventory.TryEquipBag(run.largeBag),
             "Could not own/equip the real large bag.");
@@ -227,7 +227,8 @@ public static class PickupFeedbackChecks_TEMP
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(
             "Assets/_Project/Scenes/Sandbox/ItemWorkshop_TEMP/Prefabs/World_" + id + "_TEMP.prefab");
         Require(prefab != null, "Missing real world prefab: " + id);
-        run.preview = UnityEngine.Object.Instantiate(prefab, run.originalPosition + Vector3.forward, Quaternion.identity).GetComponent<WorldItem>();
+        run.preview = UnityEngine.Object.Instantiate(prefab,
+            run.originalPosition + Vector3.forward * .55f, Quaternion.identity).GetComponent<WorldItem>();
         Require(run.preview != null, "WorldItem component is missing: " + id);
         Physics.SyncTransforms();
     }
@@ -244,8 +245,7 @@ public static class PickupFeedbackChecks_TEMP
     {
         foreach (var item in new HashSet<ItemData>(run.inventory.GetItems()))
         {
-            if (run.largeBag != null && item == run.largeBag.item) continue;
-            int keep = run.originalItems.TryGetValue(item, out int count) ? count : 0;
+            int keep = run.inventory.CurrentBag != run.originalBag && item == run.originalBag.item ? 1 : 0;
             while (Count(item) > keep) Require(run.inventory.Remove(item), "Could not remove fixture unit: " + item.id);
         }
     }
@@ -266,12 +266,10 @@ public static class PickupFeedbackChecks_TEMP
             if (run.originalMouse != null && run.originalMouse.added) run.originalMouse.MakeCurrent();
             if (run.temporarySettings != null) UnityEngine.Object.DestroyImmediate(run.temporarySettings); });
         Cleanup(DestroyPreview);
-        Cleanup(() => { if (run.inventory == null || run.originalItems.Count == 0) return; RemoveTestItems();
+        Cleanup(() => { if (run.inventory == null || !run.inventoryFixtureReady) return; RemoveTestItems();
             Require(run.inventory.TryEquipBag(run.originalBag), "Could not restore the original bag.");
-            if (run.largeBag != null && run.largeBag != run.originalBag)
-                while (Count(run.largeBag.item) > 0) Require(run.inventory.Remove(run.largeBag.item), "Could not remove the large fixture bag.");
-            Require(run.inventory.GetItems().Count == 1 && run.inventory.GetItems()[0] == run.originalBag.item,
-                "Original inventory was not restored."); });
+            RemoveTestItems();
+            Require(run.inventory.GetItems().Count == 0, "Original empty grid was not restored."); });
         Cleanup(() => { if (run.piles == null || run.pileStates == null) return;
             for (int i = 0; i < run.piles.Length; i++) if (run.piles[i] != null) run.piles[i].gameObject.SetActive(run.pileStates[i]); });
         Cleanup(() => { if (!run.captured) return;

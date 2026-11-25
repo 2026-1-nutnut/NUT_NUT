@@ -71,7 +71,7 @@ public sealed class BagGridUI : MonoBehaviour
             case InventoryItemPopup.Action.ToPouch:
                 return inventory.TryMoveToPouch(item.Id) ? null : "볼주머니를 먼저 비워 주세요.";
             case InventoryItemPopup.Action.Equip:
-                if (bagEquipment.CanEquip(item.Item) && bagEquipment.EquipItem(item.Item)) return null;
+                if (bagEquipment.EquipItem(item.Item, item.Id)) return null;
                 if (footwearEquipment.CanEquip(item.Item) && footwearEquipment.TryEquip(item.Item)) return null;
                 return "지금은 이 아이템을 착용할 수 없어요.";
             case InventoryItemPopup.Action.BeginPlacement:
@@ -207,7 +207,7 @@ public sealed class BagGridUI : MonoBehaviour
         bool toBag = dropToBag;
         bool toShoes = dropToShoes;
         bool toWorld = dropToWorld;
-        string feedback = toBag ? bagEquipment.DropMessage(dragOrigin.Item) :
+        string feedback = toBag ? bagEquipment.DropMessage(dragOrigin.Item, canDrop) :
             toShoes ? footwearEquipment.DropMessage(dragOrigin.Item) : toWorld ? worldDropReason : null;
         draggedView = null;
         if (canDrop)
@@ -218,7 +218,7 @@ public sealed class BagGridUI : MonoBehaviour
                 feedback = dropped ? $"{BagSlotUI.ItemName(dragOrigin.Item)} {dragOrigin.Count}개를 버렸어요" : reason;
             }
             else if (toBag)
-                feedback = bagEquipment.EquipItem(dragOrigin.Item) ? "가방을 착용했어요 · 물건 배치 유지" : bagEquipment.DropMessage(dragOrigin.Item);
+                feedback = bagEquipment.EquipItem(dragOrigin.Item, id) ? "가방을 착용했어요" : bagEquipment.DropMessage(dragOrigin.Item, false);
             else if (toShoes)
                 feedback = footwearEquipment.TryEquip(dragOrigin.Item) ? "신발을 착용했어요 · 효과 적용" : footwearEquipment.DropMessage(dragOrigin.Item);
             else if (toPouch)
@@ -270,7 +270,7 @@ public sealed class BagGridUI : MonoBehaviour
         worldDropReason = "지금은 아이템을 버릴 수 없어요";
         bool canDropToWorld = dropToWorld && worldDropper != null &&
             worldDropper.CanDrop(inventory, dragOrigin.Id, out worldDropReason);
-        validDrop = dropToBag ? bagEquipment.CanEquip(dragOrigin.Item) :
+        validDrop = dropToBag ? bagEquipment.CanEquip(dragOrigin.Item, dragOrigin.Id) :
             dropToShoes ? footwearEquipment.CanEquip(dragOrigin.Item) :
             dropToPouch ? (dragFromPouch || inventory.CanMoveToPouch(dragOrigin.Id)) :
             dropToWorld ? canDropToWorld :
@@ -287,11 +287,11 @@ public sealed class BagGridUI : MonoBehaviour
         draggedView.ShowDragPreview(validDrop);
         ShowDropHint(insideGrid && !dropToPouch && !dropToBag && !dropToShoes, snapped, DragSize, validDrop);
         if (pouchSlot != null) pouchSlot.PreviewDrop(dropToPouch, validDrop, dragFromPouch);
-        if (bagEquipment != null) bagEquipment.PreviewDrop(dropToBag, dragOrigin.Item);
+        if (bagEquipment != null) bagEquipment.PreviewDrop(dropToBag, dropToBag && validDrop);
         if (footwearEquipment != null) footwearEquipment.PreviewDrop(dropToShoes, dragOrigin.Item);
         if (interactionLabel != null) interactionLabel.text = dropToWorld ?
             (validDrop ? $"놓으면 {dragOrigin.Count}개 버리기 · Esc 닫기" : worldDropReason) :
-            dropToBag ? bagEquipment.DropMessage(dragOrigin.Item) :
+            dropToBag ? bagEquipment.DropMessage(dragOrigin.Item, validDrop) :
             dropToShoes ? footwearEquipment.DropMessage(dragOrigin.Item) : dropToPouch ?
             (validDrop ? "볼주머니에 쏙!  크기에 상관없이 한 개" : "볼주머니가 가득 찼어요") :
             validDrop ? "여기에 놓기   ·   R 회전   ·   Esc 닫기" :
@@ -344,7 +344,7 @@ public sealed class BagGridUI : MonoBehaviour
         }
         if (dropHint != null) dropHint.gameObject.SetActive(false);
         if (pouchSlot != null) pouchSlot.PreviewDrop(false, false, false);
-        if (bagEquipment != null) bagEquipment.PreviewDrop(false, null);
+        if (bagEquipment != null) bagEquipment.PreviewDrop(false, false);
         if (footwearEquipment != null) footwearEquipment.PreviewDrop(false, null);
         dragFromPouch = false;
         dropToBag = dropToShoes = false;

@@ -48,17 +48,7 @@ public sealed class GridInventory : IInventory
         Placements = placements.AsReadOnly();
     }
 
-    public bool CanResizeBag(int width, int height)
-    {
-        if (width < 1 || height < 1) return false;
-        foreach (InventoryPlacement placement in placements)
-        {
-            if (placement.Position.x > width - placement.Size.x ||
-                placement.Position.y > height - placement.Size.y)
-                return false;
-        }
-        return true;
-    }
+    public bool CanResizeBag(int width, int height) => CanFitAfterRemoving(null, width, height);
 
     public bool TryResizeBag(int width, int height)
     {
@@ -137,16 +127,7 @@ public sealed class GridInventory : IInventory
             !CanFitAfterRemoving(placementId, width, height))
             return false;
 
-        if (pouchPlacement.HasValue && pouchPlacement.Value.Id == placementId)
-        {
-            pouch = null;
-            pouchPlacement = null;
-        }
-        else
-        {
-            placements.Remove(selected);
-            for (int i = 0; i < selected.Count; i++) items.Remove(selected.Item);
-        }
+        RemovePlacement(selected);
         BagWidth = width;
         BagHeight = height;
         removed = selected;
@@ -154,7 +135,59 @@ public sealed class GridInventory : IInventory
         return true;
     }
 
-    private bool CanFitAfterRemoving(long placementId, int width, int height)
+    internal bool CanExchangeBagItem(long? sourceId, InventoryPlacement? returning, int width, int height) =>
+        TryPlanBagExchange(sourceId, returning, width, height, out _, out _);
+
+    internal bool TryExchangeBagItem(long? sourceId, InventoryPlacement? returning, int width, int height)
+    {
+        if (!TryPlanBagExchange(sourceId, returning, width, height, out var selected, out var position))
+            return false;
+
+        if (selected.HasValue) RemovePlacement(selected.Value);
+        if (returning.HasValue)
+        {
+            var bag = returning.Value;
+            long id = bag.Id == 0 ? nextPlacementId++ : bag.Id;
+            placements.Add(new InventoryPlacement(id, bag.Item, position, bag.Size, bag.IsRotated));
+            items.Add(bag.Item);
+        }
+        BagWidth = width;
+        BagHeight = height;
+        OnInventoryChanged?.Invoke();
+        return true;
+    }
+
+    private bool TryPlanBagExchange(long? sourceId, InventoryPlacement? returning, int width, int height,
+        out InventoryPlacement? selected, out Vector2Int position)
+    {
+        selected = null;
+        position = default;
+        if (sourceId.HasValue)
+        {
+            if (!TryGetPlacement(sourceId.Value, out var placement) || placement.Count != 1) return false;
+            selected = placement;
+        }
+        if (!CanFitAfterRemoving(sourceId, width, height)) return false;
+
+        if (!returning.HasValue) return true;
+        int ignoredIndex = sourceId.HasValue ? placements.FindIndex(p => p.Id == sourceId.Value) : -1;
+        return TryFindPosition(returning.Value.Size, width, height, ignoredIndex, out position);
+    }
+
+    private void RemovePlacement(InventoryPlacement selected)
+    {
+        if (pouchPlacement.HasValue && pouchPlacement.Value.Id == selected.Id)
+        {
+            pouch = null;
+            pouchPlacement = null;
+            return;
+        }
+
+        placements.Remove(selected);
+        for (int i = 0; i < selected.Count; i++) items.Remove(selected.Item);
+    }
+
+    private bool CanFitAfterRemoving(long? placementId, int width, int height)
     {
         if (width < 1 || height < 1) return false;
         foreach (InventoryPlacement placement in placements)
@@ -319,19 +352,20 @@ public sealed class GridInventory : IInventory
 
     private bool TryFindPosition(ItemData item, out Vector2Int position)
     {
+        return TryFindPosition(item != null ? item.iconSize : Vector2Int.zero, BagWidth, BagHeight, -1, out position);
+    }
+
+    private bool TryFindPosition(Vector2Int size, int width, int height, int ignoredIndex, out Vector2Int position)
+    {
         position = default;
-        if (item == null)
+        if (size.x < 1 || size.y < 1 || size.x > width || size.y > height)
             return false;
 
-        Vector2Int size = item.iconSize;
-        if (size.x < 1 || size.y < 1 || size.x > BagWidth || size.y > BagHeight)
-            return false;
-
-        for (int y = 0; y <= BagHeight - size.y; y++)
+        for (int y = 0; y <= height - size.y; y++)
         {
-            for (int x = 0; x <= BagWidth - size.x; x++)
+            for (int x = 0; x <= width - size.x; x++)
             {
-                if (!Fits(x, y, size))
+                if (!Fits(x, y, size, ignoredIndex))
                     continue;
 
                 position = new Vector2Int(x, y);
