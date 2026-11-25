@@ -9,13 +9,16 @@ using UnityEngine.InputSystem.LowLevel;
 // keyboard; the real PlayerInteractor and HUD execute on ordinary player frames.
 public static class PickupFeedbackChecks_TEMP
 {
-    private enum Phase { Target, Collect, RangeTarget, RangePicking, RangeCancel, UiTarget, UiPicking, UiCancel }
+    private enum Phase
+    {
+        Target, Collect, ReleaseTarget, ReleasePicking, ReleaseCancel,
+        RangeTarget, RangePicking, RangeCancel, UiTarget, UiPicking, UiCancel
+    }
     private sealed class Sample
     {
         public string id;
         public float weight, expected, elapsed, maximumRingError;
         public int progressSamples;
-        public bool releasedBeforeCompletion;
     }
     private sealed class Run
     {
@@ -43,7 +46,7 @@ public static class PickupFeedbackChecks_TEMP
         public int index, baseline, successes, beforeSuccess, nextFrame, lastFrame = -1;
         public float pressedAt, completedAt;
         public double deadline;
-        public bool capturePress, measure, rangeCancelled, uiCancelled;
+        public bool capturePress, measure, heldAtCompletion, releaseCancelled, rangeCancelled, uiCancelled;
         public string eventError;
     }
     private static readonly string[] ItemIds = { "cotton", "game_console", "jukebox" };
@@ -66,6 +69,7 @@ public static class PickupFeedbackChecks_TEMP
         state, running, error, cleanupError,
         phase = run == null ? "none" : run.phase.ToString(),
         results = run == null ? new Sample[0] : run.results.ToArray(),
+        releaseCancelled = run != null && run.releaseCancelled,
         rangeCancelled = run != null && run.rangeCancelled,
         uiCancelled = run != null && run.uiCancelled,
         notCovered = new[] { "held E repetition", "full-bag rejection", "target-to-target outline transition" }
@@ -133,7 +137,12 @@ public static class PickupFeedbackChecks_TEMP
         { run.pressedAt = Time.time; run.capturePress = false; }
     }
     private static void PickedUp(ItemData item)
-    { run.successes++; if (run.measure) run.completedAt = Time.time; }
+    {
+        run.successes++;
+        if (!run.measure) return;
+        run.completedAt = Time.time;
+        run.heldAtCompletion = run.keyboard.eKey.isPressed;
+    }
     private static void ProgressChanged(float value)
     {
         if (!run.measure || value <= 0f) return;
@@ -163,27 +172,39 @@ public static class PickupFeedbackChecks_TEMP
                     Require(Mathf.Abs(run.actor.PickupDuration - run.sample.expected) < .0001f, "Duration contract differs from the real actor.");
                     run.measure = true; Press(); Schedule(Phase.Collect, 1); break;
                 case Phase.Collect:
-                    if (run.actor.IsPicking && !run.sample.releasedBeforeCompletion)
-                    { Queue(); run.sample.releasedBeforeCompletion = true; }
                     if (run.completedAt < 0f)
                     { Require(run.inventory.GetItems().Count == run.baseline, "Inventory changed during timed pickup."); break; }
-                    run.measure = false; Queue();
+                    run.measure = false;
                     run.sample.elapsed = run.completedAt - run.pressedAt;
-                    Require(!run.capturePress && run.sample.releasedBeforeCompletion && run.sample.progressSamples >= 3,
-                        "Pickup must continue after E release and supply at least three intermediate samples.");
+                    Require(!run.capturePress && run.heldAtCompletion && run.sample.progressSamples >= 3,
+                        "Holding E must supply at least three intermediate samples before completion.");
                     Require(Mathf.Abs(run.sample.elapsed - run.sample.expected) <= .15f && run.sample.maximumRingError < .001f,
                         "Duration or radial HUD progress differs from the real pickup.");
                     Require(run.inventory.GetItems().Count == run.baseline + 1 && run.successes == run.beforeSuccess + 1 &&
                         (run.preview == null || !run.preview.gameObject.activeInHierarchy), "Pickup did not transfer exactly one unit.");
+                    Queue();
                     run.results.Add(run.sample); RemoveTestItems();
                     if (++run.index < ItemIds.Length) { Setup(ItemIds[run.index]); Schedule(Phase.Target); }
-                    else { Setup("cotton"); Schedule(Phase.RangeTarget); }
+                    else { Setup("cotton"); Schedule(Phase.ReleaseTarget); }
                     break;
+                case Phase.ReleaseTarget:
+                    RequireTarget(); Press(); Schedule(Phase.ReleasePicking, 1); break;
+                case Phase.ReleasePicking:
+                    Require(!run.capturePress && run.actor.IsPicking, "E did not start the release-cancel pickup.");
+                    if (run.actor.Progress <= 0f) break;
+                    Queue(); Schedule(Phase.ReleaseCancel); break;
+                case Phase.ReleaseCancel:
+                    Require(!run.actor.IsPicking && run.actor.Progress == 0f && run.hud.DisplayedProgress == 0f &&
+                        run.inventory.GetItems().Count == run.baseline && run.successes == run.beforeSuccess &&
+                        run.preview != null && run.preview.gameObject.activeInHierarchy && run.actor.Target == run.preview,
+                        "Releasing E did not cancel and clear the radial gauge without consuming the target.");
+                    if (Time.time - run.pressedAt < run.actor.PickupDuration) break;
+                    run.releaseCancelled = true; Schedule(Phase.RangeTarget); break;
                 case Phase.RangeTarget:
                     RequireTarget(); Press(); Schedule(Phase.RangePicking, 1); break;
                 case Phase.RangePicking:
                     Require(run.actor.IsPicking, "E did not start the movement-cancel pickup.");
-                    Queue(Key.S); Schedule(Phase.RangeCancel, 1); break;
+                    Queue(Key.E, Key.S); Schedule(Phase.RangeCancel, 1); break;
                 case Phase.RangeCancel:
                     if (run.actor.IsPicking) break;
                     Queue();
@@ -196,7 +217,7 @@ public static class PickupFeedbackChecks_TEMP
                     RequireTarget(); Press(); Schedule(Phase.UiPicking, 1); break;
                 case Phase.UiPicking:
                     Require(run.actor.IsPicking, "E did not start the UI-cancel pickup.");
-                    Queue(Key.I); Schedule(Phase.UiCancel); break;
+                    Queue(Key.E, Key.I); Schedule(Phase.UiCancel); break;
                 case Phase.UiCancel:
                     Require(run.toggle.IsVisible && !run.actor.IsPicking && run.actor.Progress == 0f &&
                         run.inventory.GetItems().Count == run.baseline && run.successes == run.beforeSuccess &&
@@ -211,6 +232,7 @@ public static class PickupFeedbackChecks_TEMP
     private static void Press()
     {
         run.baseline = run.inventory.GetItems().Count; run.beforeSuccess = run.successes;
+        run.heldAtCompletion = false;
         run.pressedAt = run.completedAt = -1f; run.capturePress = true; Queue(Key.E);
     }
     private static void RequireTarget()

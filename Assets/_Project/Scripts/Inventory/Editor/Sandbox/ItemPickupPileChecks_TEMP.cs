@@ -39,6 +39,7 @@ public static class ItemPickupPileChecks_TEMP
         public Phase phase;
         public int nextFrame, lastFrame = -1;
         public double deadline;
+        public float firstHoldUntil;
         public bool fullBagRejected, heldPressSingle;
         public bool cleanupStarted;
     }
@@ -203,9 +204,16 @@ public static class ItemPickupPileChecks_TEMP
                     if (!TargetReady(pile)) { WaitAnotherFrame(); return; }
                     CaptureBefore(pile);
                     InventoryEquipmentDropChecks_TEMP.QueuePickupKey(true);
-                    Schedule(Phase.Pressed, run.collectedTotal == 0 ? 8 : 2);
+                    Schedule(Phase.Pressed, 2);
                     break;
                 case Phase.Pressed:
+                    if (run.successEvents == run.beforeSuccess)
+                    {
+                        Require(run.inventory.GetItems().Count == run.beforeCount && pile.Remaining == run.beforeStock &&
+                            run.failureEvents == run.beforeFailure, "Timed pickup changed the stack before completion: " + pile.Item.id);
+                        WaitAnotherFrame();
+                        return;
+                    }
                     Require(run.inventory.GetItems().Count == run.beforeCount + 1 && pile.Remaining == run.beforeStock - 1 &&
                         run.successEvents == run.beforeSuccess + 1 && run.failureEvents == run.beforeFailure &&
                         run.lastSuccess == pile.Item, "E did not collect exactly one item: " + pile.Item.id);
@@ -218,7 +226,14 @@ public static class ItemPickupPileChecks_TEMP
                             "Replacement preview is missing or moved: " + pile.Item.id);
                     }
                     else Require(pile.Preview == null, "Exhausted pile still has a preview.");
-                    if (run.collectedTotal == 0) run.heldPressSingle = true;
+                    if (run.collectedTotal == 0)
+                    {
+                        if (run.firstHoldUntil == 0f)
+                            run.firstHoldUntil = Time.time + PlayerInteractor.CalculatePickupDuration(pile.Item.weight);
+                        Require(!run.interactor.IsPicking, "A held E started collecting the replacement preview.");
+                        if (Time.time < run.firstHoldUntil) { WaitAnotherFrame(); return; }
+                        run.heldPressSingle = true;
+                    }
                     run.collectedThisPile++;
                     run.collectedTotal++;
                     Require(run.inventory.Remove(pile.Item) && run.inventory.GetItems().Count == run.baselineCount,
