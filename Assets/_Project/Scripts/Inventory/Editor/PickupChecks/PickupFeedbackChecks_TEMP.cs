@@ -243,7 +243,8 @@ public static class PickupFeedbackChecks_TEMP
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(
             "Assets/_Project/Scenes/Sandbox/ItemWorkshop_TEMP/Prefabs/World_" + id + "_TEMP.prefab");
         Require(prefab != null, "Missing real world prefab: " + id);
-        run.preview = UnityEngine.Object.Instantiate(prefab, run.originalPosition + Vector3.forward, Quaternion.identity).GetComponent<WorldItem>();
+        run.preview = UnityEngine.Object.Instantiate(prefab,
+            run.originalPosition + Vector3.forward * .55f, Quaternion.identity).GetComponent<WorldItem>();
         Require(run.preview != null, "WorldItem component is missing: " + id);
         Physics.SyncTransforms();
     }
