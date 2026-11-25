@@ -106,14 +106,7 @@ public sealed class BagGridUI : MonoBehaviour
             if (!DebugPanel_TEMP.BlocksEscape) CancelDrag();
             return;
         }
-        if (Keyboard.current.rKey.wasPressedThisFrame)
-        {
-            Vector2 oldBounds = ViewSize(DragSize);
-            grabOffset = dragRotated ? new Vector2(grabOffset.y, oldBounds.x - grabOffset.x) :
-                new Vector2(oldBounds.y - grabOffset.y, grabOffset.x);
-            dragRotated = !dragRotated;
-            UpdateDragPreview();
-        }
+        if (Keyboard.current.rKey.wasPressedThisFrame) RotateDrag();
     }
 
     private void OnDisable()
@@ -132,6 +125,16 @@ public sealed class BagGridUI : MonoBehaviour
 
     private Vector2Int DragSize => dragRotated == dragOrigin.IsRotated ? dragOrigin.Size :
         new Vector2Int(dragOrigin.Size.y, dragOrigin.Size.x);
+
+    private void RotateDrag()
+    {
+        var rect = (RectTransform)draggedView.transform;
+        Vector2 topLeft = new Vector2(rect.anchoredPosition.x, -rect.anchoredPosition.y);
+        Vector2 center = topLeft + rect.rect.size * .5f;
+        dragRotated = !dragRotated;
+        grabOffset = ScreenLocal(lastPointerPosition) - center + ViewSize(DragSize) * .5f;
+        UpdateDragPreview(applyMagnet: false);
+    }
 
     public void BeginItemDrag(BagSlotUI view, PointerEventData pointer)
     {
@@ -188,7 +191,7 @@ public sealed class BagGridUI : MonoBehaviour
 
     public void DragItem(PointerEventData pointer)
     {
-        if (!IsDragging) return;
+        if (!IsDragging || pointer.position == lastPointerPosition) return;
         lastPointerPosition = pointer.position;
         UpdateDragPreview();
     }
@@ -253,7 +256,7 @@ public sealed class BagGridUI : MonoBehaviour
         return new Vector2(local.x - rect.rect.xMin, rect.rect.yMax - local.y);
     }
 
-    private void UpdateDragPreview()
+    private void UpdateDragPreview(bool applyMagnet = true)
     {
         Vector2 freePosition = ScreenLocal(lastPointerPosition) - grabOffset;
         dropPosition = new Vector2Int(Mathf.RoundToInt(freePosition.x / Pitch.x), Mathf.RoundToInt(freePosition.y / Pitch.y));
@@ -279,13 +282,15 @@ public sealed class BagGridUI : MonoBehaviour
 
         Vector2 snapped = Vector2.Scale(dropPosition, Pitch);
         Vector2 delta = snapped - freePosition;
-        float influence = validDrop && !dropToPouch && !dropToBag && !dropToShoes && !dropToWorld ? Mathf.Clamp01(1f - delta.magnitude / (Mathf.Min(Pitch.x, Pitch.y) * magnetRadius)) : 0;
+        bool gridDrop = insideGrid && !dropToPouch && !dropToBag && !dropToShoes;
+        float influence = applyMagnet && validDrop && gridDrop
+            ? Mathf.Clamp01(1f - delta.magnitude / (Mathf.Min(Pitch.x, Pitch.y) * magnetRadius)) : 0;
         influence = influence * influence * (3f - 2f * influence) * magnetStrength;
         PositionView(draggedView, freePosition + delta * influence, DragSize);
         draggedView.ShowFootprint(DragSize);
         draggedView.ShowOrientation(dragRotated);
         draggedView.ShowDragPreview(validDrop);
-        ShowDropHint(insideGrid && !dropToPouch && !dropToBag && !dropToShoes, snapped, DragSize, validDrop);
+        ShowDropHint(gridDrop, snapped, DragSize, validDrop);
         if (pouchSlot != null) pouchSlot.PreviewDrop(dropToPouch, validDrop, dragFromPouch);
         if (bagEquipment != null) bagEquipment.PreviewDrop(dropToBag, dragOrigin.Item);
         if (footwearEquipment != null) footwearEquipment.PreviewDrop(dropToShoes, dragOrigin.Item);
