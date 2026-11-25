@@ -54,10 +54,53 @@ public sealed class BagGridUI : MonoBehaviour
     private ScrollRect scrollRect;
     private Scrollbar horizontalScrollbar;
     private Scrollbar verticalScrollbar;
+    [SerializeField] private InventoryItemPopup itemPopup;
+    private bool placingFromMenu;
+
+    public void HoverItem(BagSlotUI source)
+    {
+        if (itemPopup != null && !IsDragging) itemPopup.Open(this, source);
+    }
+
+    public string UsePopupAction(BagSlotUI source, InventoryItemPopup.Action action)
+    {
+        if (inventory == null || !inventory.TryGetPlacement(source.PlacementId, out var item))
+            return "아이템을 찾을 수 없어요.";
+        switch (action)
+        {
+            case InventoryItemPopup.Action.ToPouch:
+                return inventory.TryMoveToPouch(item.Id) ? null : "볼주머니를 먼저 비워 주세요.";
+            case InventoryItemPopup.Action.Equip:
+                if (bagEquipment.CanEquip(item.Item) && bagEquipment.EquipItem(item.Item)) return null;
+                if (footwearEquipment.CanEquip(item.Item) && footwearEquipment.TryEquip(item.Item)) return null;
+                return "지금은 이 아이템을 착용할 수 없어요.";
+            case InventoryItemPopup.Action.BeginPlacement:
+                if (Mouse.current == null) return "마우스로 놓을 위치를 선택해 주세요.";
+                var pointer = new PointerEventData(EventSystem.current);
+                pointer.position = Mouse.current.position.ReadValue();
+                pointer.pressPosition = RectTransformUtility.WorldToScreenPoint(null, source.transform.TransformPoint(((RectTransform)source.transform).rect.center));
+                BeginItemDrag(source, pointer);
+                placingFromMenu = IsDragging;
+                return null;
+            case InventoryItemPopup.Action.DiscardStack:
+                // Preserve recoverable world drops wherever the scene supports them.
+                if (FindFirstObjectByType<PlayerInteractor>() != null && worldDropper != null)
+                    return worldDropper.TryDrop(inventory, item.Id, out string reason) ? null : reason;
+                return inventory.TryDiscardPlacement(item.Id, out _) ? null : "작은 가방 밖의 아이템을 먼저 옮겨 주세요.";
+            default:
+                throw new System.ArgumentOutOfRangeException(nameof(action));
+        }
+    }
 
     private void Update()
     {
         if (!IsDragging || Keyboard.current == null) return;
+        if (placingFromMenu && Mouse.current != null)
+        {
+            var pointer = new PointerEventData(EventSystem.current) { position = Mouse.current.position.ReadValue() };
+            if (Mouse.current.leftButton.wasPressedThisFrame) { EndItemDrag(pointer); return; }
+            DragItem(pointer);
+        }
         if (Keyboard.current.escapeKey.wasPressedThisFrame)
         {
             if (!DebugPanel_TEMP.BlocksEscape) CancelDrag();
@@ -97,6 +140,7 @@ public sealed class BagGridUI : MonoBehaviour
         {
             if (placement.Id != view.PlacementId) continue;
             dragOrigin = placement;
+            if (itemPopup != null) itemPopup.Close();
             draggedView = view;
             dragFromPouch = false;
             dragRotated = placement.IsRotated;
@@ -273,7 +317,8 @@ public sealed class BagGridUI : MonoBehaviour
             dropHint.SetParent(transform, false);
             go.GetComponent<LayoutElement>().ignoreLayout = true;
             go.GetComponent<Image>().raycastTarget = false;
-            InventoryTheme.ApplyBorder(go.GetComponent<Image>());
+            if (itemPopup == null) InventoryTheme.ApplyBorder(go.GetComponent<Image>());
+            else go.GetComponent<Outline>().enabled = false;
         }
         if (dropHint == null) return;
         dropHint.gameObject.SetActive(visible);
@@ -282,12 +327,15 @@ public sealed class BagGridUI : MonoBehaviour
         dropHint.anchoredPosition = new Vector2(position.x, -position.y);
         dropHint.sizeDelta = ViewSize(size);
         Color tint = valid ? new Color(.28f, .68f, .50f, .2f) : new Color(.95f, .53f, .46f, .2f);
+        if (itemPopup != null) tint = valid ? new Color32(246,180,56,128) : Color.clear;
         dropHint.GetComponent<Image>().color = tint;
-        InventoryTheme.ApplyBorder(dropHint.GetComponent<Image>());
+        if (itemPopup == null) InventoryTheme.ApplyBorder(dropHint.GetComponent<Image>());
     }
 
     private void ResetDragVisuals()
     {
+        placingFromMenu = false;
+        if (itemPopup != null) itemPopup.Close();
         foreach (var view in itemViews) view.SetFloating(false);
         if (pouchDragView != null)
         {
@@ -356,7 +404,7 @@ public sealed class BagGridUI : MonoBehaviour
         }
         ItemViewCount = viewIndex;
         for (int i = viewIndex; i < itemViews.Count; i++) itemViews[i].gameObject.SetActive(false);
-        if (capacityLabel != null) capacityLabel.text = $"{occupied} / {width * height} 칸";
+        if (capacityLabel != null) capacityLabel.text = itemPopup != null ? $"{occupied}/{width * height}" : $"{occupied} / {width * height} 칸";
     }
 
     public void ShowItemDetails(ItemData item)

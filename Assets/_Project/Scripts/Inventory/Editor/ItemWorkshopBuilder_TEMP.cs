@@ -212,7 +212,7 @@ public static class ItemWorkshopBuilder_TEMP
         var scaler = canvasObject.GetComponent<UnityEngine.UI.CanvasScaler>();
         scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ConstantPixelSize;
         scaler.scaleFactor = 1f;
-        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/UI/InventoryPanel.prefab");
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Art/UI/Yoonju/Inventory/InventoryPanel.prefab");
         var panel = (GameObject)PrefabUtility.InstantiatePrefab(prefab, canvasObject.transform);
         foreach (var ui in panel.GetComponentsInChildren<InventoryUI>(true))
         {
