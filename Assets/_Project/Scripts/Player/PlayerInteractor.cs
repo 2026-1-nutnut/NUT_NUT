@@ -75,7 +75,10 @@ public sealed class PlayerInteractor : MonoBehaviour
     private void OnEnable()
     {
         if (interactAction == null)
+        {
             interactAction = new InputAction("Interact", InputActionType.Button, "<Keyboard>/e");
+            interactAction.canceled += CancelReleasedPickup;
+        }
         interactAction.Enable();
         CacheInventoryToggle();
     }
@@ -89,6 +92,11 @@ public sealed class PlayerInteractor : MonoBehaviour
     }
 
     private void OnDestroy() => interactAction?.Dispose();
+
+    private void CancelReleasedPickup(InputAction.CallbackContext context)
+    {
+        if (IsPicking) ResetPickup();
+    }
 
     private void Update()
     {
@@ -134,8 +142,12 @@ public sealed class PlayerInteractor : MonoBehaviour
     private void LateUpdate()
     {
         if (!IsPicking) return;
-        // Inventory UI and player movement run in Update. Check their final
-        // state before advancing, so opening the window cannot finish a pickup.
+        // Check the final frame state before advancing or collecting.
+        if (!interactAction.IsPressed())
+        {
+            ResetPickup();
+            return;
+        }
         if (IsInventoryOpen())
         {
             ResetPickup();
@@ -269,7 +281,7 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     private void BeginPickup()
     {
-        // A press starts one automatic pickup. Releasing E does not cancel it.
+        if (!interactAction.IsPressed()) return;
         ItemData item = Target.Item;
         IInventory inventory = InventoryProvider.Current;
         if (inventory == null)
@@ -378,6 +390,6 @@ public sealed class PlayerInteractor : MonoBehaviour
         if (!showDebugPrompt || GetComponent<ItemPickupFeedback>() != null || Target == null || Target.Item == null)
             return;
         GUI.Box(new Rect(16f, 70f, 440f, 56f),
-            $"TEMP Pickup: {Target.Item.displayName}\nPress E to pick up");
+            $"TEMP Pickup: {Target.Item.displayName}\nHold E to pick up");
     }
 }

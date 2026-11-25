@@ -83,11 +83,11 @@ public sealed class ItemSandboxPlayer_TEMP : MonoBehaviour
         }
         GUILayout.BeginArea(new Rect(16, 16, 260, Mathf.Min(Screen.height - 32, 340)), GUI.skin.box);
         GUILayout.Label("아이템 실험실", labelStyle);
-        GUILayout.Label("WASD 이동 · E 줍기 (0.5~5초)\nI 인벤토리 · 휠 확대/축소", labelStyle);
+        GUILayout.Label("WASD 이동 · E 길게 눌러 줍기 (0.5~5초)\nI 인벤토리 · 휠 확대/축소", labelStyle);
         GUILayout.Label($"속도 {CurrentSpeed:F1} · 소음 배율 {equipment.NoiseMultiplier:F1}", labelStyle);
         GUILayout.Label("착용 · " + (equipment.Equipped != null ? equipment.Equipped.item.displayName : "없음"), labelStyle);
         if (interactor.Target != null && GetComponent<ItemPickupFeedback>() == null)
-            GUILayout.Label($"[E] {interactor.Target.Item.displayName} 줍기", labelStyle);
+            GUILayout.Label($"[E] 길게 눌러 {interactor.Target.Item.displayName} 줍기", labelStyle);
         if (!string.IsNullOrEmpty(pickupStatus)) GUILayout.Label(pickupStatus, labelStyle);
         var inventory = InventoryProvider.Current;
         if (inventory != null)
