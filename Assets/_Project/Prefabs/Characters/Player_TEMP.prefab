@@ -122,14 +122,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PlayerController
   moveSpeed: 5.5
   sneakSpeed: 3
-  dashSpeed: 10
-  dashDuration: 0.2
-  dashCooldown: 1.5
-  jumpHeight: 1
-  gravity: -20
+  jumpHeight: 1.1
+  gravity: -26
   turnSpeed: 720
   groundStickVelocity: -2
   movementReference: {fileID: 0}
+  groundAcceleration: 46
+  groundDeceleration: 64
+  airAcceleration: 20
+  airDeceleration: 8
+  fallGravityMultiplier: 1.65
 --- !u!114 &4687645791061508860
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -143,6 +145,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerInteractor
   interactRadius: 1.5
+  pickupReach: 0.9
   itemMask:
     serializedVersion: 2
     m_Bits: 4294967295

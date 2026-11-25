@@ -10,9 +10,10 @@ public class Pushable : MonoBehaviour
     [SerializeField] private Rigidbody rb;
     [SerializeField] private BoxCollider box;
     [SerializeField] private LayerMask obstacleMask;
+    private readonly RaycastHit[] obstacleHits = new RaycastHit[16];
     private float currentSpeed = 0f;
     public float CurrentSpeed => currentSpeed;
-    Vector3 horizontalVelocity;
+    internal bool CanPush => isActiveAndEnabled && box != null && box.enabled && rb != null && rb.isKinematic;
     private float pushTime;
     private void Awake(){
         if(rb == null){
@@ -59,24 +60,39 @@ public class Pushable : MonoBehaviour
         Vector3 center = box.transform.TransformPoint(box.center);
         Vector3 halfExtents = Vector3.Scale(box.size, box.transform.lossyScale) * 0.5f;
 
-        if (Physics.BoxCast(center, halfExtents, direction,
-                            out RaycastHit hit, box.transform.rotation,
-                            requestedDistance + clearance,
-                            obstacleMask, QueryTriggerInteraction.Ignore))
-        {
-            return Mathf.Clamp(hit.distance - clearance, 0f, requestedDistance); // 여유간격을 뺀다음 결과를 0부터 requestDistance 사이로 계산 ex 벽까지 5cm, 여유간격 1cm, 요청거리 6cm, 반환값 4cm.
-        }
+        // Keep the sweep off the ground so a box resting on the floor can move sideways.
+        halfExtents.y = Mathf.Max(0.001f, halfExtents.y - 0.01f);
+        int count = Physics.BoxCastNonAlloc(center, halfExtents, direction, obstacleHits,
+            box.transform.rotation, requestedDistance + clearance, obstacleMask, QueryTriggerInteraction.Ignore);
+        if (count == obstacleHits.Length)
+            return 0f;
 
-        return requestedDistance;
+        float allowed = requestedDistance;
+        for (int i = 0; i < count; i++)
+        {
+            var hit = obstacleHits[i];
+            if (hit.collider != null && hit.rigidbody != rb)
+                allowed = Mathf.Min(allowed, Mathf.Max(0f, hit.distance - clearance));
+        }
+        return allowed;
     }
 
     public float Move(Vector3 pushDirection, float deltaTime)
     {
+        if (!CanPush || deltaTime <= 0f || pushDirection.sqrMagnitude < 0.0001f)
+            return 0f;
+
         UpdatePushSpeed(deltaTime);
 
         Vector3 direction = pushDirection.normalized;
         float requestedDistance = CurrentSpeed * deltaTime;
         float allowedDistance = GetAllowedDistance(direction, requestedDistance);
+
+        if (allowedDistance <= 0f)
+        {
+            ResetSpeed();
+            return 0f;
+        }
 
         rb.MovePosition(rb.position + direction * allowedDistance);
         return allowedDistance;

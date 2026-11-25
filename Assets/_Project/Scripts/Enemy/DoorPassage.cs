@@ -17,6 +17,7 @@ public sealed class DoorPassage : MonoBehaviour
     private Vector3 planeCenter;
     private Vector3 planeNormal;
     private bool closing;
+    private NpcFootsteps closer;
     private float closeT;
     private Vector3 closeFromPos, closeToPos, closeFromScale, closeToScale;
     private Quaternion closeFromRot, closeToRot;
@@ -135,6 +136,7 @@ public sealed class DoorPassage : MonoBehaviour
     public bool BeginClose(Transform asker)
     {
         if (!CanClose(asker)) return false;
+        closer = asker != null ? asker.GetComponentInParent<NpcFootsteps>() : null;
         door.GetClosedPose(out closeToPos, out closeToRot, out closeToScale);
         closeFromPos = leafTransform.localPosition;
         closeFromRot = leafTransform.localRotation;
@@ -158,6 +160,8 @@ public sealed class DoorPassage : MonoBehaviour
         if (closeT < 1f) return;
         closing = false;
         door.MarkClosed();
+        if (closer != null) closer.PlayDoorClose();
+        closer = null;
     }
 
     private void OnDrawGizmos()

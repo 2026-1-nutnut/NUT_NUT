@@ -13,6 +13,7 @@ public sealed class FootwearEquipmentUI : MonoBehaviour
     private IInventory inventory;
     private ItemEquipment subscribedEquipment;
     private bool buttonsBound;
+    [SerializeField] private bool designCard;
     public ItemEquipment Equipment => equipment;
     private void OnEnable()
     {
@@ -79,6 +80,7 @@ public sealed class FootwearEquipmentUI : MonoBehaviour
     {
         if (dropArea == null) return;
         var surface = dropArea.GetComponent<Image>();
+        if (designCard) return;
         InventoryTheme.ApplyBorder(surface);
         if (surface != null) surface.color = hover ?
             (CanEquip(item) ? InventoryTheme.ValidFill : InventoryTheme.InvalidFill) : InventoryTheme.Shoes;
@@ -91,6 +93,7 @@ public sealed class FootwearEquipmentUI : MonoBehaviour
         if (equippedEffect != null) equippedEffect.text = current != null ? EffectText(current) : "기본 효과";
         if (equippedIcon != null) { equippedIcon.sprite = item != null ? item.icon : null; equippedIcon.enabled = equippedIcon.sprite != null; }
         if (unequipButton != null) unequipButton.interactable = current != null;
+        if (designCard) return;
         if (unequipButton != null && unequipButton.targetGraphic != null) unequipButton.targetGraphic.color =
             unequipButton.interactable ? InventoryTheme.Button : InventoryTheme.Card;
     }

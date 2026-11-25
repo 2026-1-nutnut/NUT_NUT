@@ -20,10 +20,13 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     private GraphicRaycaster floatingRaycaster;
     private Text stackLabel;
     private RectTransform stackBadge;
+    [SerializeField] private Sprite designBagIcon;
+    public Sprite DisplayIcon => itemIcon != null ? itemIcon.sprite : null;
     public int DisplayedStackCount { get; private set; } = 1;
     public void OnPointerEnter(PointerEventData pointer)
     {
         if (owner == null) return;
+        owner.HoverItem(this);
         owner.ShowItemDetails(Item);
         if (!owner.IsDragging) SetHover(true);
     }
@@ -35,6 +38,7 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     }
     private void SetHover(bool hover)
     {
+        if (designBagIcon != null) return;
         InventoryTheme.ApplyBorder(background);
         if (background != null && Item != null)
             background.color = hover ? InventoryTheme.ValidFill : InventoryTheme.Item;
@@ -73,7 +77,7 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
         SetHover(false);
         if (cellFrame != null) cellFrame.SetActive(false);
         if (background != null)
-            background.color = item != null ? InventoryTheme.Item : emptyColor;
+            background.color = designBagIcon != null ? Color.clear : item != null ? InventoryTheme.Item : emptyColor;
         if (itemLabel != null)
         {
             itemLabel.text = ItemName(item);
@@ -82,6 +86,8 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
         if (itemIcon != null)
         {
             itemIcon.sprite = item != null ? item.icon : null;
+            if (designBagIcon != null && item != null && item.id == "bag_ordinary")
+                itemIcon.sprite = designBagIcon;
             itemIcon.enabled = itemIcon.sprite != null;
         }
         if (footprintLabel != null)
@@ -131,7 +137,8 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     public void ShowCell(ItemData item)
     {
         Show(item);
-        if (background != null) background.color = InventoryTheme.Cell;
+        if (background != null) background.color = designBagIcon == null ? InventoryTheme.Cell :
+            item == null ? new Color32(154,113,91,255) : new Color32(246,180,56,255);
         if (cellFrame != null) cellFrame.SetActive(false);
         if (itemLabel != null) itemLabel.enabled = false;
         if (itemIcon != null) itemIcon.enabled = false;
@@ -152,6 +159,11 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
         if (footprintLabel != null) footprintLabel.enabled = false;
         Vector2 available = new Vector2(Mathf.Max(1, rect.rect.width - 4),
             Mathf.Max(1, rect.rect.height - 4));
+        if (designBagIcon != null && itemIcon.sprite == designBagIcon)
+        {
+            float fit = Mathf.Min(1f, available.x / 151f, available.y / 123f);
+            available = new Vector2(151f, 123f) * fit;
+        }
         iconRect.anchorMin = iconRect.anchorMax = iconRect.pivot = new Vector2(.5f, .5f);
         iconRect.anchoredPosition = Vector2.zero;
         iconRect.sizeDelta = rotated ? new Vector2(available.y, available.x) : available;
@@ -160,7 +172,8 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
 
     public void ShowDragPreview(bool valid)
     {
-        if (background != null) background.color = valid ? InventoryTheme.ValidFill : InventoryTheme.InvalidFill;
+        if (background != null)
+            background.color = designBagIcon != null ? Color.clear : valid ? InventoryTheme.ValidFill : InventoryTheme.InvalidFill;
         if (canvasGroup != null)
         {
             canvasGroup.blocksRaycasts = false;

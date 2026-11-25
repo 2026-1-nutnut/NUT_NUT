@@ -2,12 +2,7 @@ using UnityEngine;
 
 public class PlayerGroundedState : State<PlayerController>
 {
-    private readonly PlayerPusher pusher;
-    private readonly PlayerClimber climber;
-    public PlayerGroundedState(PlayerController owner) : base(owner) { 
-        pusher = owner.Pusher;
-        climber = owner.Climber;
-    }
+    public PlayerGroundedState(PlayerController owner) : base(owner) { }
     public override string Name => "Grounded";
     
 
@@ -25,6 +20,7 @@ public class PlayerGroundedState : State<PlayerController>
         if (!Owner.IsGrounded)
         {
             Machine.ChangeState<PlayerAirborneState>();
+            Machine.Current.Tick(deltaTime);
             return;
         }
 
@@ -34,58 +30,28 @@ public class PlayerGroundedState : State<PlayerController>
         {
             Owner.BeginJump();
             Machine.ChangeState<PlayerAirborneState>();
+            // This tick has not moved the controller yet, so the jump takes off immediately.
+            Machine.Current.Tick(deltaTime);
             return;
         }
 
-        if (Owner.CurrentInput.DashPressed && Owner.CanDash)
+        Vector3 input = Owner.MoveDirection;
+        if (Owner.Pusher != null && Owner.TryGetHeldPush(out var pushTarget, out var pushDirection) &&
+            PlayerPusher.IsPressingToward(input, pushDirection))
         {
-            Machine.ChangeState<PlayerDashState>();
-            return;
+            if (Owner.Pusher.CanReach(pushTarget, pushDirection))
+            {
+                Owner.BeginPush(pushTarget, pushDirection);
+                return;
+            }
         }
 
         Owner.VerticalVelocity = Owner.GroundStickVelocity;
-        
-        pusher?.ClearPushContact();
-        climber?.ClearClimbContact();
-        Vector3 input = Owner.MoveDirection;
-        Owner.Accelerate(input * Owner.GroundedSpeed, Owner.GroundAcceleration, Owner.GroundDeceleration, deltaTime);
+        Owner.SteerOnGround(input, deltaTime);
         // Face the input while braking or reversing; otherwise face the way we are moving.
         Vector3 facing = input.sqrMagnitude > 0.0001f ? input : Owner.HorizontalVelocity;
         Owner.Move(Owner.HorizontalVelocity, deltaTime, facing);
-        if(pusher != null && pusher.TryGetPushContact(out Pushable target, out Vector3 normal)){
-            Vector3 inward = new Vector3(-normal.x, 0f, -normal.z);
-            Vector3 move = Owner.MoveDirection;
-            if(inward.sqrMagnitude > 0.0001f && move.sqrMagnitude > 0.0001f){
-                float dot = Vector3.Dot(inward.normalized, move.normalized); // 두 방향 사이 각도, 같은 방향이면 1
-                float threshold = Mathf.Cos(30f * Mathf.Deg2Rad);
-
-                bool isPushingTowardBox = dot >= threshold;
-                if(isPushingTowardBox){
-                    Owner.PreparePush(target, inward.normalized); // target이 어느방향으로 이동해야하는지 정보 세팅
-                    Machine.ChangeState<PlayerPushState>();
-                    return;
-                }
-            }
-        }
-        if(climber != null && climber.TryGetClimbContact(out ClimbableSurface climbTarget, out Vector3 climbNormal)){
-            Vector3 inward = new Vector3(-climbNormal.x, 0f, -climbNormal.z);
-            Vector3 move = Owner.MoveDirection;
-            if(inward.sqrMagnitude > 0.0001f && move.sqrMagnitude > 0.0001f){
-                float dot = Vector3.Dot(inward.normalized, move.normalized);
-                float threshold = Mathf.Cos(30f * Mathf.Deg2Rad);
-
-                bool isClimbingTowardBox = dot >= threshold;
-                if(isClimbingTowardBox){
-                    Owner.PrepareClimb(climbTarget, inward.normalized);
-                    Machine.ChangeState<PlayerClimbState>();
-                    return;
-                }
-            }
-        }
         if (!Owner.IsGrounded)
-        {
             Machine.ChangeState<PlayerAirborneState>();
-            return;
-        }
     }
 }

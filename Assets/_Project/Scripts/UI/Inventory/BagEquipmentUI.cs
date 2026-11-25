@@ -12,6 +12,7 @@ public sealed class BagEquipmentUI : MonoBehaviour
     [SerializeField] private Button unequip;
     private PlayerInventory inventory;
     private bool bound;
+    [SerializeField] private bool designCard;
     public PlayerInventory Inventory => inventory;
     private void OnEnable()
     {
@@ -74,6 +75,7 @@ public sealed class BagEquipmentUI : MonoBehaviour
     {
         if (dropArea == null) return;
         var surface = dropArea.GetComponent<Image>();
+        if (designCard) return;
         InventoryTheme.ApplyBorder(surface);
         if (surface != null) surface.color = hover ?
             (CanEquip(item) ? InventoryTheme.ValidFill : InventoryTheme.InvalidFill) : InventoryTheme.Bag;
@@ -86,6 +88,11 @@ public sealed class BagEquipmentUI : MonoBehaviour
         equippedName.text = bag != null ? bag.displayName : "미착용";
         capacity.text = inventory != null ? $"{inventory.BagWidth} × {inventory.BagHeight} · {inventory.BagWidth * inventory.BagHeight}칸" : "";
         unequip.interactable = bag != null;
+        if (designCard)
+        {
+            capacity.text = inventory == null ? "" : $"{inventory.BagWidth}×{inventory.BagHeight}·{inventory.BagWidth * inventory.BagHeight}";
+            return;
+        }
         if (unequip.targetGraphic != null) unequip.targetGraphic.color =
             unequip.interactable ? InventoryTheme.Button : InventoryTheme.Card;
     }

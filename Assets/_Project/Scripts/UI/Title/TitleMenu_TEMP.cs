@@ -8,6 +8,7 @@ using UnityEngine.UI;
 [DisallowMultipleComponent]
 public sealed class TitleMenu_TEMP : MonoBehaviour
 {
+    private const float MusicFadeSeconds = 1.5f;
     private static readonly Color Forest = new Color32(14, 37, 29, 255);
     private static readonly Color Cream = new Color32(255, 246, 220, 255);
     private static readonly Color Ink = new Color32(19, 33, 23, 255);
@@ -27,11 +28,16 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
     private CanvasGroup menu;
     private Button startButton;
     private Button settingsButton;
+    private Button quitButton;
     private GameObject previousSelection;
     private AudioSource music;
     private AudioSource menuSounds;
     private AudioClip generatedMusic;
     private AudioClip selectSound;
+    private AudioClip woodBoardSound;
+    private Coroutine buttonEntrance;
+    private bool buttonsEntering;
+    private Vector2[] buttonPositions;
     private Font font;
     private Sprite roundedButton;
     private Sprite backdropGradient;
@@ -58,6 +64,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
 
     private void OnDisable()
     {
+        StopButtonEntrance();
         if (transitionRoutine != null)
         {
             StopCoroutine(transitionRoutine);
@@ -96,7 +103,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
     {
         if (!canvasRoot.activeSelf) return;
         SyncModalInput();
-        if (!focusPending || TitleScreenFade.IsActive || SettingsController.IsOpen || EventSystem.current == null) return;
+        if (!focusPending || buttonsEntering || TitleScreenFade.IsActive || SettingsController.IsOpen || EventSystem.current == null) return;
 
         var preferredButton = HasRequestedStart ? settingsButton : startButton;
         EventSystem.current.SetSelectedGameObject(preferredButton.gameObject);
@@ -114,6 +121,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         startButton.interactable = false;
         SyncModalInput();
         PlaySelectionSound();
+        if (!sandboxPreview && SoundManager.Instance != null) SoundManager.Instance.StopBgm(MusicFadeSeconds);
         transitionRoutine = StartCoroutine(TransitionToGame(transitionFade));
         return true;
     }
@@ -126,7 +134,10 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
 
     private IEnumerator TransitionToGame(TitleScreenFade fade)
     {
+        float musicFadeEndsAt = Time.realtimeSinceStartup + MusicFadeSeconds;
         yield return fade.DipToBlack();
+        while (!sandboxPreview && SoundManager.Instance != null && Time.realtimeSinceStartup < musicFadeEndsAt)
+            yield return null;
 
         // From here the overlay owns the transition and may outlive the title scene.
         transitionFade = null;
@@ -150,6 +161,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         if (this == null || !isActiveAndEnabled) return;
         ResetStartRequest();
         focusPending = true;
+        PlayMusic();
     }
 
     private void OpenSettings()
@@ -171,11 +183,11 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
 
     private bool CanUseTitle() =>
         isActiveAndEnabled && canvasRoot != null && canvasRoot.activeInHierarchy &&
-        !TitleScreenFade.IsActive && !SettingsController.IsOpen;
+        !buttonsEntering && !TitleScreenFade.IsActive && !SettingsController.IsOpen;
 
     private void SyncModalInput()
     {
-        bool acceptsInput = !TitleScreenFade.IsActive && !SettingsController.IsOpen;
+        bool acceptsInput = !buttonsEntering && !TitleScreenFade.IsActive && !SettingsController.IsOpen;
         if (menu.interactable == acceptsInput) return;
         menu.interactable = acceptsInput;
         menu.blocksRaycasts = acceptsInput;
@@ -203,12 +215,14 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
             previousSelection = eventSystem != null ? eventSystem.currentSelectedGameObject : null;
             canvasRoot.SetActive(true);
             IsVisible = true;
+            BeginButtonEntrance();
             SyncModalInput();
             focusPending = true;
             PlayMusic();
             return;
         }
 
+        StopButtonEntrance();
         SettingsController.CloseIfOpen();
         if (sandboxPreview) Time.timeScale = previousTimeScale;
         Cursor.lockState = previousCursorLock;
@@ -224,6 +238,8 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         canvasRoot.SetActive(false);
         IsVisible = false;
         if (music != null) music.Stop();
+        if (!sandboxPreview && !HasRequestedStart && SoundManager.Instance != null)
+            SoundManager.Instance.StopBgm(MusicFadeSeconds);
     }
 
     private void ResetStartRequest()
@@ -234,6 +250,12 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
 
     private void PlayMusic()
     {
+        if (titleBgm == null) titleBgm = Resources.Load<AudioClip>("NutNutMusic/Music_Bootstrap");
+        if (!sandboxPreview && titleBgm != null && SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlayBgm(titleBgm, MusicFadeSeconds);
+            return;
+        }
         if (music == null)
         {
             music = gameObject.AddComponent<AudioSource>();
@@ -258,6 +280,88 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
             selectSound = TitleMenuSounds.CreateSelection();
         }
         menuSounds.PlayOneShot(selectSound);
+    }
+
+    private void BeginButtonEntrance()
+    {
+        StopButtonEntrance();
+        buttonsEntering = true;
+        buttonEntrance = StartCoroutine(AnimateButtonEntrance());
+    }
+
+    private void StopButtonEntrance()
+    {
+        if (buttonEntrance != null) StopCoroutine(buttonEntrance);
+        buttonEntrance = null;
+        buttonsEntering = false;
+        if (buttonPositions == null) return;
+        var buttons = new[] { startButton, settingsButton, quitButton };
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            if (buttons[i] == null) continue;
+            var rect = (RectTransform)buttons[i].transform;
+            rect.anchoredPosition = buttonPositions[i];
+            rect.localRotation = Quaternion.identity;
+        }
+    }
+
+    private IEnumerator AnimateButtonEntrance()
+    {
+        const float fallTime = 0.9f;
+        const float stagger = 0.24f;
+        const float settleTime = 0.75f;
+        var buttons = new[] { startButton, settingsButton, quitButton };
+        var positions = buttonPositions;
+        var landed = new bool[buttons.Length];
+        var canvasRect = (RectTransform)canvasRoot.transform;
+        float dropHeight = Mathf.Max(650f, canvasRect.rect.height * 0.7f + 150f);
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            var rect = (RectTransform)buttons[i].transform;
+            rect.anchoredPosition = positions[i] + Vector2.up * dropHeight;
+            rect.localRotation = Quaternion.identity;
+        }
+
+        woodBoardSound = Resources.Load<AudioClip>("TitleSFX/sfx_titleWoodBoard");
+        float elapsed = 0f;
+        float total = stagger * (buttons.Length - 1) + fallTime + settleTime;
+        while (elapsed < total)
+        {
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                float time = elapsed - i * stagger;
+                var rect = (RectTransform)buttons[i].transform;
+                if (time < 0f) continue;
+                if (time < fallTime)
+                {
+                    float t = time / fallTime;
+                    float remaining = 1f - t;
+                    rect.anchoredPosition = positions[i] + Vector2.up * (dropHeight * remaining * remaining);
+                    continue;
+                }
+                if (!landed[i])
+                {
+                    landed[i] = true;
+                    if (woodBoardSound != null && SoundManager.Instance != null)
+                        SoundManager.Instance.PlaySfx(woodBoardSound);
+                }
+                float settle = Mathf.Clamp01((time - fallTime) / settleTime);
+                float decay = (1f - settle) * (1f - settle);
+                rect.anchoredPosition = positions[i] + Vector2.up * (24f * Mathf.Abs(Mathf.Sin(settle * Mathf.PI * 2f)) * decay);
+                rect.localRotation = Quaternion.Euler(0f, 0f, 13f * Mathf.Sin(settle * Mathf.PI * 4f) * decay);
+            }
+            yield return null;
+            elapsed += Mathf.Min(Time.unscaledDeltaTime, 0.05f) * 1.5f;
+        }
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            var rect = (RectTransform)buttons[i].transform;
+            rect.anchoredPosition = positions[i];
+            rect.localRotation = Quaternion.identity;
+        }
+        buttonEntrance = null;
+        buttonsEntering = false;
+        SyncModalInput();
     }
 
     private void BuildView()
@@ -304,7 +408,13 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         wordmarkShadow.effectDistance = new Vector2(0f, -4f);
         startButton = BuildButton(panel, "Start Button", "게임 시작", 18f, true);
         settingsButton = BuildButton(panel, "Settings Button", "환경설정", -58f, false);
-        var quitButton = BuildButton(panel, "Quit Button", "종료", -134f, false);
+        quitButton = BuildButton(panel, "Quit Button", "종료", -134f, false);
+        buttonPositions = new[]
+        {
+            ((RectTransform)startButton.transform).anchoredPosition,
+            ((RectTransform)settingsButton.transform).anchoredPosition,
+            ((RectTransform)quitButton.transform).anchoredPosition
+        };
 
         SetNavigation(startButton, quitButton, settingsButton);
         SetNavigation(settingsButton, startButton, quitButton);

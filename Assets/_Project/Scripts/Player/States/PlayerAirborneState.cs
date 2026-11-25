@@ -2,12 +2,16 @@ using UnityEngine;
 
 public class PlayerAirborneState : State<PlayerController>
 {
+    private const float WallReleaseDuration = 0.10f;
+    private float forcedMotionLeft;
+
     public PlayerAirborneState(PlayerController owner) : base(owner) { }
     public override string Name => "Airborne";
 
     public override void Enter(State<PlayerController> previous)
     {
         var wallJumpVelocity = Owner.WallJumpVelocity;
+        forcedMotionLeft = previous is PlayerClimbState ? WallReleaseDuration : float.PositiveInfinity;
         if (wallJumpVelocity.sqrMagnitude > 0f)
             Owner.HorizontalVelocity = wallJumpVelocity;
         else if (previous is PlayerClimbState || previous is PlayerPushState)
@@ -32,13 +36,26 @@ public class PlayerAirborneState : State<PlayerController>
         if (wallJumpVelocity.sqrMagnitude > 0f)
         {
             Owner.MoveWithGravity(wallJumpVelocity, deltaTime, applyEquipmentSpeed: false);
+            forcedMotionLeft -= deltaTime;
+            if (forcedMotionLeft <= 0f)
+                Owner.WallJumpVelocity = Vector3.zero;
         }
         else
         {
             Vector3 input = Owner.MoveDirection;
-            Owner.Accelerate(input * Owner.AirborneSpeed, Owner.AirAcceleration, Owner.AirAcceleration, deltaTime);
+            float steer = input.sqrMagnitude > 0.0001f ? Owner.AirAcceleration : Owner.AirDeceleration;
+            Owner.HorizontalVelocity = Vector3.MoveTowards(Owner.HorizontalVelocity, input * Owner.AirborneSpeed, steer * deltaTime);
             Vector3 facing = input.sqrMagnitude > 0.0001f ? input : Owner.HorizontalVelocity;
+            var climber = Owner.CanGrabClimb && !Owner.CurrentInput.SneakHeld ? Owner.Climber : null;
+            climber?.BeginContactProbe(input);
             Owner.MoveWithGravity(Owner.HorizontalVelocity, deltaTime, facing);
+
+            if (climber != null && climber.TryConsumeClimbContact(out var surface, out var inward) &&
+                !Owner.IsGrounded)
+            {
+                Owner.BeginClimb(surface, inward);
+                return;
+            }
         }
 
         if (Owner.IsGrounded && Owner.VerticalVelocity <= 0f)
