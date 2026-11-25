@@ -57,6 +57,9 @@ public static class InventoryEquipmentDropChecks_TEMP
         var bagSlot = ui.GetComponentInChildren<BagEquipmentUI>();
         var shoeSlot = ui.GetComponentInChildren<FootwearEquipmentUI>();
         if (shoeSlot.Equipment == null) throw new InvalidOperationException("Sandbox_Items is required.");
+        Canvas.ForceUpdateCanvases();
+        var bagTarget = DropTargetCenter(bagSlot);
+        var shoeTarget = DropTargetCenter(shoeSlot);
         var checks = new List<string>();
         var starter = AssetDatabase.LoadAssetAtPath<BagData>("Assets/_Project/Data/Bags/Bag_Starter.asset");
         var large = AssetDatabase.LoadAssetAtPath<BagData>("Assets/_Project/Data/Bags/Bag_Large_TEMP.asset");
@@ -80,7 +83,7 @@ public static class InventoryEquipmentDropChecks_TEMP
             var before = Snapshot(player);
             var selected = Placement(player, large.item);
             var previousBag = player.CurrentBag;
-            Drop(grid, selected.Id, Center(bagSlot.transform));
+            Drop(grid, selected.Id, bagTarget);
             Require(player.CurrentBag == large && !player.TryGetPlacement(selected.Id, out _) &&
                 inventoryEvents == 1 && bagEvents == 1, "Bag drop must remove only the equipped copy from storage");
             before.Remove(selected);
@@ -96,26 +99,26 @@ public static class InventoryEquipmentDropChecks_TEMP
             checks.Add("bag drop / chosen copy worn / previous bag returned / one event");
 
             before = Snapshot(player); inventoryEvents = 0;
-            Drop(grid, Placement(player, boot.item).Id, Center(shoeSlot.transform));
+            Drop(grid, Placement(player, boot.item).Id, shoeTarget);
             Require(shoeSlot.Equipment.Equipped == boot && shoeSlot.Equipment.SpeedMultiplier == boot.speedMultiplier &&
                 equipmentEvents == 1 && inventoryEvents == 0 && Same(before, player), "Boot drop / effect / unchanged grid");
             checks.Add("shoe drop / speed effect / unchanged grid");
 
-            Drop(grid, Placement(player, cotton).Id, Center(bagSlot.transform));
-            Drop(grid, Placement(player, starter.item).Id, Center(shoeSlot.transform));
+            Drop(grid, Placement(player, cotton).Id, bagTarget);
+            Drop(grid, Placement(player, starter.item).Id, shoeTarget);
             Require(player.CurrentBag == large && shoeSlot.Equipment.Equipped == boot && Same(before, player), "Wrong-slot rejection");
             checks.Add("wrong item types rejected");
 
             var material = Placement(player, cotton);
             Require(player.TryMove(material.Id, new Vector2Int(7, 6), false), "Edge setup");
             before = Snapshot(player); inventoryEvents = bagEvents = 0;
-            Drop(grid, Placement(player, starter.item).Id, Center(bagSlot.transform));
+            Drop(grid, Placement(player, starter.item).Id, bagTarget);
             Require(player.CurrentBag == large && inventoryEvents == 0 && bagEvents == 0 && Same(before, player), "Shrink rejection changed state");
             checks.Add("out-of-bounds shrink rejected / zero events");
             Require(player.TryMove(material.Id, material.Position, material.IsRotated), "Restore edge item");
 
             before = Snapshot(player); inventoryEvents = bagEvents = 0;
-            Begin(grid, Placement(player, starter.item).Id, Center(bagSlot.transform));
+            Begin(grid, Placement(player, starter.item).Id, bagTarget);
             Require(Same(before, player) && player.CurrentBag == large && inventoryEvents == 0, "Preview mutated inventory");
             grid.CancelDrag();
             Require(!grid.IsDragging && Same(before, player) && player.CurrentBag == large, "Cancel mutated inventory");
@@ -125,7 +128,7 @@ public static class InventoryEquipmentDropChecks_TEMP
             Require(Same(before, player) && player.CurrentBag == large && inventoryEvents == 0, "Outside drop changed state");
             checks.Add("outside drop rejected");
 
-            Begin(grid, Placement(player, starter.item).Id, Center(bagSlot.transform));
+            Begin(grid, Placement(player, starter.item).Id, bagTarget);
             toggle.Toggle();
             Require(!grid.IsDragging && Same(before, player), "Closing while dragging changed model");
             toggle.Toggle();
@@ -190,6 +193,14 @@ public static class InventoryEquipmentDropChecks_TEMP
         Require(Vector2.Distance(first.anchoredPosition, origin) < .01f &&
             Vector2.Distance(last.anchoredPosition, expected) < .01f, "Grid cells overflow their rows");
     }
+    private static Vector2 DropTargetCenter(Component slot)
+    {
+        using var serialized = new SerializedObject(slot);
+        var area = serialized.FindProperty("dropArea")?.objectReferenceValue as RectTransform;
+        Require(area != null, "Equipment drop area is not assigned: " + slot.name);
+        return Center(area);
+    }
+
     private static Vector2 Center(Transform t) => RectTransformUtility.WorldToScreenPoint(null,
         ((RectTransform)t).TransformPoint(((RectTransform)t).rect.center));
     private static InventoryPlacement Placement(PlayerInventory p, ItemData item)
