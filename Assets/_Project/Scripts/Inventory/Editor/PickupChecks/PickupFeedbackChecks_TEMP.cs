@@ -46,7 +46,7 @@ public static class PickupFeedbackChecks_TEMP
         public int index, baseline, successes, beforeSuccess, nextFrame, lastFrame = -1;
         public float pressedAt, completedAt;
         public double deadline;
-        public bool capturePress, measure, releaseCancelled, rangeCancelled, uiCancelled;
+        public bool capturePress, measure, heldAtCompletion, releaseCancelled, rangeCancelled, uiCancelled;
         public string eventError;
     }
     private static readonly string[] ItemIds = { "cotton", "game_console", "jukebox" };
@@ -137,7 +137,12 @@ public static class PickupFeedbackChecks_TEMP
         { run.pressedAt = Time.time; run.capturePress = false; }
     }
     private static void PickedUp(ItemData item)
-    { run.successes++; if (run.measure) run.completedAt = Time.time; }
+    {
+        run.successes++;
+        if (!run.measure) return;
+        run.completedAt = Time.time;
+        run.heldAtCompletion = run.keyboard.eKey.isPressed;
+    }
     private static void ProgressChanged(float value)
     {
         if (!run.measure || value <= 0f) return;
@@ -171,7 +176,7 @@ public static class PickupFeedbackChecks_TEMP
                     { Require(run.inventory.GetItems().Count == run.baseline, "Inventory changed during timed pickup."); break; }
                     run.measure = false;
                     run.sample.elapsed = run.completedAt - run.pressedAt;
-                    Require(!run.capturePress && run.keyboard.eKey.isPressed && run.sample.progressSamples >= 3,
+                    Require(!run.capturePress && run.heldAtCompletion && run.sample.progressSamples >= 3,
                         "Holding E must supply at least three intermediate samples before completion.");
                     Require(Mathf.Abs(run.sample.elapsed - run.sample.expected) <= .15f && run.sample.maximumRingError < .001f,
                         "Duration or radial HUD progress differs from the real pickup.");
@@ -227,6 +232,7 @@ public static class PickupFeedbackChecks_TEMP
     private static void Press()
     {
         run.baseline = run.inventory.GetItems().Count; run.beforeSuccess = run.successes;
+        run.heldAtCompletion = false;
         run.pressedAt = run.completedAt = -1f; run.capturePress = true; Queue(Key.E);
     }
     private static void RequireTarget()
