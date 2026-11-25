@@ -200,9 +200,12 @@ public sealed class InventoryWorldDropper : MonoBehaviour
         if (forward.sqrMagnitude < .5f) forward = Vector3.forward;
         Vector3 right = Vector3.Cross(Vector3.up, forward);
         rotation = Quaternion.LookRotation(forward, Vector3.up);
+        Vector3 feet = actor.transform.position;
+        if (actor.TryGetComponent(out CharacterController character) && character.enabled)
+            feet.y = character.bounds.min.y;
         foreach (Vector2 offset in DropOffsets)
         {
-            Vector3 target = actor.transform.position + right * offset.x + forward * offset.y;
+            Vector3 target = feet + right * offset.x + forward * offset.y;
             if (!TryFindGround(actor, target, out Vector3 ground)) continue;
             Vector3 candidate = ground + Vector3.up * (.03f - bounds.min.y);
             Vector3 center = candidate + rotation * bounds.center;
@@ -244,7 +247,7 @@ public sealed class InventoryWorldDropper : MonoBehaviour
         {
             if (hit.collider == null || hit.collider.transform.IsChildOf(actor.transform) ||
                 hit.collider is CharacterController || hit.normal.y < .65f ||
-                Mathf.Abs(hit.point.y - actor.transform.position.y) > .75f || hit.distance >= nearest) continue;
+                Mathf.Abs(hit.point.y - target.y) > .75f || hit.distance >= nearest) continue;
             nearest = hit.distance;
             ground = hit.point;
         }

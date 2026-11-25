@@ -17,6 +17,8 @@ public sealed class PlayerInteractor : MonoBehaviour
     private float pickupWeightScale = DefaultPickupWeightScale;
     [SerializeField, Tooltip("TEMP: show the pickup target without a UI canvas.")]
     private bool showDebugPrompt = true;
+    [SerializeField, Tooltip("Let the town interaction controller choose between item pickups and stations.")]
+    private bool externalInput;
 
     private readonly Collider[] nearbyColliders = new Collider[128];
     private readonly RaycastHit[] pickupObstructions = new RaycastHit[24];
@@ -92,6 +94,7 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     private void Update()
     {
+        if (externalInput) return;
         if (player?.Machine?.Current is PlayerDoorHangState ||
             player?.Machine?.Current is PlayerCapturedState || IsInventoryOpen())
         {
@@ -106,12 +109,7 @@ public sealed class PlayerInteractor : MonoBehaviour
             return;
         heldPushTarget = null;
 
-        WorldItem nearest = FindNearestTarget();
-        if (!ReferenceEquals(Target, nearest))
-        {
-            ResetPickup();
-            SetTarget(nearest);
-        }
+        TrackTarget(FindNearestTarget());
 
         if (IsPicking || !interactAction.WasPressedThisFrame() || TryOpenDoor())
             return;
@@ -122,6 +120,21 @@ public sealed class PlayerInteractor : MonoBehaviour
         else if (Target != null)
             BeginPickup();
     }
+
+    internal bool SelectNearbyPickup(float nearerThanSquared)
+    {
+        if (!externalInput || !isActiveAndEnabled) return false;
+        TrackTarget(nearerThanSquared > 0f && !IsTownPickupBlocked() ? FindNearestTarget(nearerThanSquared) : null);
+        return Target != null;
+    }
+
+    internal void StartSelectedPickup()
+    {
+        if (externalInput && isActiveAndEnabled && !IsPicking && Target != null && !IsTownPickupBlocked())
+            BeginPickup();
+    }
+
+    private bool IsTownPickupBlocked() => IsInventoryOpen() || TownInputLock.IsLocked || SettingsController.IsOpen;
 
     internal bool TryGetHeldPush(out Pushable target, out Vector3 direction)
     {
@@ -151,7 +164,8 @@ public sealed class PlayerInteractor : MonoBehaviour
             return;
         }
         if (pickingTarget == null || !pickingTarget.isActiveAndEnabled ||
-            !ReferenceEquals(pickingTarget, Target) || pickingTarget.Item != pickingItem)
+            !ReferenceEquals(pickingTarget, Target) || pickingTarget.Item != pickingItem ||
+            (externalInput && IsTownPickupBlocked()))
         {
             ResetPickup();
             return;
@@ -175,7 +189,14 @@ public sealed class PlayerInteractor : MonoBehaviour
         return cachedInventoryToggle != null && cachedInventoryToggle.isActiveAndEnabled && cachedInventoryToggle.IsVisible;
     }
 
-    private WorldItem FindNearestTarget()
+    private void TrackTarget(WorldItem target)
+    {
+        if (ReferenceEquals(Target, target)) return;
+        ResetPickup();
+        SetTarget(target);
+    }
+
+    private WorldItem FindNearestTarget(float nearestDistance = float.PositiveInfinity)
     {
         // Door leaves can move in Update, before the next physics step.
         Physics.SyncTransforms();
@@ -193,7 +214,6 @@ public sealed class PlayerInteractor : MonoBehaviour
         }
 
         WorldItem nearest = null;
-        float nearestDistance = float.PositiveInfinity;
         for (int i = 0; i < count; i++)
         {
             Collider candidateCollider = nearbyColliders[i];
@@ -209,7 +229,7 @@ public sealed class PlayerInteractor : MonoBehaviour
             var point = candidate.PickupPoint;
             float distance = (point - origin).sqrMagnitude;
             // Keep an equally close existing target to avoid cancelling between tied colliders.
-            if ((distance < nearestDistance || (distance == nearestDistance && candidate == Target)) &&
+            if ((distance < nearestDistance || (distance == nearestDistance && nearest != null && candidate == Target)) &&
                 CanReachPickup(origin, point, candidate))
             {
                 nearestDistance = distance;

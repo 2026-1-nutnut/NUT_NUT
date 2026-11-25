@@ -39,6 +39,7 @@ public class TownPlayerTemp : MonoBehaviour
     private static readonly int IsMovingHash = Animator.StringToHash("IsMoving");
 
     private CharacterController controller;
+    private ItemEquipment equipment;
     private float verticalVelocity;
     private bool debugLockHeld;
     private float lastGroundedTime;
@@ -52,6 +53,7 @@ public class TownPlayerTemp : MonoBehaviour
     private void Awake()
     {
         controller = GetComponent<CharacterController>();
+        equipment = GetComponent<ItemEquipment>();
     }
 
     private void Update()
@@ -130,8 +132,14 @@ public class TownPlayerTemp : MonoBehaviour
             velocity = direction * (moveSpeed * speedFactor);
         }
 
+        ItemEquipment activeEquipment = equipment != null && equipment.isActiveAndEnabled ? equipment : null;
+        if (activeEquipment != null)
+            velocity *= activeEquipment.SpeedMultiplier;
         velocity.y = verticalVelocity;
+        Vector3 before = transform.position;
         controller.Move(velocity * dt);
+        if (activeEquipment != null)
+            activeEquipment.RecordMovement(Vector3.ProjectOnPlane(transform.position - before, Vector3.up).magnitude);
 
         bool moving = direction.sqrMagnitude > 0.0001f || dashing;
         if (moving && !dashing)

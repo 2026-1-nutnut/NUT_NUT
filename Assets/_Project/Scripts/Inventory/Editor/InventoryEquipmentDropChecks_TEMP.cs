@@ -61,7 +61,8 @@ public static class InventoryEquipmentDropChecks_TEMP
         var starter = AssetDatabase.LoadAssetAtPath<BagData>("Assets/_Project/Data/Bags/Bag_Starter.asset");
         var large = AssetDatabase.LoadAssetAtPath<BagData>("Assets/_Project/Data/Bags/Bag_Large_TEMP.asset");
         var cotton = AssetDatabase.LoadAssetAtPath<ItemData>("Assets/_Project/Data/Items/Item_cotton.asset");
-        if (!player.OwnsBag(large)) Require(player.TryAdd(large.item), "Own large bag");
+        if (player.CurrentBag == large || !player.OwnsBag(large)) Require(player.TryAdd(large.item), "Store large bag");
+        if (!player.OwnsBag(starter)) Require(player.TryAdd(starter.item), "Own starter bag");
         Require(player.TryAdd(cotton), "Own material");
         ItemEquipmentProfile boot = null;
         foreach (var p in shoeSlot.Equipment.Profiles)
@@ -77,10 +78,22 @@ public static class InventoryEquipmentDropChecks_TEMP
         try
         {
             var before = Snapshot(player);
-            Drop(grid, Placement(player, large.item).Id, Center(bagSlot.transform));
-            Require(player.CurrentBag == large && Same(before, player) && inventoryEvents == 1 && bagEvents == 1,
-                "Bag drop must equip without moving/removing any item");
-            checks.Add("bag drop / placements preserved / one event");
+            var selected = Placement(player, large.item);
+            var previousBag = player.CurrentBag;
+            Drop(grid, selected.Id, Center(bagSlot.transform));
+            Require(player.CurrentBag == large && !player.TryGetPlacement(selected.Id, out _) &&
+                inventoryEvents == 1 && bagEvents == 1, "Bag drop must remove only the equipped copy from storage");
+            before.Remove(selected);
+            foreach (var retained in before)
+                Require(player.TryGetPlacement(retained.Id, out var actual) && actual.Equals(retained), "A retained placement moved");
+            if (previousBag != null && previousBag.item != null)
+            {
+                Require(player.Placements.Count == before.Count + 1 &&
+                    new List<InventoryPlacement>(player.Placements).Exists(p => p.Item == previousBag.item && !before.Contains(p)),
+                    "Worn bag must return to storage when swapped");
+            }
+            else Require(player.Placements.Count == before.Count, "Equip created a storage copy");
+            checks.Add("bag drop / chosen copy worn / previous bag returned / one event");
 
             before = Snapshot(player); inventoryEvents = 0;
             Drop(grid, Placement(player, boot.item).Id, Center(shoeSlot.transform));
@@ -89,7 +102,7 @@ public static class InventoryEquipmentDropChecks_TEMP
             checks.Add("shoe drop / speed effect / unchanged grid");
 
             Drop(grid, Placement(player, cotton).Id, Center(bagSlot.transform));
-            Drop(grid, Placement(player, large.item).Id, Center(shoeSlot.transform));
+            Drop(grid, Placement(player, starter.item).Id, Center(shoeSlot.transform));
             Require(player.CurrentBag == large && shoeSlot.Equipment.Equipped == boot && Same(before, player), "Wrong-slot rejection");
             checks.Add("wrong item types rejected");
 
