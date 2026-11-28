@@ -1,0 +1,86 @@
+using UnityEngine;
+
+// Gentle leaf fragments above the outdoor player; the original tree asset stays untouched.
+[DisallowMultipleComponent]
+public sealed class TownFallingLeaves : MonoBehaviour
+{
+    [SerializeField] private Mesh leafMesh;
+    [SerializeField] private Material leafMaterial;
+    [SerializeField, Min(0f)] private float leavesPerSecond = 3f;
+
+    private ParticleSystem particles;
+    private Transform player;
+    private NestRoomController nest;
+
+    private void Awake()
+    {
+        if (leafMesh == null || leafMaterial == null)
+        {
+            Debug.LogWarning("[TownFallingLeaves] Leaf mesh or material is missing.", this);
+            enabled = false;
+            return;
+        }
+
+        var playerController = FindFirstObjectByType<PlayerController>();
+        if (playerController != null) player = playerController.transform;
+        nest = FindFirstObjectByType<NestRoomController>();
+        particles = gameObject.AddComponent<ParticleSystem>();
+
+        var main = particles.main;
+        main.playOnAwake = false;
+        main.loop = true;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(5f, 7f);
+        main.startSpeed = 0f;
+        main.startSize = new ParticleSystem.MinMaxCurve(0.45f, 0.75f);
+        main.startRotation3D = true;
+        main.startRotationX = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+        main.startRotationY = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+        main.startRotationZ = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+        main.maxParticles = 32;
+
+        var emission = particles.emission;
+        emission.rateOverTime = leavesPerSecond;
+        var shape = particles.shape;
+        shape.shapeType = ParticleSystemShapeType.Box;
+        shape.scale = new Vector3(12f, 0.1f, 12f);
+        var velocity = particles.velocityOverLifetime;
+        velocity.enabled = true;
+        velocity.space = ParticleSystemSimulationSpace.World;
+        velocity.x = new ParticleSystem.MinMaxCurve(-0.35f, 0.65f);
+        velocity.y = new ParticleSystem.MinMaxCurve(-1.25f, -0.85f);
+        velocity.z = new ParticleSystem.MinMaxCurve(-0.25f, 0.45f);
+        var rotation = particles.rotationOverLifetime;
+        rotation.enabled = true;
+        rotation.separateAxes = true;
+        rotation.x = new ParticleSystem.MinMaxCurve(-1.2f, 1.2f);
+        rotation.y = new ParticleSystem.MinMaxCurve(-0.8f, 0.8f);
+        rotation.z = new ParticleSystem.MinMaxCurve(-1.1f, 1.1f);
+
+        var renderer = GetComponent<ParticleSystemRenderer>();
+        renderer.renderMode = ParticleSystemRenderMode.Mesh;
+        renderer.mesh = leafMesh;
+        renderer.sharedMaterial = leafMaterial;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+    }
+
+    private void LateUpdate()
+    {
+        if (particles == null) return;
+        if (player == null)
+        {
+            var controller = FindFirstObjectByType<PlayerController>();
+            if (controller != null) player = controller.transform;
+        }
+        bool outdoors = player != null && (nest == null || !nest.IsInsideNest);
+        if (!outdoors)
+        {
+            if (particles.isPlaying) particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            return;
+        }
+
+        transform.position = player.position + Vector3.up * 6f;
+        if (!particles.isPlaying) particles.Play();
+    }
+}

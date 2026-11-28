@@ -26,12 +26,15 @@ public sealed class BagGridUI : MonoBehaviour
     [SerializeField, Range(.05f, .5f)] private float magnetRadius = .38f;
     private readonly List<BagSlotUI> slots = new List<BagSlotUI>();
     private readonly List<BagSlotUI> itemViews = new List<BagSlotUI>();
+    private readonly List<RaycastResult> activationHits = new List<RaycastResult>();
+    private readonly Image[] quickSlotBadges = new Image[PlayerInventory.QuickSlotCount];
 
     public int Columns { get; private set; }
     public int Rows { get; private set; }
     public int SlotCount => slots.Count;
     public int ItemViewCount { get; private set; }
     public bool IsDragging => draggedView != null;
+    internal float HideBoxCooldownRemaining => inventory != null ? inventory.HideBoxCooldownRemaining : 0f;
     private PlayerInventory inventory;
     private BagSlotUI draggedView;
     private InventoryPlacement dragOrigin;
@@ -56,10 +59,61 @@ public sealed class BagGridUI : MonoBehaviour
     private Scrollbar verticalScrollbar;
     [SerializeField] private InventoryItemPopup itemPopup;
     private bool placingFromMenu;
-
     public void HoverItem(BagSlotUI source)
     {
-        if (itemPopup != null && !IsDragging) itemPopup.Open(this, source);
+        if (itemPopup == null || IsDragging || source.Item == null) return;
+        var item = source.Item;
+        bool canUse = RaidUtilityItems.Current != null && item is RaidUtilityItemData;
+        bool canPlace = NestInteriorPlacement.CanStartHere && item.category == ItemCategory.Interior;
+        string hint = canPlace ? (canUse ? "[E] 배치  ·  [F] 사용" : "[E] 배치") : (canUse ? "[F] 사용" : null);
+        itemPopup.Open(source, hint);
+    }
+
+    internal void UnhoverItem(BagSlotUI source)
+    {
+        if (itemPopup != null) itemPopup.Close(source);
+    }
+
+    internal void UseItemAtPointer(bool placingInterior)
+    {
+        var eventSystem = EventSystem.current;
+        var mouse = Mouse.current;
+        if (inventory == null || eventSystem == null || mouse == null) return;
+
+        var pointer = new PointerEventData(eventSystem) { position = mouse.position.ReadValue() };
+        eventSystem.RaycastAll(pointer, activationHits);
+        var source = activationHits.Count > 0 ? activationHits[0].gameObject.GetComponentInParent<BagSlotUI>() : null;
+        activationHits.Clear();
+        if (source == null || !itemViews.Contains(source) ||
+            !inventory.TryGetPlacement(source.PlacementId, out var placement))
+        {
+            if (placingInterior && NestInteriorPlacement.CanStartHere && inventory.TryGetQuickItem(out var held) &&
+                held.Item.category == ItemCategory.Interior)
+                BeginInteriorPlacement(held);
+            return;
+        }
+
+        if (placingInterior)
+        {
+            if (placement.Item.category == ItemCategory.Interior && NestInteriorPlacement.CanStartHere)
+            {
+                string reason = BeginInteriorPlacement(placement);
+                if (itemPopup != null) itemPopup.ShowFeedback(source, reason);
+            }
+            return;
+        }
+
+        var raid = RaidUtilityItems.Current;
+        if (raid != null && placement.Item is RaidUtilityItemData utility &&
+            !raid.TryUse(inventory, placement, utility) && itemPopup != null)
+            itemPopup.ShowFeedback(source, raid.LastUseFailure);
+    }
+
+    private string BeginInteriorPlacement(InventoryPlacement placement)
+    {
+        if (worldDropper == null || !worldDropper.TryFindPrefab(placement.Item, out var prefab))
+            return "배치 모델을 찾을 수 없어요.";
+        return NestInteriorPlacement.StartPlacement(inventory, placement, prefab);
     }
 
     public string UsePopupAction(BagSlotUI source, InventoryItemPopup.Action action)
@@ -72,9 +126,11 @@ public sealed class BagGridUI : MonoBehaviour
                 return inventory.TryMoveToPouch(item.Id) ? null : "볼주머니를 먼저 비워 주세요.";
             case InventoryItemPopup.Action.Equip:
                 if (bagEquipment.EquipItem(item.Item, item.Id)) return null;
-                if (footwearEquipment.CanEquip(item.Item) && footwearEquipment.TryEquip(item.Item)) return null;
+                if (footwearEquipment.TryEquip(item.Item, item.Id)) return null;
                 return "지금은 이 아이템을 착용할 수 없어요.";
             case InventoryItemPopup.Action.BeginPlacement:
+                if (item.Item.category == ItemCategory.Interior)
+                    return BeginInteriorPlacement(item);
                 if (Mouse.current == null) return "마우스로 놓을 위치를 선택해 주세요.";
                 var pointer = new PointerEventData(EventSystem.current);
                 pointer.position = Mouse.current.position.ReadValue();
@@ -94,23 +150,25 @@ public sealed class BagGridUI : MonoBehaviour
 
     private void Update()
     {
-        if (!IsDragging || Keyboard.current == null) return;
+        var keyboard = Keyboard.current;
+        if (keyboard == null || !IsDragging) return;
         if (placingFromMenu && Mouse.current != null)
         {
             var pointer = new PointerEventData(EventSystem.current) { position = Mouse.current.position.ReadValue() };
             if (Mouse.current.leftButton.wasPressedThisFrame) { EndItemDrag(pointer); return; }
             DragItem(pointer);
         }
-        if (Keyboard.current.escapeKey.wasPressedThisFrame)
+        if (keyboard.escapeKey.wasPressedThisFrame)
         {
             if (!DebugPanel_TEMP.BlocksEscape) CancelDrag();
             return;
         }
-        if (Keyboard.current.rKey.wasPressedThisFrame) RotateDrag();
+        if (keyboard.rKey.wasPressedThisFrame) RotateDrag();
     }
 
     private void OnDisable()
     {
+        if (itemPopup != null) itemPopup.Close();
         if (!IsDragging) return;
         draggedView = null;
         ResetDragVisuals();
@@ -223,7 +281,7 @@ public sealed class BagGridUI : MonoBehaviour
             else if (toBag)
                 feedback = bagEquipment.EquipItem(dragOrigin.Item, id) ? "가방을 착용했어요" : bagEquipment.DropMessage(dragOrigin.Item, false);
             else if (toShoes)
-                feedback = footwearEquipment.TryEquip(dragOrigin.Item) ? "신발을 착용했어요 · 효과 적용" : footwearEquipment.DropMessage(dragOrigin.Item);
+                feedback = footwearEquipment.TryEquip(dragOrigin.Item, id) ? "신발을 착용했어요 · 효과 적용" : footwearEquipment.DropMessage(dragOrigin.Item);
             else if (toPouch)
             {
                 if (!fromPouch) inventory.TryMoveToPouch(id, rotated);
@@ -409,7 +467,56 @@ public sealed class BagGridUI : MonoBehaviour
         }
         ItemViewCount = viewIndex;
         for (int i = viewIndex; i < itemViews.Count; i++) itemViews[i].gameObject.SetActive(false);
+        ShowQuickSlots();
         if (capacityLabel != null) capacityLabel.text = itemPopup != null ? $"{occupied}/{width * height}" : $"{occupied} / {width * height} 칸";
+    }
+
+    internal void ShowQuickSlots()
+    {
+        int selected = inventory != null ? inventory.SelectedQuickSlot : -1;
+        for (int i = 0; i < quickSlotBadges.Length; i++)
+        {
+            bool visible = i < Columns && Rows > 0 && slots.Count > i;
+            var badge = quickSlotBadges[i];
+            if (badge == null && visible)
+                quickSlotBadges[i] = badge = CreateQuickSlotBadge(i);
+            if (badge == null) continue;
+            badge.gameObject.SetActive(visible);
+            if (!visible) continue;
+
+            float size = Mathf.Clamp(cellSize.x * .31f, 15f, 28f);
+            badge.rectTransform.anchoredPosition = new Vector2(i * Pitch.x + 3f, -3f);
+            badge.rectTransform.sizeDelta = new Vector2(size, size);
+            badge.color = selected == i ? new Color32(245, 185, 58, 255) : InventoryTheme.Panel;
+            badge.GetComponentInChildren<Text>().fontSize = Mathf.RoundToInt(size * .8f);
+            badge.transform.SetAsLastSibling();
+        }
+    }
+
+    private Image CreateQuickSlotBadge(int index)
+    {
+        var badge = new GameObject($"Quick Slot {index + 1}", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+        badge.transform.SetParent(transform, false);
+        badge.GetComponent<LayoutElement>().ignoreLayout = true;
+        var background = badge.GetComponent<Image>();
+        background.raycastTarget = false;
+        var rect = background.rectTransform;
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
+        InventoryTheme.ApplyBorder(background);
+
+        var text = new GameObject("Number", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+        text.transform.SetParent(rect, false);
+        text.rectTransform.anchorMin = Vector2.zero;
+        text.rectTransform.anchorMax = Vector2.one;
+        text.rectTransform.offsetMin = text.rectTransform.offsetMax = Vector2.zero;
+        text.text = (index + 1).ToString();
+        text.font = capacityLabel != null && capacityLabel.font != null ? capacityLabel.font :
+            Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        text.fontStyle = FontStyle.Bold;
+        text.alignment = TextAnchor.MiddleCenter;
+        text.color = InventoryTheme.Ink;
+        text.raycastTarget = false;
+        return background;
     }
 
     public void ShowItemDetails(ItemData item)
