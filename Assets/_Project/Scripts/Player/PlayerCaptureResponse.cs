@@ -1,4 +1,6 @@
+using System.Collections;
 using UnityEngine;
+using UnityEngine.UI;
 
 [DefaultExecutionOrder(60), DisallowMultipleComponent]
 [RequireComponent(typeof(PlayerController), typeof(CharacterController))]
@@ -9,6 +11,10 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
     [SerializeField, Min(0.2f)] private float stunDuration = 1.15f;
     [SerializeField, Min(0.1f)] private float immunityAfterRecovery = 2.5f;
     [SerializeField, Min(0.1f)] private float throwSpeed = 2.6f;
+
+    [Header("Lives per raid")]
+    [SerializeField, Min(1)] private int startingLives = 2;
+    [SerializeField, Min(0.05f)] private float defeatFadeSeconds = 0.8f;
 
     private PlayerController player;
     private CharacterController character;
@@ -25,9 +31,14 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
     private readonly Collider[] recoveryHits = new Collider[64];
     private Vector3 priorPosition;
     private Vector3 caughtBodyOffset;
+    private int capturesTaken;
+    private Coroutine returnRoutine;
+    private Canvas defeatCanvas;
 
     public NpcBrain Captor { get; private set; }
-    public bool CanBeCaught => !activeCapture && Time.time >= immuneUntil && isActiveAndEnabled;
+    public int RemainingLives => Mathf.Max(0, startingLives - capturesTaken);
+    public bool IsReturningToTown => returnRoutine != null;
+    public bool CanBeCaught => RemainingLives > 0 && !activeCapture && Time.time >= immuneUntil && isActiveAndEnabled;
     public bool IsCaptured => activeCapture;
     public bool IsThrown => thrown;
     public Vector3 BodyPosition => character != null && character.enabled
@@ -77,12 +88,14 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         if (interactor != null) interactor.enabled = false;
         character.enabled = false;
         ragdollShape.enabled = false;
+        capturesTaken++;
+        if (RemainingLives == 0) returnRoutine = StartCoroutine(ReturnToTown());
         return true;
     }
 
     internal void Throw(Vector3 forward)
     {
-        if (!activeCapture || thrown) return;
+        if (!activeCapture || thrown || IsReturningToTown) return;
         Captor = null;
         thrown = true;
         releasedAt = Time.time;
@@ -147,8 +160,54 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         player.EndCaptured();
     }
 
+    private IEnumerator ReturnToTown()
+    {
+        var root = new GameObject("Caught Fade", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster));
+        root.transform.SetParent(transform, false);
+        defeatCanvas = root.GetComponent<Canvas>();
+        defeatCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        defeatCanvas.sortingOrder = short.MaxValue;
+
+        var veil = new GameObject("Black", typeof(RectTransform), typeof(Image));
+        var rect = (RectTransform)veil.transform;
+        rect.SetParent(root.transform, false);
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
+        var image = veil.GetComponent<Image>();
+        image.color = Color.clear;
+
+        // Hit-stop and pause menus must not stall the return to town.
+        float elapsed = 0f;
+        float duration = Mathf.Max(0.05f, defeatFadeSeconds);
+        while (elapsed < duration)
+        {
+            image.color = new Color(0f, 0f, 0f, Mathf.Clamp01(elapsed / duration));
+            yield return null;
+            elapsed += Time.unscaledDeltaTime;
+        }
+        image.color = Color.black;
+        // Present a fully black frame before SceneLoader receives the request.
+        yield return null;
+
+        var manager = GameManager.Instance;
+        if (manager != null && manager.EndRaid(RaidEndReason.Caught)) yield break;
+
+        // Keep the player recoverable if the scene has no active raid manager.
+        Debug.LogWarning("[PlayerCaptureResponse] Could not end the raid after losing all lives.", this);
+        Destroy(defeatCanvas.gameObject);
+        defeatCanvas = null;
+        capturesTaken = Mathf.Max(0, startingLives - 1);
+        returnRoutine = null;
+        Throw(transform.forward);
+    }
+
     private void OnDisable()
     {
+        if (returnRoutine != null) StopCoroutine(returnRoutine);
+        returnRoutine = null;
+        if (defeatCanvas != null) Destroy(defeatCanvas.gameObject);
+        defeatCanvas = null;
         if (!activeCapture || player == null) return;
         Captor = null;
         body.isKinematic = true;
