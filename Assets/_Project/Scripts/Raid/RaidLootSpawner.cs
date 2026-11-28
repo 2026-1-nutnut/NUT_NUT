@@ -38,12 +38,14 @@ public sealed class RaidLootSpawner : MonoBehaviour
         public readonly GameObject Source;
         public readonly Vector3 Scale;
         public readonly Bounds Bounds;
+        public readonly int Value;
 
-        public Model(GameObject source, Vector3 scale, Bounds bounds)
+        public Model(GameObject source, Vector3 scale, Bounds bounds, int value = 0)
         {
             Source = source;
             Scale = scale;
             Bounds = bounds;
+            Value = value;
         }
     }
 
@@ -53,7 +55,10 @@ public sealed class RaidLootSpawner : MonoBehaviour
     [SerializeField] private CharacterController playerBody;
     [SerializeField] private RaidLootStepRoute[] stepRoutes = Array.Empty<RaidLootStepRoute>();
     private readonly Dictionary<RaidLootStepRoute, bool> validRoutes = new Dictionary<RaidLootStepRoute, bool>();
-    [SerializeField, Min(0)] private int itemCount = 8;
+    [SerializeField, Min(1), Tooltip("Minimum total ItemData.baseValue spawned per raid, before shop price changes.")]
+    private int minimumLootValue = 500;
+    [SerializeField, Min(1), Tooltip("Maximum total ItemData.baseValue spawned per raid. Item count is variable.")]
+    private int maximumLootValue = 600;
     [SerializeField, Tooltip("Use 0 for a different seed each raid.")]
     private int fixedSeed;
 
@@ -63,6 +68,7 @@ public sealed class RaidLootSpawner : MonoBehaviour
     private const int PreferredTypeAttempts = 48;
     private const int AttemptsPerLoot = 320;
     private const int AttemptsPerProp = 96;
+    private const int LootLayoutAttempts = 32;
     private const int SolidLayers = Physics.DefaultRaycastLayers;
 
     private static readonly float[] StandReachFractions = { 0.38f, 0.64f, 0.9f };
@@ -170,33 +176,21 @@ public sealed class RaidLootSpawner : MonoBehaviour
         {
             if (item.prefab == null || item.prefab.Item == null || item.scale <= 0f) continue;
             Vector3 scale = item.prefab.transform.localScale * item.scale;
-            if (WorldItem.TryGetModelBounds(item.prefab.gameObject, scale, out var bounds))
-                options.Add(new Model(item.prefab.gameObject, scale, bounds));
+            int value = item.prefab.Item.baseValue;
+            if (value > 0 && WorldItem.TryGetModelBounds(item.prefab.gameObject, scale, out var bounds))
+                options.Add(new Model(item.prefab.gameObject, scale, bounds, value));
         }
 
         var random = new System.Random(seed);
         var occupied = new List<Bounds>();
         var lootAccess = new List<Bounds>();
         var planned = new List<(Model model, Vector3 position, Quaternion rotation, float minimumFeetY)>();
-        if (playerBody != null)
+        if (playerBody == null || !PlanLoot(random, options, available, occupied, planned, lootAccess))
         {
-            // Give each floor with a checked step route one elevated pickup
-            // before filling the remaining slots from all legal surfaces.
-            var elevatedFloors = new SortedSet<int>();
-            foreach (var surface in available)
-                if (!surface.decorOnly && HasStepRoute(surface)) elevatedFloors.Add(surface.room.Floor);
-            foreach (int floor in elevatedFloors)
-            {
-                if (planned.Count >= itemCount) break;
-                PlanPlacements(random, 1, options, available.FindAll(surface =>
-                        !surface.decorOnly && surface.room != null && surface.room.Floor == floor && HasStepRoute(surface)),
-                    occupied, planned, lootAccess);
-            }
-            PlanPlacements(random, itemCount - planned.Count, options, available.FindAll(surface => !surface.decorOnly),
-                occupied, planned, lootAccess);
+            Debug.LogError($"Could not place raid loot worth {minimumLootValue}–{maximumLootValue} " +
+                $"with the configured items and reachable space (seed {seed}).", this);
+            return;
         }
-        if (planned.Count < itemCount)
-            Debug.LogWarning($"Placed {planned.Count} of {itemCount} raid items (seed {seed}).", this);
 
         // Keep the space needed to reach a pickup clear when adding decorative objects.
         occupied.AddRange(lootAccess);
@@ -224,6 +218,76 @@ public sealed class RaidLootSpawner : MonoBehaviour
                 worldItem.RequireStandingHeight(placement.minimumFeetY);
             instance.SetActive(true);
         }
+    }
+
+    private bool PlanLoot(System.Random random, List<Model> options, List<Surface> available,
+        List<Bounds> occupied, List<(Model model, Vector3 position, Quaternion rotation, float minimumFeetY)> planned,
+        List<Bounds> lootAccess)
+    {
+        int minimum = Mathf.Max(1, minimumLootValue);
+        int maximum = Mathf.Max(minimum, maximumLootValue);
+        var lootSurfaces = available.FindAll(s => !s.decorOnly && s.room != null);
+        var elevatedFloors = new SortedSet<int>();
+        foreach (var surface in lootSurfaces)
+            if (HasStepRoute(surface)) elevatedFloors.Add(surface.room.Floor);
+
+        // Unbounded value reachability also tracks whether enough items can
+        // remain to reserve one reachable elevated pickup on each floor.
+        var reachableCounts = new int[maximum + 1];
+        for (int value = 1; value <= maximum; value++)
+        {
+            reachableCounts[value] = -1;
+            foreach (var model in options)
+                if (model.Value <= value && reachableCounts[value - model.Value] >= 0)
+                    reachableCounts[value] = Mathf.Max(reachableCounts[value],
+                        reachableCounts[value - model.Value] + 1);
+        }
+        if (!CanFinishLootValue(0, elevatedFloors.Count, minimum, maximum, reachableCounts)) return false;
+
+        for (int attempt = 0; attempt < LootLayoutAttempts; attempt++)
+        {
+            occupied.Clear();
+            planned.Clear();
+            lootAccess.Clear();
+            int total = 0;
+            int remainingFloors = elevatedFloors.Count;
+            bool complete = true;
+            foreach (int floor in elevatedFloors)
+            {
+                remainingFloors--;
+                var floorSurfaces = lootSurfaces.FindAll(s => s.room.Floor == floor && HasStepRoute(s));
+                if (!PlanLootItem(random, options, floorSurfaces, occupied, planned, lootAccess,
+                        ref total, remainingFloors, minimum, maximum, reachableCounts))
+                { complete = false; break; }
+            }
+            while (complete && total < minimum)
+                complete = PlanLootItem(random, options, lootSurfaces, occupied, planned, lootAccess,
+                    ref total, 0, minimum, maximum, reachableCounts);
+            if (complete && total >= minimum && total <= maximum) return true;
+        }
+        return false;
+    }
+
+    private bool PlanLootItem(System.Random random, List<Model> options, List<Surface> available,
+        List<Bounds> occupied, List<(Model model, Vector3 position, Quaternion rotation, float minimumFeetY)> planned,
+        List<Bounds> lootAccess, ref int total, int remainingFloors, int minimum, int maximum, int[] reachableCounts)
+    {
+        int currentTotal = total;
+        var eligible = options.FindAll(model => model.Value <= maximum - currentTotal &&
+            CanFinishLootValue(currentTotal + model.Value, remainingFloors, minimum, maximum, reachableCounts));
+        int previousCount = planned.Count;
+        PlanPlacements(random, 1, eligible, available, occupied, planned, lootAccess);
+        if (planned.Count == previousCount) return false;
+        total += planned[planned.Count - 1].model.Value;
+        return true;
+    }
+
+    private static bool CanFinishLootValue(int total, int remainingItems, int minimum, int maximum,
+        int[] reachableCounts)
+    {
+        for (int value = Mathf.Max(0, minimum - total); value <= maximum - total; value++)
+            if (reachableCounts[value] >= remainingItems) return true;
+        return false;
     }
 
     private bool HasStepRoute(Surface surface)
