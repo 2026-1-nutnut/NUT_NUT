@@ -11,6 +11,9 @@ public sealed class ItemEquipment : MonoBehaviour
     [SerializeField, Min(0.1f)] private float stepDistance = 0.8f;
     private IInventory inventory;
     private AudioSource audioSource;
+    private AudioClip[] tileSteps;
+    private AudioClip[] grassSteps;
+    private int nextTileStep;
     private GameObject footwear;
     private float travelled;
 
@@ -29,7 +32,16 @@ public sealed class ItemEquipment : MonoBehaviour
     private void Awake()
     {
         audioSource = GetComponent<AudioSource>();
+        // Player footsteps should stay audible regardless of camera distance.
+        audioSource.spatialBlend = 0f;
         SettingsAudioGain.Bind(audioSource, SettingsAudioChannel.Sfx);
+        tileSteps = new AudioClip[8];
+        grassSteps = new AudioClip[8];
+        for (int i = 0; i < tileSteps.Length; i++)
+        {
+            tileSteps[i] = Resources.Load<AudioClip>($"WalkSfx/Footsteps_Tile_Walk_{i + 1:00}");
+            grassSteps[i] = Resources.Load<AudioClip>($"WalkSfx/Footsteps_Walk_Grass_Mono_{i + 1:00}");
+        }
     }
 
     private void OnEnable()
@@ -170,9 +182,25 @@ public sealed class ItemEquipment : MonoBehaviour
             travelled = Mathf.Max(0f, travelled - distancePerStep);
             LastNoise = NoiseMultiplier;
             StepsEmitted++;
-            var clip = Equipped != null && Equipped.footstepClip != null ? Equipped.footstepClip : defaultFootstepClip;
-            if (clip != null) audioSource.PlayOneShot(clip, Mathf.Clamp01(NoiseMultiplier));
+            if (StepsEmitted % 2 == 0)
+            {
+                var clip = Equipped != null && Equipped.footstepClip != null ? Equipped.footstepClip : NextDefaultFootstep();
+                if (clip != null) audioSource.PlayOneShot(clip, Mathf.Clamp01(NoiseMultiplier));
+            }
             OnMovementNoise?.Invoke(transform.position, LastNoise);
         }
+    }
+
+    private AudioClip NextDefaultFootstep()
+    {
+        var steps = JumpSounds.UseGrass ? grassSteps : tileSteps;
+        if (steps == null) return defaultFootstepClip;
+        for (int i = 0; i < steps.Length; i++)
+        {
+            var clip = steps[nextTileStep];
+            nextTileStep = (nextTileStep + 1) % steps.Length;
+            if (clip != null) return clip;
+        }
+        return defaultFootstepClip;
     }
 }

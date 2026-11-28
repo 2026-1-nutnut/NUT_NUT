@@ -72,6 +72,7 @@ public class PlayerController : MonoBehaviour
     private float lastGroundedTime = float.NegativeInfinity;
     private bool coyoteAvailable;
     private bool jumpCutAvailable;
+    private bool jumpAwaitingLanding;
     internal Vector3 WallJumpVelocity { get; set; }
     public float FeetY => character.bounds.min.y;
     // PlayerController
@@ -147,6 +148,11 @@ public class PlayerController : MonoBehaviour
     {
         AirborneSpeed = GroundedSpeed;
         VerticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
+        if (VerticalVelocity > 0f)
+        {
+            jumpAwaitingLanding = true;
+            JumpSounds.StartJump();
+        }
         jumpBufferTimer = 0f;
         coyoteAvailable = false;
         jumpCutAvailable = true;
@@ -162,6 +168,13 @@ public class PlayerController : MonoBehaviour
         coyoteAvailable = true;
         jumpCutAvailable = false;
         CanGrabClimb = false;
+    }
+
+    internal void PlayLandingIfNeeded()
+    {
+        if (jumpAwaitingLanding)
+            JumpSounds.Land();
+        jumpAwaitingLanding = false;
     }
 
     // Releasing Jump early while still rising trims the jump (once per jump).
@@ -288,7 +301,8 @@ public class PlayerController : MonoBehaviour
         var before = transform.position;
         var flags = character.Move((horizontalVelocity + Vector3.up * verticalMoveVelocity) * deltaTime);
         if (activeEquipment != null)
-            activeEquipment.RecordMovement(Vector3.ProjectOnPlane(transform.position - before, Vector3.up).magnitude);
+            activeEquipment.RecordMovement(IsGrounded && verticalMoveVelocity <= 0f && !jumpAwaitingLanding
+                ? Vector3.ProjectOnPlane(transform.position - before, Vector3.up).magnitude : 0f);
         if ((flags & CollisionFlags.Above) != 0 && VerticalVelocity > 0f)
             VerticalVelocity = 0f;
 
@@ -401,6 +415,7 @@ public class PlayerController : MonoBehaviour
 
     private void ClearJump()
     {
+        jumpAwaitingLanding = false;
         jumpBufferTimer = 0f;
         coyoteAvailable = false;
         jumpCutAvailable = false;

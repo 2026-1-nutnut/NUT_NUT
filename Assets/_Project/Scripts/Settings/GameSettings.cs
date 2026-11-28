@@ -8,6 +8,7 @@ internal struct SettingsValues
     public float MasterVolume;
     public float BgmVolume;
     public float SfxVolume;
+    public float AlertVolume;
     public float MouseSensitivity;
     public FullScreenMode ScreenMode;
     public Vector2Int Resolution;
@@ -42,7 +43,7 @@ internal struct SettingsValues
 
     public bool Equals(SettingsValues other) =>
         MasterVolume == other.MasterVolume && BgmVolume == other.BgmVolume &&
-        SfxVolume == other.SfxVolume && MouseSensitivity == other.MouseSensitivity &&
+        SfxVolume == other.SfxVolume && AlertVolume == other.AlertVolume && MouseSensitivity == other.MouseSensitivity &&
         ScreenMode == other.ScreenMode && Resolution == other.Resolution &&
         RenderScale == other.RenderScale && ShadowDistance == other.ShadowDistance &&
         AntiAliasing == other.AntiAliasing && TextureQuality == other.TextureQuality &&
@@ -68,6 +69,7 @@ public static class GameSettings
     private const string MasterKey = Prefix + "masterVolume";
     private const string BgmKey = Prefix + "bgmVolume";
     private const string SfxKey = Prefix + "sfxVolume";
+    private const string AlertKey = Prefix + "alertVolume";
     private const string SensitivityKey = Prefix + "mouseSensitivity";
     private const string ModeKey = Prefix + "screenMode";
     private const string WidthKey = Prefix + "resolutionWidth";
@@ -95,6 +97,7 @@ public static class GameSettings
     public static float MasterVolume => CurrentValues.MasterVolume;
     public static float BgmVolume => CurrentValues.BgmVolume;
     public static float SfxVolume => CurrentValues.SfxVolume;
+    public static float AlertVolume => CurrentValues.AlertVolume;
     public static float MouseSensitivity => CurrentValues.MouseSensitivity;
     public static FullScreenMode ScreenMode => CurrentValues.ScreenMode;
     public static int ResolutionWidth => CurrentValues.Resolution.x;
@@ -121,6 +124,7 @@ public static class GameSettings
         current.MasterVolume = ReadFloat(MasterKey, defaults.MasterVolume, 0f, 1f);
         current.BgmVolume = ReadFloat(BgmKey, defaults.BgmVolume, 0f, 1f);
         current.SfxVolume = ReadFloat(SfxKey, defaults.SfxVolume, 0f, 1f);
+        current.AlertVolume = ReadFloat(AlertKey, defaults.AlertVolume, 0f, 1f);
         current.MouseSensitivity = ReadFloat(SensitivityKey, defaults.MouseSensitivity, .25f, 2f);
         current.RenderScale = ReadFloat(RenderScaleKey, defaults.RenderScale, .5f, 1.5f);
         current.ShadowDistance = ReadFloat(ShadowDistanceKey, defaults.ShadowDistance, 0f, 120f);
@@ -142,6 +146,7 @@ public static class GameSettings
             MasterVolume = 1f,
             BgmVolume = .8f,
             SfxVolume = .8f,
+            AlertVolume = 1f,
             MouseSensitivity = 1f,
             ScreenMode = Screen.fullScreenMode,
             Resolution = new Vector2Int(Mathf.Max(1, Screen.width), Mathf.Max(1, Screen.height)),
@@ -186,6 +191,7 @@ public static class GameSettings
         values.MasterVolume = ClampOrKeep(values.MasterVolume, current.MasterVolume, 0f, 1f);
         values.BgmVolume = ClampOrKeep(values.BgmVolume, current.BgmVolume, 0f, 1f);
         values.SfxVolume = ClampOrKeep(values.SfxVolume, current.SfxVolume, 0f, 1f);
+        values.AlertVolume = ClampOrKeep(values.AlertVolume, current.AlertVolume, 0f, 1f);
         values.MouseSensitivity = ClampOrKeep(values.MouseSensitivity, current.MouseSensitivity, .25f, 2f);
         values.RenderScale = ClampOrKeep(values.RenderScale, current.RenderScale, .5f, 1.5f);
         values.ShadowDistance = ClampOrKeep(values.ShadowDistance, current.ShadowDistance, 0f, 120f);
@@ -207,6 +213,7 @@ public static class GameSettings
         PlayerPrefs.SetFloat(MasterKey, current.MasterVolume);
         PlayerPrefs.SetFloat(BgmKey, current.BgmVolume);
         PlayerPrefs.SetFloat(SfxKey, current.SfxVolume);
+        PlayerPrefs.SetFloat(AlertKey, current.AlertVolume);
         PlayerPrefs.SetFloat(SensitivityKey, current.MouseSensitivity);
         PlayerPrefs.SetFloat(RenderScaleKey, current.RenderScale);
         PlayerPrefs.SetFloat(ShadowDistanceKey, current.ShadowDistance);
