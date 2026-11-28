@@ -136,7 +136,8 @@ public sealed partial class NpcBrain : MonoBehaviour
             Target = null;
             Machine.ChangeState<ThinkState>();
         }
-        if (!PauseForAttention(dt)) Machine.Tick(dt);
+        if (!TryCatchOnContact() && !PauseForAttention(dt)) Machine.Tick(dt);
+        TryCatchOnContact(); // Include contact made by this frame's movement.
         var room = House.RoomAt(transform.position);
         if (room != null && room != CurrentRoom)
         {
@@ -214,7 +215,6 @@ public sealed partial class NpcBrain : MonoBehaviour
             var passage = House.DoorOnSegment(pos, point);
             if (passage != null)
             {
-                if (Machine.Current is AttackState) return false;
                 bool positive = passage.IsPositiveSide(pos);
                 pendingDoor = passage;
                 pendingDoorStart = passage.EndPoint(positive);
@@ -896,9 +896,6 @@ public sealed partial class NpcBrain : MonoBehaviour
         InvestigateState => "소음 조사",
         ChaseState => "추격",
         SearchState => "수색",
-        AttackState when GrabContactActive => "손 뻗기",
-        AttackState when GrabReach > 0f => "공격 회복",
-        AttackState => "잡기 준비",
         HoldState => "붙잡음",
         RecoverState => "회복",
         _ => "준비"
