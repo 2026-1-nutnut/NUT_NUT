@@ -9,8 +9,9 @@ internal static class JumpSounds
 
     private static AudioClip[] Load(string kind) => new[]
     {
-        Resources.Load<AudioClip>($"JumpSfx/Footsteps_Leaves_Jump_{kind}_01"),
-        Resources.Load<AudioClip>($"JumpSfx/Footsteps_Leaves_Jump_{kind}_02")
+        Resources.Load<AudioClip>($"JumpSfx/Footsteps_Tile_Jump_{kind}_01"),
+        Resources.Load<AudioClip>($"JumpSfx/Footsteps_Tile_Jump_{kind}_02"),
+        Resources.Load<AudioClip>($"JumpSfx/Footsteps_Tile_Jump_{kind}_03")
     };
 
     public static void StartJump()
