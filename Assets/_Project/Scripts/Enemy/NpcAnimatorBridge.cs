@@ -12,7 +12,7 @@ public sealed class NpcAnimatorBridge : MonoBehaviour
     private float walkClipSpeed = 1.35f;
 
     private string current;
-    private Transform rightUpperArm, rightForearm, rightHand, chest, hips, head;
+    private Transform rightUpperArm, rightForearm, rightHand, hips, head;
     private Vector3 modelRestPosition;
 
     public Vector3 HandPosition => rightHand != null ? rightHand.position :
@@ -33,7 +33,6 @@ public sealed class NpcAnimatorBridge : MonoBehaviour
                 rightUpperArm = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
                 rightForearm = animator.GetBoneTransform(HumanBodyBones.RightLowerArm);
                 rightHand = animator.GetBoneTransform(HumanBodyBones.RightHand);
-                chest = animator.GetBoneTransform(HumanBodyBones.Spine);
                 hips = animator.GetBoneTransform(HumanBodyBones.Hips);
                 head = animator.GetBoneTransform(HumanBodyBones.Head);
             }
@@ -69,30 +68,12 @@ public sealed class NpcAnimatorBridge : MonoBehaviour
         animator.transform.localPosition = modelRestPosition;
         if (brain.AlignActivityHips && hips != null)
             animator.transform.position += brain.transform.position - hips.position;
-        if (!brain.IsGrabbing && !brain.IsHolding) return;
+        if (!brain.IsHolding) return;
         if (rightUpperArm == null || rightForearm == null || rightHand == null) return;
-        Vector3 target;
-        if (brain.IsGrabbing)
-        {
-            float reach = brain.GrabReach;
-            float preparation = brain.GrabPreparation;
-            var aim = brain.GrabTarget;
-            float height = aim.y - brain.transform.position.y;
-            float low = Mathf.Clamp01((1.0f - height) / 0.85f);
-            animator.transform.localPosition = modelRestPosition + Vector3.down * ((0.24f * preparation + 0.62f * reach) * low);
-            if (chest != null) chest.rotation *= Quaternion.Euler((20f * preparation + 40f * reach) * low, 0, 0);
-            var pullBack = rightUpperArm.position + brain.transform.right * 0.27f -
-                           brain.transform.forward * 0.22f - Vector3.up * 0.18f;
-            target = Vector3.Lerp(Vector3.Lerp(rightHand.position, aim, reach), pullBack, preparation);
-        }
-        else
-        {
-            target = brain.transform.position + brain.transform.forward * 0.48f + Vector3.up * 1.18f;
-            if (brain.AnimationKey == "ThrowSquirrel")
-                target += brain.transform.forward * 0.25f + Vector3.down * 0.25f;
-        }
+        var target = brain.transform.position + brain.transform.forward * 0.48f + Vector3.up * 1.18f;
+        if (brain.AnimationKey == "ThrowSquirrel")
+            target += brain.transform.forward * 0.25f + Vector3.down * 0.25f;
         AimArm(target);
-        if (brain.IsGrabbing) brain.SampleGrabHand(rightForearm.position, rightHand.position);
     }
 
     private void AimArm(Vector3 target)
