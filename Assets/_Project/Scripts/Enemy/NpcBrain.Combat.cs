@@ -91,7 +91,12 @@ public sealed partial class NpcBrain
 
         var bodyPoint = transform.position + Vector3.up * Mathf.Clamp(
             SquirrelPosition.y - transform.position.y, radius, Mathf.Max(radius, House.AgentHeight - radius));
-        if (!ClearSight(bodyPoint, SquirrelPosition) || !capture.TryCatch(this)) return false;
+        return ClearSight(bodyPoint, SquirrelPosition) && CompleteCatch();
+    }
+
+    private bool CompleteCatch()
+    {
+        if (!capture.TryCatch(this)) return false;
         ReleaseActivity();
         Machine.ChangeState<HoldState>();
         RaiseCaught();
@@ -376,16 +381,10 @@ public sealed partial class NpcBrain
     // npc, moment, world point (grab target / squirrel)
     public static event System.Action<NpcBrain, GrabMoment, Vector3> GrabMomentRaised;
 
-    // Kept for feedback consumers; contact capture has no windup.
-    public float GrabWindupTime => 0f;
+    public float GrabWindupTime => ReachGrabWindup;
 
     [SerializeField, Min(0f), Tooltip("A hidden squirrel that moves this close to him is noticed anyway.")]
     private float hiddenRevealDistance = 1f;
-    [UnityEngine.Serialization.FormerlySerializedAs("attackRange")]
-    [SerializeField, Min(0.2f), Tooltip("Distance to watch a squirrel hiding under furniture before giving up.")]
-    private float hiddenStareRange = 1.5f;
-    [SerializeField, Min(0f), Tooltip("Seconds he glares at a squirrel he saw hide but cannot reach before giving up.")]
-    private float hiddenStareTime = 4f;
     private bool sawSquirrelHide;
     // The squirrel is inside a HidingSpot; SawSquirrelHide = he saw it go in (so it is not hidden from him).
     public bool SquirrelHidden { get; private set; }
@@ -411,7 +410,11 @@ public sealed partial class NpcBrain
     private sealed class ChaseState : NpcState
     {
         private float repath;
-        private float stare;
+        private float reachTimer;
+        private float blockedTime;
+        private Vector3 excludedGoal;
+        private Vector3 blockedTarget;
+        private bool hasExcludedGoal;
         public ChaseState(NpcBrain owner) : base(owner) { }
         public override string Name => "Chase";
         public override void Enter(State<NpcBrain> previous)
@@ -419,6 +422,9 @@ public sealed partial class NpcBrain
             Owner.ReleaseActivity(); // also covers a chase that started mid-door (target was kept until then)
             Owner.SetAnimation("Run", NpcPosture.Stand);
             repath = 0f;
+            reachTimer = 0f;
+            blockedTime = 0f;
+            hasExcludedGoal = false;
         }
         public override void Tick(float dt)
         {
@@ -429,30 +435,59 @@ public sealed partial class NpcBrain
                 return;
             }
             if (o.simTime - o.lastSeenAt >= o.lostSightDelay) { o.BeginSearch(); return; }
-            // It dived under a table in front of him: he watches from the edge for a
-            // while, then gives up on that spot and searches around (the squirrel got away by hiding).
-            var gap = o.SquirrelPosition - o.transform.position; gap.y = 0f;
-            if (o.SquirrelHidden && o.sawSquirrelHide && gap.magnitude <= o.hiddenStareRange)
+            if (reachTimer > 0f)
             {
-                o.SetAnimation("LookAround", NpcPosture.Stand);
                 o.FacePoint(o.SquirrelPosition, dt);
-                stare += dt;
-                if (stare < o.hiddenStareTime) return;
-                stare = 0f;
-                o.sawSquirrelHide = false;
-                o.visibility = 0f;
-                o.Note("can't reach it under the furniture, gives up");
-                o.BeginSearch();
+                reachTimer -= dt;
+                if (reachTimer > 0f) return;
+                if (o.IsKnownReachTarget() && o.CanReachGrab(o.transform.position, o.SquirrelPosition) && o.CompleteCatch()) return;
+                o.RaiseGrabMoment(GrabMoment.Missed, o.SquirrelPosition);
+                repath = 0f;
                 return;
             }
-            stare = 0f;
+            if (o.IsKnownReachTarget() && o.CanReachGrab(o.transform.position, o.SquirrelPosition))
+            {
+                if (!o.FaceDirection(o.SquirrelPosition - o.transform.position, dt, 30f))
+                {
+                    o.SetAnimation("Idle", NpcPosture.Stand);
+                    return;
+                }
+                o.SetAnimation("Attack", NpcPosture.Stand);
+                o.RaiseGrabMoment(GrabMoment.Windup, o.SquirrelPosition);
+                reachTimer = o.GrabWindupTime;
+                return;
+            }
+
+            var target = o.seesSquirrel ? o.SquirrelPosition : o.lastSeenPosition + (o.SquirrelPosition - o.squirrel.transform.position);
+            if (hasExcludedGoal && (target - blockedTarget).sqrMagnitude > 0.55f * 0.55f) hasExcludedGoal = false;
+            bool stalled = blockedTime >= 0.55f;
+            if (stalled)
+            {
+                if (o.corners.Count != 0)
+                {
+                    excludedGoal = o.corners[o.corners.Count - 1];
+                    blockedTarget = target;
+                    hasExcludedGoal = true;
+                }
+                blockedTime = 0f;
+                repath = 0f;
+            }
             o.SetAnimation("Run", NpcPosture.Stand);
             if ((repath -= dt) <= 0f)
             {
                 repath = 0.35f;
-                o.BuildThreatPath(o.lastSeenPosition);
+                bool hasPath = o.BuildPursuitPath(target, hasExcludedGoal ? excludedGoal : (Vector3?)null);
+                if (!hasPath && stalled)
+                {
+                    o.BeginSearch();
+                    return;
+                }
             }
-            o.FollowThreatPath(dt, o.chaseSpeed, 1);
+            bool arrived = o.FollowThreatPath(dt, o.chaseSpeed, 1);
+            if (!(Machine.Current is ChaseState)) return;
+            if (arrived || o.Speed < 0.1f) blockedTime += dt;
+            else blockedTime = 0f;
+            if (arrived) o.SetAnimation("LookAround", NpcPosture.Stand);
         }
     }
 
