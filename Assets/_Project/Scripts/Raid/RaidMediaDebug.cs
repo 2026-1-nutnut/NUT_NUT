@@ -84,24 +84,31 @@ public sealed class RaidMediaDebug : MonoBehaviour
         var player = FindFirstObjectByType<PlayerController>();
         var equipment = player != null ? player.GetComponent<ItemEquipment>() : null;
         var steps = equipment != null && equipment.Equipped != null ? equipment.Equipped.footstepClip : null;
-        AddClip("다람쥐 발소리", equipment, steps != null ? steps : ReadClip(equipment, "defaultFootstepClip"),
+        var defaultStep = Resources.Load<AudioClip>("WalkSfx/Footsteps_Tile_Walk_01");
+        AddClip("다람쥐 발소리", equipment, steps != null ? steps : defaultStep,
             equipment != null ? equipment.GetComponent<AudioSource>() : null, needsSource: true);
-        AddMissing("점프·착지", "점프는 NPC 소음 판정에만 연결");
-        AddMissing("벽타기", "NPC 소음 판정에만 연결");
-        AddMissing("아이템 줍기", "NPC 소음 판정에만 연결");
-        AddMissing("가구 밀기", "미는 동작의 효과음 연결 없음");
-        AddMissing("문 열기·닫기", "문 동작의 효과음 연결 없음");
+        AddResource("점프·착지", player, "JumpSfx/Footsteps_Tile_Jump_Start_01", "Tile 점프·착지");
+        var raidSfx = FindFirstObjectByType<RaidSfx>();
+        AddResource("벽타기", raidSfx, "RaidSfx/sfx_woodHit", "벽타기 동작");
+        AddResource("아이템 줍기", raidSfx, "RaidSfx/sfx_impact_generic_light_01", "줍기 완료");
+        AddResource("가구 밀기", raidSfx, "RaidSfx/sfx_dragFurniture1", "가구 이동 중");
+        AddResource("문 열기", raidSfx, "RaidSfx/sfx_doorOpen", "문 열기");
 
         var resident = FindFirstObjectByType<NpcBrain>();
-        AddMissing("집주인 발소리", "걷기·달리기의 효과음 연결 없음");
-        AddClip("집주인 발견 경고", resident, ReadClip(resident, "noticeCue"));
-        AddClip("집주인 잡기 준비", resident, ReadClip(resident, "grabCue"));
-        AddMissing("잡힘·던지기", "잡기 성공·던지기의 효과음 연결 없음");
+        var npcSteps = resident != null ? resident.GetComponent<NpcFootsteps>() : null;
+        AddClip("집주인 발소리", npcSteps, ReadFirstClip(npcSteps, "stepClips"));
+        AddClip("집주인 문 닫기", npcSteps, ReadFirstClip(npcSteps, "doorCloseClips"));
+        AddClip("집주인 의심 경고 (?)", resident, ReadClip(resident, "noticeCue"));
+        AddResource("집주인 발견 경고 (!)", FindFirstObjectByType<ThreatHud>(),
+            "RaidSfx/sfx_warning", "느낌표 표시 시 2회");
+        AddMissing("집주인 잡기 준비", "접촉 즉시 잡기 방식");
+        AddResource("잡힘", raidSfx, "RaidSfx/sfx_impact_soft_medium_01", "잡기 성공");
+        AddMissing("던지기", "던지기 효과음 연결 없음");
 
         var dog = FindFirstObjectByType<DogBrain>();
         AddClip("강아지 짖기", dog, ReadClip(dog, "barkClip"),
             dog != null ? dog.GetComponent<AudioSource>() : null, needsSource: true);
-        AddMissing("타이머 30초 경고", "현재는 타이머 색상으로 표시");
+        AddResource("타이머 30초 경고", raidSfx, "RaidSfx/sfx_impact_bell_heavy_01", "30초 도달 시 1회");
     }
 
     private static AudioSource PreferPlaying(AudioSource current, AudioSource candidate)
@@ -149,6 +156,16 @@ public sealed class RaidMediaDebug : MonoBehaviour
 
     private void AddMissing(string label, string detail) => rows.Add(new Row(label, detail, Status.Missing));
 
+    private void AddResource(string label, Behaviour owner, string path, string detail)
+    {
+        if (owner == null || SoundManager.Instance == null || Resources.Load<AudioClip>(path) == null)
+        {
+            AddMissing(label, "재생 구성 또는 클립 없음");
+            return;
+        }
+        rows.Add(new Row(label, detail, owner.isActiveAndEnabled ? Status.Connected : Status.Disabled));
+    }
+
     private static string LitFloorsText(RaidLighting lighting)
     {
         if (lighting.AllLit) return "전체";
@@ -165,6 +182,16 @@ public sealed class RaidMediaDebug : MonoBehaviour
         const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance |
             System.Reflection.BindingFlags.NonPublic;
         return owner.GetType().GetField(field, flags)?.GetValue(owner) as AudioClip;
+    }
+
+    private static AudioClip ReadFirstClip(Behaviour owner, string field)
+    {
+        if (owner == null) return null;
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance |
+            System.Reflection.BindingFlags.NonPublic;
+        var clips = owner.GetType().GetField(field, flags)?.GetValue(owner) as AudioClip[];
+        if (clips != null) foreach (var clip in clips) if (clip != null) return clip;
+        return null;
     }
 
     private void OnGUI()
