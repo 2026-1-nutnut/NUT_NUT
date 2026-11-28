@@ -84,7 +84,9 @@ public sealed class ThreatHud : MonoBehaviour
         residentAlertSource.spatialBlend = 0f;
         residentAlertSource.pitch = 1.2f;
         SettingsAudioGain.Bind(residentAlertSource, SettingsAudioChannel.Sfx);
-        heartbeat = gameObject.AddComponent<HeartbeatSfx>();
+        var heartbeatObject = new GameObject("Heartbeat SFX");
+        heartbeatObject.transform.SetParent(transform, false);
+        heartbeat = heartbeatObject.AddComponent<HeartbeatSfx>();
         Build();
     }
 

@@ -30,4 +30,9 @@ internal sealed class HeartbeatSfx : MonoBehaviour
         else if (level <= 0f && source.isPlaying) source.Stop();
     }
 
+    // Amplify only this source; AudioSource.volume itself is limited to 1.
+    private void OnAudioFilterRead(float[] data, int channels)
+    {
+        for (int i = 0; i < data.Length; i++) data[i] *= 1.5f;
+    }
 }
