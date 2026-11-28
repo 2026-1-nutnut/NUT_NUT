@@ -229,7 +229,7 @@ public sealed partial class NpcBrain
     {
         if (IsSleeping || !hasNoise) return;
         var current = Machine.Current;
-        if (current is ChaseState || current is AttackState || current is HoldState || current is RecoverState) return;
+        if (current is ChaseState || current is HoldState || current is RecoverState) return;
         if (current is DoorState && doorResume == 1 && simTime - lastSeenAt < lostSightDelay) return;
         if (current is InvestigateState) return; // it follows newNoise itself
         if (!phaseSearchPending && simTime - queuedNoiseAt > 2f &&
