@@ -1,7 +1,7 @@
 using UnityEngine;
 
 [RequireComponent(typeof(CharacterController), typeof(PlayerInputReader))]
-public class PlayerController : MonoBehaviour
+public partial class PlayerController : MonoBehaviour
 {
     [SerializeField, Min(0f)] private float moveSpeed = 5.5f;
     [SerializeField, Min(0f)] private float sneakSpeed = 3f;
@@ -134,6 +134,8 @@ public class PlayerController : MonoBehaviour
         playerPusher = GetComponent<PlayerPusher>();
         playerClimber = GetComponent<PlayerClimber>();
         interactor = GetComponent<PlayerInteractor>();
+        if (GetComponent<PlayerDoorGripFeedback>() == null)
+            gameObject.AddComponent<PlayerDoorGripFeedback>();
         equipment = GetComponent<ItemEquipment>();
         noiseEmitter = GetComponent<PlayerNoiseEmitter>();
         AirborneSpeed = moveSpeed;
@@ -156,6 +158,7 @@ public class PlayerController : MonoBehaviour
         CurrentInput = inputReader.Read();
         // Jump buffer: remember a press briefly so a press just before landing still jumps.
         float dt = Time.deltaTime;
+        UpdateDoorGripRecovery(dt);
         if (CurrentInput.JumpPressed)
             jumpBufferTimer = jumpBufferTime;
         else
@@ -393,6 +396,12 @@ public class PlayerController : MonoBehaviour
 
     internal void BeginClimb(ClimbableSurface target, Vector3 direction)
     {
+        var door = target != null ? target.GetComponentInParent<RaidDoor>() : null;
+        if (door != null && !CanStartDoorGrip(door))
+        {
+            LeaveClimb(-direction * 0.7f, 0f);
+            return;
+        }
         ClearJump();
         climbState.SetTarget(target, direction);
         if (noiseEmitter != null) noiseEmitter.ResetClimbNoise();
@@ -413,6 +422,8 @@ public class PlayerController : MonoBehaviour
 
     internal void HangFromDoor(RaidDoor door, bool positiveSide)
     {
+        if (!CanStartDoorGrip(door)) return;
+        ClearJump();
         doorHangState.SetHandle(door, positiveSide);
         Machine.ChangeState<PlayerDoorHangState>();
     }

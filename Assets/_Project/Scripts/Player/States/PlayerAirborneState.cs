@@ -11,7 +11,8 @@ public class PlayerAirborneState : State<PlayerController>
     public override void Enter(State<PlayerController> previous)
     {
         var wallJumpVelocity = Owner.WallJumpVelocity;
-        forcedMotionLeft = previous is PlayerClimbState ? WallReleaseDuration : float.PositiveInfinity;
+        forcedMotionLeft = previous is PlayerClimbState || previous is PlayerDoorHangState
+            ? WallReleaseDuration : float.PositiveInfinity;
         if (wallJumpVelocity.sqrMagnitude > 0f)
             Owner.HorizontalVelocity = wallJumpVelocity;
         else if (previous is PlayerClimbState || previous is PlayerPushState)
@@ -20,7 +21,7 @@ public class PlayerAirborneState : State<PlayerController>
 
     public override void Tick(float deltaTime)
     {
-        if (Owner.IsGrounded && Owner.VerticalVelocity <= 0f)
+        if (Owner.IsGrounded && !Owner.IsOnDoorTop && Owner.VerticalVelocity <= 0f)
         {
             Machine.ChangeState<PlayerGroundedState>();
             return;
@@ -58,7 +59,7 @@ public class PlayerAirborneState : State<PlayerController>
             }
         }
 
-        if (Owner.IsGrounded && Owner.VerticalVelocity <= 0f)
+        if (Owner.IsGrounded && !Owner.IsOnDoorTop && Owner.VerticalVelocity <= 0f)
         {
             Machine.ChangeState<PlayerGroundedState>();
             return;

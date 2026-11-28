@@ -8,6 +8,7 @@ public class PlayerClimbState : State<PlayerController>
     private const float DropAwaySpeed = 1.2f;
 
     private ClimbableSurface target;
+    private RaidDoor door;
     private Vector3 climbDirection;
     private bool isMantling;
     private Vector3 mantleTargetFeet;
@@ -29,6 +30,8 @@ public class PlayerClimbState : State<PlayerController>
         Owner.VerticalVelocity = 0f;
         Owner.HorizontalVelocity = Vector3.zero;
         isMantling = false;
+        door = target != null ? target.GetComponentInParent<RaidDoor>() : null;
+        if (door != null) Owner.StartDoorGrip(door);
     }
 
     public override void Tick(float deltaTime)
@@ -41,6 +44,11 @@ public class PlayerClimbState : State<PlayerController>
         }
 
         Owner.FaceClimbWall(climbDirection, deltaTime);
+        if (door != null && !Owner.TickDoorGrip(deltaTime))
+        {
+            LeaveWall(-climbDirection * 0.7f);
+            return;
+        }
         if (Owner.CurrentInput.SneakHeld)
         {
             LeaveWall(-climbDirection * DropAwaySpeed);
@@ -78,6 +86,8 @@ public class PlayerClimbState : State<PlayerController>
         float vertical = input.y * target.ClimbSpeed * deltaTime;
         if (movingUp)
             vertical = Mathf.Min(vertical, Mathf.Max(0f, target.TopY + Clearance - feet.y));
+        if (door != null)
+            vertical = Mathf.Min(vertical, Mathf.Max(0f, Owner.DoorGripCeiling - feet.y));
 
         Vector3 lateral = right * (input.x * target.ClimbSpeed * target.LateralSpeedRatio * deltaTime);
         lateral = LimitLateralMovement(wall, feet, lateral);
@@ -126,6 +136,7 @@ public class PlayerClimbState : State<PlayerController>
 
     private bool TryBeginMantle()
     {
+        if (door != null) return false;
         if (Owner.FeetY + PositionTolerance < target.TopY)
             return false;
 
@@ -200,6 +211,8 @@ public class PlayerClimbState : State<PlayerController>
 
     public override void Exit(State<PlayerController> next)
     {
+        if (door != null) Owner.EndDoorGrip();
+        door = null;
         Owner.Climber?.ClearClimbContact();
         target = null;
     }
