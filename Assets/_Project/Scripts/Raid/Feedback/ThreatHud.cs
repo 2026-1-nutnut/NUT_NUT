@@ -77,11 +77,10 @@ public sealed class ThreatHud : MonoBehaviour
     {
         if (instance != null && instance != this) { Destroy(gameObject); return; }
         instance = this;
-        residentAlertClip = Resources.Load<AudioClip>("RaidSfx/resident_alert");
+        residentAlertClip = Resources.Load<AudioClip>("RaidSfx/sfx_warning");
         residentAlertSource = gameObject.AddComponent<AudioSource>();
         residentAlertSource.playOnAwake = false;
         residentAlertSource.spatialBlend = 0f;
-        residentAlertSource.pitch = 0.7f;
         SettingsAudioGain.Bind(residentAlertSource, SettingsAudioChannel.Sfx);
         Build();
     }
@@ -189,7 +188,7 @@ public sealed class ThreatHud : MonoBehaviour
             {
                 w.PopAt = Time.unscaledTime;
                 if (w.Source is NpcBrain && residentAlertClip != null)
-                    residentAlertSource.PlayOneShot(residentAlertClip);
+                    StartCoroutine(PlayResidentWarning());
             }
             w.Shown = level;
             if (level == ThreatLevel.None || camera == null)
@@ -202,6 +201,14 @@ public sealed class ThreatHud : MonoBehaviour
         }
         ShownCount = shown;
         ArrowCount = arrows;
+    }
+
+    private System.Collections.IEnumerator PlayResidentWarning()
+    {
+        residentAlertSource.PlayOneShot(residentAlertClip);
+        yield return new WaitForSecondsRealtime(residentAlertClip.length);
+        if (residentAlertSource != null && residentAlertClip != null)
+            residentAlertSource.PlayOneShot(residentAlertClip);
     }
 
     // Returns true when the head icon is used, false when the edge arrow is.

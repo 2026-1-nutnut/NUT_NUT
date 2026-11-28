@@ -100,7 +100,7 @@ public sealed class RaidMediaDebug : MonoBehaviour
         AddClip("집주인 문 닫기", npcSteps, ReadFirstClip(npcSteps, "doorCloseClips"));
         AddClip("집주인 의심 경고 (?)", resident, ReadClip(resident, "noticeCue"));
         AddResource("집주인 발견 경고 (!)", FindFirstObjectByType<ThreatHud>(),
-            "RaidSfx/resident_alert", "느낌표 표시 시 1회");
+            "RaidSfx/sfx_warning", "느낌표 표시 시 2회");
         AddMissing("집주인 잡기 준비", "접촉 즉시 잡기 방식");
         AddResource("잡힘", raidSfx, "RaidSfx/sfx_impact_soft_medium_01", "잡기 성공");
         AddMissing("던지기", "던지기 효과음 연결 없음");
