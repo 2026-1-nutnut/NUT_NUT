@@ -5,6 +5,7 @@ public sealed class WorldItem : MonoBehaviour
 {
     [SerializeField] private ItemData item;
     private Vector3? localPickupPoint;
+    private Bounds? localPickupBounds;
     private float minimumPickupFeetY = float.NegativeInfinity;
 
     public ItemData Item => item;
@@ -23,7 +24,10 @@ public sealed class WorldItem : MonoBehaviour
             if (!localPickupPoint.HasValue)
             {
                 if (TryGetModelBounds(gameObject, Vector3.one, out var bounds))
+                {
                     localPickupPoint = bounds.center;
+                    localPickupBounds = bounds;
+                }
                 else
                 {
                     var collider = GetComponentInChildren<Collider>();
@@ -34,6 +38,13 @@ public sealed class WorldItem : MonoBehaviour
             }
             return transform.TransformPoint(localPickupPoint.Value);
         }
+    }
+
+    internal Vector3 ClosestPickupPoint(Vector3 origin)
+    {
+        var center = PickupPoint;
+        return localPickupBounds.HasValue ? transform.TransformPoint(
+            localPickupBounds.Value.ClosestPoint(transform.InverseTransformPoint(origin))) : center;
     }
 
     public void RemoveFromWorld()

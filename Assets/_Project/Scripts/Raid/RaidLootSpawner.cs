@@ -102,7 +102,7 @@ public sealed class RaidLootSpawner : MonoBehaviour
             var bounds = room.GetComponent<Collider>().bounds;
             float expectedFloor = bounds.min.y + 0.16f;
             bool hasSurface = all.Exists(s => s.room == room && !s.decorOnly && s.collider != null &&
-                s.collider.bounds.max.y - expectedFloor <= player.JumpHeight - 0.035f);
+                s.collider.bounds.max.y - expectedFloor <= player.JumpHeight - 0.035f && HasGroundPlacement(s));
             foreach (var route in stepRoutes)
                 if (route != null && route.Room == room) hasSurface = true;
             if (hasSurface) continue;

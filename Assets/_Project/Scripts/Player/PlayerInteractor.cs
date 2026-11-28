@@ -6,11 +6,11 @@ using UnityEngine.InputSystem;
 public sealed class PlayerInteractor : MonoBehaviour
 {
     private const float DefaultPickupWeightScale = 1f;
-    private const float DefaultPickupReach = 0.9f;
+    private const float DefaultPickupReach = 0.025f;
 
     [SerializeField, Min(0.01f), Tooltip("Radius for finding nearby item colliders.")]
     private float interactRadius = 1.5f;
-    [SerializeField, Min(0.01f), Tooltip("Maximum distance from the player's body to an item's pickup point.")]
+    [SerializeField, Min(0.01f), Tooltip("Contact gap between the body and an item. Capped at 2.5 cm, including legacy scene overrides.")]
     private float pickupReach = DefaultPickupReach;
     [SerializeField] private LayerMask itemMask = ~0;
     [SerializeField, Min(0.01f), Tooltip("Weight at the 2.75-second midpoint. Duration starts at 0.5 seconds and approaches 5 seconds as weight increases.")]
@@ -39,7 +39,12 @@ public sealed class PlayerInteractor : MonoBehaviour
     public WorldItem Target { get; private set; }
     public float Progress { get; private set; }
     public bool IsPicking { get; private set; }
-    internal float PickupReach => pickupReach;
+    private float PickupContactGap => float.IsNaN(pickupReach) || float.IsInfinity(pickupReach)
+        ? DefaultPickupReach : Mathf.Clamp(pickupReach, 0.01f, DefaultPickupReach);
+    private float PickupBodyRadius => character != null
+        ? character.radius * Mathf.Max(Mathf.Abs(character.transform.lossyScale.x), Mathf.Abs(character.transform.lossyScale.z))
+        : 0f;
+    internal float PickupReach => PickupBodyRadius + PickupContactGap;
     public float PickupDuration => IsPicking ? pickingDuration :
         Target != null && Target.Item != null ? CalculatePickupDuration(Target.Item.weight, pickupWeightScale) : 0f;
 
@@ -255,9 +260,24 @@ public sealed class PlayerInteractor : MonoBehaviour
     internal bool CanReachPickup(Vector3 origin, Vector3 point, WorldItem item = null)
     {
         if (item != null && !item.HasPickupSupport(character, player)) return false;
-        Vector3 offset = point - origin;
+        float radius = PickupBodyRadius;
+        float height = character != null ? Mathf.Max(character.height * Mathf.Abs(character.transform.lossyScale.y),
+            radius * 2f) : 0f;
+        float halfSegment = Mathf.Max(0f, height * 0.5f - radius);
+        Vector3 axis = origin;
+        axis.y = Mathf.Clamp(point.y, origin.y - halfSegment, origin.y + halfSegment);
+        var contact = item != null ? item.ClosestPickupPoint(axis) : point;
+        axis.y = Mathf.Clamp(contact.y, origin.y - halfSegment, origin.y + halfSegment);
+        float reach = radius + PickupContactGap;
+        if ((contact - axis).sqrMagnitude > reach * reach) return false;
+        // Placement queries have no item yet and may choose their facing later.
+        // Live pickups must touch the front of the squirrel, not its back/sides.
+        var facing = Vector3.ProjectOnPlane(point - origin, Vector3.up);
+        if (item != null && facing.sqrMagnitude > 0.000001f &&
+            Vector3.Dot(transform.forward, facing.normalized) < 0.5f) return false;
+
+        Vector3 offset = contact - origin;
         float distanceSquared = offset.sqrMagnitude;
-        if (distanceSquared > pickupReach * pickupReach) return false;
         if (distanceSquared <= 0.000001f) return true;
 
         float distance = Mathf.Sqrt(distanceSquared);
