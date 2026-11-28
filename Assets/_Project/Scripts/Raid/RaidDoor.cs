@@ -11,6 +11,8 @@ public sealed class RaidDoor : MonoBehaviour
     [SerializeField, Range(-180f, 180f)] private float openAngle = 90f;
     [SerializeField, Min(0f)] private float liftHeight;
     [SerializeField, Min(0.01f)] private float openDuration = 0.7f;
+    [SerializeField, Tooltip("Allow the squirrel to climb the leaf after the door has finished opening.")]
+    private bool allowClimbingWhenOpen = true;
 
     private ClimbableSurface climbable;
     private BoxCollider leaf;
@@ -134,6 +136,6 @@ public sealed class RaidDoor : MonoBehaviour
 
         opening = false;
         opened = true;
-        climbable.enabled = true;
+        climbable.enabled = allowClimbingWhenOpen;
     }
 }
