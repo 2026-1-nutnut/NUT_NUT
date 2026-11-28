@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 public sealed class PlayerInteractor : MonoBehaviour
 {
     private const float DefaultPickupWeightScale = 1f;
-    private const float DefaultPickupReach = 0.075f;
+    private const float DefaultPickupReach = 0.10f;
 
     [SerializeField, Min(0.01f), Tooltip("Radius for finding nearby item colliders.")]
     private float interactRadius = 1.5f;
