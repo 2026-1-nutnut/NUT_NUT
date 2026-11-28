@@ -286,10 +286,12 @@ public class PlayerController : MonoBehaviour
         var activeEquipment = equipment != null && equipment.isActiveAndEnabled ? equipment : null;
         if (applyEquipmentSpeed && activeEquipment != null)
             horizontalVelocity *= activeEquipment.SpeedMultiplier;
+        bool wasGrounded = IsGrounded;
         var before = transform.position;
         var flags = character.Move((horizontalVelocity + Vector3.up * verticalMoveVelocity) * deltaTime);
         if (activeEquipment != null)
-            activeEquipment.RecordMovement(Vector3.ProjectOnPlane(transform.position - before, Vector3.up).magnitude);
+            activeEquipment.RecordMovement(wasGrounded && IsGrounded && verticalMoveVelocity <= 0f
+                ? Vector3.ProjectOnPlane(transform.position - before, Vector3.up).magnitude : 0f);
         if ((flags & CollisionFlags.Above) != 0 && VerticalVelocity > 0f)
             VerticalVelocity = 0f;
 

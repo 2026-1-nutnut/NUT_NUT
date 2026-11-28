@@ -156,7 +156,8 @@ public class TownPlayerTemp : MonoBehaviour
         controller.Move(velocity * dt);
         if (!grounded && controller.isGrounded && verticalVelocity < 0f) JumpSounds.Land();
         if (activeEquipment != null)
-            activeEquipment.RecordMovement(Vector3.ProjectOnPlane(transform.position - before, Vector3.up).magnitude);
+            activeEquipment.RecordMovement(grounded && controller.isGrounded && verticalVelocity <= 0f
+                ? Vector3.ProjectOnPlane(transform.position - before, Vector3.up).magnitude : 0f);
 
         bool moving = direction.sqrMagnitude > 0.0001f || dashing;
         if (moving && !dashing)
