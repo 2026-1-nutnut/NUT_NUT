@@ -352,6 +352,7 @@ public sealed partial class NpcBrain
 
     private bool FollowThreatPath(float dt, float speed, int resume)
     {
+        if (resume != 1 && PathStale && !BuildThreatPath(pathGoal)) return true;
         if (cornerIndex >= corners.Count) return true;
         var from = cornerIndex > 0 ? corners[cornerIndex - 1] : transform.position;
         var door = House.DoorNear(from, corners[cornerIndex]);
@@ -415,6 +416,10 @@ public sealed partial class NpcBrain
         private Vector3 excludedGoal;
         private Vector3 blockedTarget;
         private bool hasExcludedGoal;
+        private Vector3 plannedTarget;
+        private bool hasPlan;
+        private bool bypassing;
+        private int bypassAttempts;
         public ChaseState(NpcBrain owner) : base(owner) { }
         public override string Name => "Chase";
         public override void Enter(State<NpcBrain> previous)
@@ -425,6 +430,8 @@ public sealed partial class NpcBrain
             reachTimer = 0f;
             blockedTime = 0f;
             hasExcludedGoal = false;
+            hasPlan = bypassing = false;
+            bypassAttempts = 0;
         }
         public override void Tick(float dt)
         {
@@ -443,6 +450,7 @@ public sealed partial class NpcBrain
                 if (o.IsKnownReachTarget() && o.CanReachGrab(o.transform.position, o.SquirrelPosition) && o.CompleteCatch()) return;
                 o.RaiseGrabMoment(GrabMoment.Missed, o.SquirrelPosition);
                 repath = 0f;
+                hasPlan = bypassing = false;
                 return;
             }
             if (o.IsKnownReachTarget() && o.CanReachGrab(o.transform.position, o.SquirrelPosition))
@@ -459,6 +467,16 @@ public sealed partial class NpcBrain
             }
 
             var target = o.seesSquirrel ? o.SquirrelPosition : o.lastSeenPosition + (o.SquirrelPosition - o.squirrel.transform.position);
+            repath -= dt;
+            bool navChanged = o.PathStale;
+            if (navChanged || hasPlan && repath <= 0f && (target - plannedTarget).sqrMagnitude > 0.28f * 0.28f)
+            {
+                hasPlan = bypassing = false;
+                bypassAttempts = 0;
+                blockedTime = 0f;
+                repath = 0f;
+                if (navChanged) hasExcludedGoal = false;
+            }
             if (hasExcludedGoal && (target - blockedTarget).sqrMagnitude > 0.55f * 0.55f) hasExcludedGoal = false;
             bool stalled = blockedTime >= 0.55f;
             if (stalled)
@@ -471,13 +489,21 @@ public sealed partial class NpcBrain
                 }
                 blockedTime = 0f;
                 repath = 0f;
+                hasPlan = bypassing = false;
+                if (bypassAttempts < 2 && o.BuildLocalBypass(target))
+                {
+                    plannedTarget = target;
+                    bypassAttempts++;
+                    hasPlan = bypassing = true;
+                }
             }
             o.SetAnimation("Run", NpcPosture.Stand);
-            if ((repath -= dt) <= 0f)
+            if (!hasPlan && repath <= 0f)
             {
                 repath = 0.35f;
-                bool hasPath = o.BuildPursuitPath(target, hasExcludedGoal ? excludedGoal : (Vector3?)null);
-                if (!hasPath && stalled)
+                plannedTarget = target;
+                hasPlan = o.BuildPursuitPath(target, hasExcludedGoal ? excludedGoal : (Vector3?)null);
+                if (!hasPlan && stalled)
                 {
                     o.BeginSearch();
                     return;
@@ -485,6 +511,12 @@ public sealed partial class NpcBrain
             }
             bool arrived = o.FollowThreatPath(dt, o.chaseSpeed, 1);
             if (!(Machine.Current is ChaseState)) return;
+            if (arrived && bypassing)
+            {
+                hasPlan = bypassing = false;
+                repath = blockedTime = 0f;
+                return;
+            }
             if (arrived || o.Speed < 0.1f) blockedTime += dt;
             else blockedTime = 0f;
             if (arrived) o.SetAnimation("LookAround", NpcPosture.Stand);

@@ -5377,8 +5377,12 @@ PrefabInstance:
       value: -5.16
       objectReference: {fileID: 0}
     - target: {fileID: 4051154088340297738, guid: 4057beb244775d44888be4433de7d3e4, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -5.53
+      objectReference: {fileID: 0}
+    - target: {fileID: 4051154088340297738, guid: 4057beb244775d44888be4433de7d3e4, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 3.1
+      value: 2.77
       objectReference: {fileID: 0}
     - target: {fileID: 4060412739946156713, guid: 4057beb244775d44888be4433de7d3e4, type: 3}
       propertyPath: m_LocalPosition.z
@@ -6122,7 +6126,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5209253179317269398, guid: 4057beb244775d44888be4433de7d3e4, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 5.7
+      value: 5.88
       objectReference: {fileID: 0}
     - target: {fileID: 5211196432205397870, guid: 4057beb244775d44888be4433de7d3e4, type: 3}
       propertyPath: m_StaticEditorFlags
@@ -6857,8 +6861,12 @@ PrefabInstance:
       value: -2.72
       objectReference: {fileID: 0}
     - target: {fileID: 6301840530748464976, guid: 4057beb244775d44888be4433de7d3e4, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -2.73
+      objectReference: {fileID: 0}
+    - target: {fileID: 6301840530748464976, guid: 4057beb244775d44888be4433de7d3e4, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 5.2799997
+      value: 5.49
       objectReference: {fileID: 0}
     - target: {fileID: 6312609222964420444, guid: 4057beb244775d44888be4433de7d3e4, type: 3}
       propertyPath: m_LocalPosition.z
@@ -10842,6 +10850,7 @@ Transform:
   - {fileID: 1876761359}
   - {fileID: 821902476}
   - {fileID: 1769487587}
+  - {fileID: 1103957803}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &506340212
@@ -15385,6 +15394,8 @@ MonoBehaviour:
   houseRoots:
   - {fileID: 304589319}
   - {fileID: 427059803}
+  obstacleRoots:
+  - {fileID: 501110249}
   agentRadius: 0.25
   agentHeight: 1.75
   agentClimb: 0.35
@@ -15685,6 +15696,59 @@ MonoBehaviour:
   overridePolicy: 0
   policyOverride: 0
   closeDuration: 0.6
+--- !u!1 &1103957802
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1103957803}
+  - component: {fileID: 1103957804}
+  m_Layer: 0
+  m_Name: Bedroom - armchair curtain recess
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1103957803
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1103957802}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: -2.51, y: 0.3, z: 6.07}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 501110249}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!65 &1103957804
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1103957802}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.58, y: 0.64, z: 0.25}
+  m_Center: {x: 0, y: 0, z: 0}
 --- !u!1001 &1141285342
 PrefabInstance:
   m_ObjectHideFlags: 0

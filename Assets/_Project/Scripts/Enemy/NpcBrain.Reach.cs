@@ -86,10 +86,35 @@ public sealed partial class NpcBrain
         if (!excludedGoal.HasValue && BuildThreatPath(target)) return true;
         corners.Clear();
         cornerIndex = 0;
+        pathRevision = House.Revision;
         return false;
     }
 
     private bool IsGrabApproach(Vector3 feet, Vector3 target, Vector3? excludedGoal) =>
         (!excludedGoal.HasValue || (feet - excludedGoal.Value).sqrMagnitude > 0.32f * 0.32f) &&
         CanReachGrab(feet, target) && !BodyOverlapsObstacle(feet + Vector3.up * 0.015f);
+
+    private static readonly float[] BypassAngles = { -55f, 55f, -85f, 85f, -120f, 120f };
+
+    private bool BuildLocalBypass(Vector3 target)
+    {
+        var start = transform.position;
+        var toward = Vector3.ProjectOnPlane((cornerIndex < corners.Count ? corners[cornerIndex] : target) - start, Vector3.up);
+        if (toward.sqrMagnitude < 0.01f) return false;
+        Vector3 side = default;
+        float best = float.PositiveInfinity;
+        foreach (float angle in BypassAngles)
+        {
+            var probe = start + Quaternion.AngleAxis(angle, Vector3.up) * toward.normalized * 0.64f;
+            if (!NavMesh.SamplePosition(probe, out var hit, 0.17f, NavMesh.AllAreas) ||
+                Mathf.Abs(hit.position.y - start.y) > 0.15f || (hit.position - start).sqrMagnitude < 0.22f * 0.22f ||
+                BodyOverlapsObstacle(hit.position + Vector3.up * 0.015f) || House.DoorOnSegment(start, hit.position) != null ||
+                NavMesh.Raycast(start, hit.position, out _, NavMesh.AllAreas) || !ClearBodySegment(start, hit.position)) continue;
+            float score = (hit.position - target).sqrMagnitude;
+            if (score >= best) continue;
+            best = score;
+            side = hit.position;
+        }
+        return !float.IsPositiveInfinity(best) && BuildPath(side);
+    }
 }

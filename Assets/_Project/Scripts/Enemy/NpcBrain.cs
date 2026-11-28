@@ -215,6 +215,7 @@ public sealed partial class NpcBrain : MonoBehaviour
         if (House.DoorNear(corner, next) != null || House.DoorNear(pos, next) != null ||
             House.DoorOnSegment(pos, next) != null) return false;
         if (NavMesh.Raycast(pos, next, out _, NavMesh.AllAreas)) return false; // not a straight walk
+        if (!ClearBodySegment(pos, next)) return false;
         cornerIndex++;
         return true;
     }
@@ -285,11 +286,12 @@ public sealed partial class NpcBrain : MonoBehaviour
                 float slideAllowed = SweepAllowed(pos, slide, slideLength, out _);
                 var slid = pos + slide * (slideAllowed / slideLength);
                 if (NavMesh.SamplePosition(slid, out var slideHit, 0.12f, NavMesh.AllAreas) &&
-                    Mathf.Abs(slideHit.position.y - pos.y) < 0.25f)
+                    Mathf.Abs(slideHit.position.y - pos.y) < 0.25f &&
+                    (slideHit.position - slid).sqrMagnitude <= 0.035f * 0.035f &&
+                    ClearBodySegment(pos, slideHit.position))
                 {
-                    slid.y = slideHit.position.y;
-                    transform.position = slid;
-                    Speed = Vector3.Distance(pos, slid) / dt;
+                    transform.position = slideHit.position;
+                    Speed = Vector3.Distance(pos, slideHit.position) / dt;
                     return false;
                 }
             }
@@ -328,6 +330,13 @@ public sealed partial class NpcBrain : MonoBehaviour
     }
 
     private readonly Collider[] overlapHits = new Collider[32];
+
+    private bool ClearBodySegment(Vector3 from, Vector3 to)
+    {
+        var delta = to - from;
+        float distance = delta.magnitude;
+        return distance < 0.001f || SweepAllowed(from, delta, distance, out _) >= distance - 0.002f;
+    }
 
     private bool BodyOverlapsObstacle(Vector3 feet)
     {
@@ -384,10 +393,16 @@ public sealed partial class NpcBrain : MonoBehaviour
         return len;
     }
 
+    private Vector3 pathGoal;
+    private int pathRevision;
+    private bool PathStale => pathRevision != House.Revision;
+
     private bool BuildPath(Vector3 to)
     {
         corners.Clear();
         cornerIndex = 0;
+        pathGoal = to;
+        pathRevision = House.Revision;
         var from = transform.position;
         to = SpotGoal(to);
         if (House.TryGetStairRoute(from, to, out var entry, out var exit))
@@ -529,6 +544,11 @@ public sealed partial class NpcBrain : MonoBehaviour
         public override void Tick(float dt)
         {
             var o = Owner;
+            if (o.PathStale && (o.Target == null || !o.BuildPath(o.Target.transform.position)))
+            {
+                o.AbortMovement();
+                return;
+            }
             if (o.cornerIndex >= o.corners.Count) { Machine.ChangeState<ArriveState>(); return; }
             // Door ahead? (current corner = link start, next corner = link end)
             if (o.cornerIndex < o.corners.Count)
