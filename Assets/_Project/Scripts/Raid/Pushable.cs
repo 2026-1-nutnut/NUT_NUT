@@ -22,6 +22,10 @@ public class Pushable : MonoBehaviour
         if(box == null){
             box = GetComponent<BoxCollider>();
         }
+        // The pushing CharacterController runs in Update. Keep this swept,
+        // kinematic body on that same clock instead of rendering a delayed pose.
+        if (rb != null && rb.isKinematic)
+            rb.interpolation = RigidbodyInterpolation.None;
     }
 
     private void UpdatePushSpeed(float deltaTime)
@@ -58,7 +62,9 @@ public class Pushable : MonoBehaviour
     private float GetAllowedDistance(Vector3 direction, float requestedDistance) // Pushable의 미는 경로에서 뒤에 장애물이 있는지 확인하고, 장애물과 pushable 사이가 clearance(간격) 보다 작아지지 않도록 allowedData를 반환
     {
         Vector3 center = box.transform.TransformPoint(box.center);
-        Vector3 halfExtents = Vector3.Scale(box.size, box.transform.lossyScale) * 0.5f;
+        Vector3 scale = box.transform.lossyScale;
+        Vector3 halfExtents = Vector3.Scale(box.size,
+            new Vector3(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z))) * 0.5f;
 
         // Keep the sweep off the ground so a box resting on the floor can move sideways.
         halfExtents.y = Mathf.Max(0.001f, halfExtents.y - 0.01f);
@@ -94,7 +100,13 @@ public class Pushable : MonoBehaviour
             return 0f;
         }
 
-        rb.MovePosition(rb.position + direction * allowedDistance);
+        // BoxCast already limits the move. Apply it immediately so the player's
+        // same-frame CharacterController.Move sees the new collider position.
+        // MovePosition would wait for PhysX, blocking the player against the old
+        // pose until the box outruns reach and the push acceleration restarts.
+        rb.position += direction * allowedDistance;
+        rb.PublishTransform();
+        Physics.SyncTransforms();
         return allowedDistance;
     }
 }

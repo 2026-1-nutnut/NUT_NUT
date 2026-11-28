@@ -17,6 +17,16 @@ public sealed class ActivitySpot : MonoBehaviour
     [SerializeField, Range(0f, 1f), Tooltip("Chance to do another activity in the same room afterwards.")]
     private float chainChance = 0.5f;
 
+    [Header("Activity effects")]
+    [SerializeField] private GameObject activityEffectPrefab;
+    [SerializeField] private Transform effectOrigin;
+    [SerializeField] private ActivityEffectBinding[] effectBindings = new ActivityEffectBinding[0];
+    [SerializeField] private Color indicatorColor = Color.white;
+    [SerializeField] private GameObject completionEffectPrefab;
+    [SerializeField] private Transform completionEffectOrigin;
+    [SerializeField] private Transform animatedProp;
+    [SerializeField] private string animatedPropDriverPath;
+
     private float availableAt;
 
     public RoomZone Room { get; internal set; }
@@ -31,6 +41,22 @@ public sealed class ActivitySpot : MonoBehaviour
     public NeedEffect[] Effects => effects;
     public float ChainChance => chainChance;
     public bool Occupied { get; internal set; }
+    // True while a resident is visibly performing this activity (its effect is showing). Props such as a fridge
+    // door read this to open and close with the activity.
+    public bool IsPresenting => presentingCount > 0;
+    private int presentingCount;
+    internal void BeginPresenting() => presentingCount++;
+    internal void EndPresenting() => presentingCount = Mathf.Max(0, presentingCount - 1);
+    internal GameObject ActivityEffectPrefab => activityEffectPrefab;
+    internal Transform EffectOrigin => effectOrigin;
+    internal ActivityEffectBinding[] EffectBindings => effectBindings;
+    internal Color IndicatorColor => indicatorColor;
+    internal GameObject CompletionEffectPrefab => completionEffectPrefab;
+    internal Transform CompletionEffectOrigin => completionEffectOrigin;
+    internal Transform AnimatedProp => animatedProp;
+    internal string AnimatedPropDriverPath => animatedPropDriverPath;
+    internal bool CanCoverMovementNoise => activityEffectPrefab != null &&
+        animationKey is "Stand_WashingDish" or "Sit_TV" or "Stand_Laundry";
 
     public void Configure(string id, string animKey, NpcPosture pose, Vector2 duration,
         NeedEffect[] needEffects, float cooldownSeconds, float chain)
