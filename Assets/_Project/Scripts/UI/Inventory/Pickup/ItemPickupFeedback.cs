@@ -109,6 +109,7 @@ public sealed class ItemPickupFeedback : MonoBehaviour
             (inventoryToggle != null && inventoryToggle.IsVisible);
         WorldItem target = blocked ? null : interactor.Target;
         if (target != null && (!target.isActiveAndEnabled || target.Item == null)) target = null;
+        if (!blocked && target == null) target = InteriorMusicPlayer.FindNearby(interactor)?.Item;
         UpdateOutline(target);
         bool hasStatus = !blocked && !string.IsNullOrEmpty(statusMessage) && Time.unscaledTime < statusExpires;
         ItemData item = target != null ? target.Item : hasStatus ? statusItem : null;
@@ -121,6 +122,8 @@ public sealed class ItemPickupFeedback : MonoBehaviour
         }
 
         card.sizeDelta = new Vector2(Mathf.Min(456f, Mathf.Max(260f, Screen.width - 32f)), 112f);
+        float quickBarClearance = inventoryToggle != null ? inventoryToggle.QuickBarClearance : 0f;
+        card.anchoredPosition = new Vector2(0f, Mathf.Max(36f, quickBarClearance + 10f));
         bool picking = interactor.IsPicking && target != null;
         float progress = picking ? Mathf.Clamp01(interactor.Progress) : 0f;
         progressRing.fillAmount = progress;
@@ -128,11 +131,12 @@ public sealed class ItemPickupFeedback : MonoBehaviour
         progressText.fontSize = picking ? 17 : 22;
         itemName.text = string.IsNullOrWhiteSpace(item.displayName) ? item.id : item.displayName;
         float duration = target != null ? interactor.PickupDuration : PlayerInteractor.CalculatePickupDuration(item.weight);
-        itemDetails.text = $"{Mathf.Max(0f, item.weight):0.##} kg  ·  {duration:0.0}초";
+        bool isMusicPlayer = target != null && target.TryGetComponent<InteriorMusicPlayer>(out _);
+        itemDetails.text = isMusicPlayer ? string.Empty : $"{Mathf.Max(0f, item.weight):0.##} kg  ·  {duration:0.0}초";
         instruction.color = hasStatus && statusFailed ? FailureInk : Ink;
         instruction.text = picking
             ? $"줍는 중  ·  {Mathf.Max(0f, duration * (1f - progress)):0.0}초 남음"
-            : hasStatus ? statusMessage : "[E] 길게 눌러 줍기";
+            : hasStatus ? statusMessage : isMusicPlayer ? "[E] 곡 선택 · 회수" : "[E] 길게 눌러 줍기";
     }
 
     private void UpdateOutline(WorldItem target)
