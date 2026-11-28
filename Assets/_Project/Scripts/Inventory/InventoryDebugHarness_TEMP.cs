@@ -107,7 +107,7 @@ public sealed class InventoryDebugHarness_TEMP : MonoBehaviour
         Action changed = null;
         try
         {
-            Require(player.CurrentBag == null && player.BagWidth == 8 && player.BagHeight == 3, "Eight-column fallback failed.");
+            Require(player.CurrentBag == null && player.BagWidth == 8 && player.BagHeight == 2, "8x2 fallback failed.");
             Require(player.TryEquipBag(starter) && player.TryAdd(bar), "Starter setup failed.");
             long id = player.Placements[0].Id;
             Require(player.TryMove(id, new Vector2Int(1, 0), true) && player.TrySetPouch(pouch), "Rotated/pouch setup failed.");

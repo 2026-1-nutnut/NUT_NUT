@@ -42,7 +42,7 @@ public class SceneLoader : MonoBehaviour
             }
         }
 
-        var scenePath = ResolveBuildScenePath(sceneName);
+        var scenePath = ResolveScenePath(sceneName);
         if (scenePath == null)
         {
             Debug.LogError($"[SceneLoader] Scene is not in the enabled build scenes: '{sceneName}'.", this);
@@ -74,7 +74,7 @@ public class SceneLoader : MonoBehaviour
                     AsyncOperation operation = null;
                     try
                     {
-                        operation = SceneManager.LoadSceneAsync(scenePath, LoadSceneMode.Single);
+                        operation = LoadScene(scenePath);
                     }
                     catch (Exception exception)
                     {
@@ -106,10 +106,25 @@ public class SceneLoader : MonoBehaviour
         return string.Equals(SceneManager.GetActiveScene().path, scenePath, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string ResolveBuildScenePath(string sceneName)
+    private static AsyncOperation LoadScene(string scenePath)
+    {
+#if UNITY_EDITOR
+        if (scenePath == GameManager.DebugItemRoomScenePath)
+            return UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(
+                scenePath, new LoadSceneParameters(LoadSceneMode.Single));
+#endif
+        return SceneManager.LoadSceneAsync(scenePath, LoadSceneMode.Single);
+    }
+
+    private static string ResolveScenePath(string sceneName)
     {
         if (string.IsNullOrWhiteSpace(sceneName))
             return null;
+
+#if UNITY_EDITOR
+        if (sceneName == GameManager.DebugItemRoomScenePath)
+            return sceneName;
+#endif
 
         for (int index = 0; index < SceneManager.sceneCountInBuildSettings; index++)
         {

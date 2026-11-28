@@ -1,8 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-// Tells the player they are hidden (darker screen edges + "숨는 중"), or that it did not work ("들켰다!") when a
-// resident saw them go in or is looking right at them. Lives on the ThreatHud object and uses its canvas.
+// Tells the player they are hidden or detected. Lives on the ThreatHud object and uses its canvas.
 [DisallowMultipleComponent, RequireComponent(typeof(ThreatHud))]
 public sealed class HidingFeedback : MonoBehaviour
 {
@@ -63,13 +62,13 @@ public sealed class HidingFeedback : MonoBehaviour
         HiddenButSpotted = false;
         if (PlayerHidden)
             foreach (var npc in NpcBrainsCache())
-                if (npc != null && npc.isActiveAndEnabled && (npc.SawSquirrelHide || npc.SeesSquirrel))
+                if (npc != null && npc.isActiveAndEnabled && (npc.KnowsHiddenSquirrel || npc.SeesSquirrel))
                     HiddenButSpotted = true;
 
         amount = Mathf.MoveTowards(amount, PlayerHidden ? 1f : 0f, fadeSpeed * Time.unscaledDeltaTime);
         var tint = HiddenButSpotted ? spottedTint : hiddenTint;
         shade.color = new Color(tint.r, tint.g, tint.b, tint.a * amount);
-        label.text = amount > 0.01f ? (HiddenButSpotted ? "들켰다!" : "숨는 중") : "";
+        label.text = PlayerHidden && amount > 0.01f ? (HiddenButSpotted ? "감지됨" : "숨는 중") : "";
         label.color = HiddenButSpotted ? new Color(1f, 0.4f, 0.3f, amount) : new Color(0.85f, 0.92f, 1f, amount);
     }
 

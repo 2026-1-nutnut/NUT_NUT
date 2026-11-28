@@ -15,7 +15,7 @@ public sealed partial class NpcBrain
 
     private bool IsKnownReachTarget()
     {
-        if (SquirrelHidden && !sawSquirrelHide) return false;
+        if (SquirrelHidden && !KnowsHiddenSquirrel) return false;
         return seesSquirrel || (squirrel.transform.position - lastSeenPosition).sqrMagnitude <= 0.35f * 0.35f;
     }
 
