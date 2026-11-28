@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "status": "prepared_assets_not_connected_to_activity_lifecycle",
+  "spriteSheet": "Sprites/BathroomActivityVfx.png",
+  "material": "Materials/BathroomActivityParticles.mat",
+  "reusedAssets": {
+    "spriteSheet": "Assets/_Project/Prefabs/Characters/ActivityEffects/Kitchen/Sprites/KitchenActivityVfx.png",
+    "material": "Assets/_Project/Prefabs/Characters/ActivityEffects/Kitchen/Materials/KitchenActivityParticles.mat",
+    "sprites": ["WaterDrop", "WaterSplash", "Bubble"]
+  },
+  "attachment": {
+    "HeadAnchor": "Place above the NPC head. Optional badges are disabled by default.",
+    "FaceAnchor": "Place in front of the NPC face for wash-face droplets.",
+    "HandAnchor": "Place between the washing hands for suds and bubbles.",
+    "SpotAnchor": "Place at the sink splash origin, or the faucet outlet for the wash-hands stream.",
+    "BowlAnchor": "Place at the toilet water surface. Swirl and ripple render horizontally on the XZ plane.",
+    "stop": "Deactivate the activity prefab when the activity ends, cancels or becomes alert. Flush is a separate normal-completion effect."
+  },
+  "activities": [
+    {
+      "animationKey": "Sit_Toilet",
+      "prefab": "Prefabs/Bathroom_Sit_Toilet.prefab",
+      "normalCompletionPrefab": "Prefabs/Bathroom_ToiletFlush_OneShot.prefab",
+      "sprites": ["NewspaperBadge", "EllipsisBadge"],
+      "variant": "NewspaperBadge is enabled; Optional_EllipsisBadge is disabled. Enable only one when choosing the desired head indicator.",
+      "models": ["Assets/LowPolyInteriors/Prefabs/12_Bathroom/SM_LPI_Bath_Toilet_01.prefab"],
+      "sceneSpotCount": 2,
+      "audioNeeded": "Flush one-shot; dedicated clip not found by filename search."
+    },
+    {
+      "animationKey": "Stand_WashFace",
+      "prefab": "Prefabs/Bathroom_Stand_WashFace.prefab",
+      "sprites": ["FineSpray", "WaterSplash", "WaterDrop"],
+      "optionalDisabledSprite": "WashFaceBadge",
+      "models": ["Assets/LowPolyInteriors/Prefabs/12_Bathroom/SM_LPI_Bath_Basin_01.prefab", "Assets/LowPolyInteriors/Prefabs/12_Bathroom/SM_LPI_Bath_Tap_01.prefab"],
+      "sceneSpotCount": 1,
+      "audioNeeded": "Running water or face splash clip; dedicated clip not found by filename search."
+    },
+    {
+      "animationKey": "Stand_WashHands",
+      "prefab": "Prefabs/Bathroom_Stand_WashHands.prefab",
+      "sprites": ["SoapSudsPatch", "Bubble", "WaterStream"],
+      "optionalDisabledSprite": "WashHandsBadge",
+      "models": ["Assets/LowPolyInteriors/Prefabs/12_Bathroom/SM_LPI_Bath_Basin_01.prefab", "Assets/LowPolyInteriors/Prefabs/12_Bathroom/SM_LPI_Bath_Tap_01.prefab", "Assets/LowPolyInteriors/Prefabs/12_Bathroom/SM_LPI_Bath_SoapDish_01.prefab"],
+      "sceneSpotCount": 1,
+      "audioNeeded": "Running water loop; dedicated clip not found by filename search."
+    }
+  ],
+  "flush": {
+    "prefab": "Prefabs/Bathroom_ToiletFlush_OneShot.prefab",
+    "sprites": ["FlushSwirl", "WaterRipple", "WaterSplash", "WaterDrop"],
+    "loop": false,
+    "durationSeconds": 1.2,
+    "integration": "Play only on normal toilet activity completion. Do not trigger on cancellation, alert or component disable. No automatic trigger or audio is included.",
+    "pooling": "All systems are non-looping; the root is not automatically destroyed or disabled. Integration must release it after completion and restart/clear child systems when reusing it."
+  },
+  "integrationPending": [
+    "ActivitySpot start/end/alert binding and normal-completion flush trigger",
+    "Head/face/hand tracking and prop-relative offsets",
+    "Final stream length and toilet bowl dimensions",
+    "Audio clips and mixer routing",
+    "Noise masking gameplay rules; existing hearing is unchanged",
+    "Actual Play-mode visual timing and standalone build verification"
+  ]
+}

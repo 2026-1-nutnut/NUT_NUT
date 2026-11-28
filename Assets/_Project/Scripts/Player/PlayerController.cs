@@ -10,6 +10,8 @@ public class PlayerController : MonoBehaviour
     [SerializeField, Min(0f)] private float turnSpeed = 720f;
     [SerializeField] private float groundStickVelocity = -2f;
     [SerializeField] private Transform movementReference;
+    [SerializeField, Tooltip("Face the camera's horizontal direction during free movement, including while idle.")]
+    private bool faceCameraDirection = true;
 
     [Header("Acceleration")]
     [SerializeField, Min(0.01f), Tooltip("m/s² towards the input speed on the ground.")]
@@ -290,6 +292,15 @@ public class PlayerController : MonoBehaviour
         if ((flags & CollisionFlags.Above) != 0 && VerticalVelocity > 0f)
             VerticalVelocity = 0f;
 
+        // Special movement states retain their own facing (push target, wall, or door).
+        bool freeMovement = Machine?.Current is PlayerGroundedState ||
+                            (Machine?.Current is PlayerAirborneState && WallJumpVelocity == Vector3.zero);
+        if (faceCameraDirection && movementReference != null && freeMovement)
+        {
+            facing = Vector3.ProjectOnPlane(movementReference.forward, Vector3.up);
+            if (facing.sqrMagnitude < 0.0001f)
+                facing = Vector3.Cross(movementReference.right, Vector3.up);
+        }
         facing.y = 0f;
         if (facing.sqrMagnitude > 0.0001f)
         {

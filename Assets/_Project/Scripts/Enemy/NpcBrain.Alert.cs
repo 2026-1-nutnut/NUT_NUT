@@ -103,15 +103,16 @@ public sealed partial class NpcBrain
         visibility = 1f;
         Note($"wakes for {noise.Kind} in {Target.Room.RoomId}");
         QueueNoise(noise.Position, noise.Loudness, true, precise: true);
-        BeginInvestigate(); // SleepState exits to walkable ground before the grab check.
+        BeginInvestigate(); // SleepState exits to walkable ground before chasing.
 
         var direction = Vector3.ProjectOnPlane(noise.Position - transform.position, Vector3.up);
         if (direction.sqrMagnitude > 0.0001f)
             transform.rotation = Quaternion.LookRotation(direction);
-        if (capture.CanBeCaught && CanReachNow(SquirrelPosition))
+        if (capture.CanBeCaught)
         {
             ClearInvestigationNoise();
-            Machine.ChangeState<AttackState>();
+            Machine.ChangeState<ChaseState>();
+            TryCatchOnContact();
         }
         return true;
     }
