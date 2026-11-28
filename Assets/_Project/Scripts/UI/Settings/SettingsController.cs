@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -93,6 +94,8 @@ public sealed class SettingsController : MonoBehaviour
         view.ApplyRequested += ApplyDraft;
         view.SaveRequested += SaveDraft;
         view.CloseRequested += Close;
+        view.ReturnToTitleRequested += ReturnToTitle;
+        view.QuitRequested += Quit;
     }
 
     private void OnEnable()
@@ -233,6 +236,33 @@ public sealed class SettingsController : MonoBehaviour
         previousSelection = null;
     }
 
+    private void ReturnToTitle()
+    {
+        if (!isOpen || TitleScreenFade.IsActive) return;
+
+        var game = GameManager.Instance;
+        if (game == null || !game.CanReturnToTitle) return;
+        var loader = game.GetComponent<SceneLoader>();
+        if (loader == null || !loader.isActiveAndEnabled) return;
+
+        var fade = TitleScreenFade.Begin();
+        Close();
+        StartCoroutine(ReturnToTitleAfterFade(game, loader, fade));
+    }
+
+    private static IEnumerator ReturnToTitleAfterFade(GameManager game, SceneLoader loader, TitleScreenFade fade)
+    {
+        yield return fade.DipToBlack();
+        fade.LoadAndReveal(loader, game.RequestReturnToTitle, null, null);
+    }
+
+    private void Quit()
+    {
+        if (!isOpen || TitleScreenFade.IsActive) return;
+        Close();
+        TitleMenu_TEMP.QuitApplication();
+    }
+
     private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         if (mode != LoadSceneMode.Single) return;
@@ -277,6 +307,9 @@ public sealed class SettingsController : MonoBehaviour
         view.RefreshGraphics(draft.GraphicsPreset, draft.RenderScale, draft.ShadowDistance,
             draft.AntiAliasing, draft.TextureQuality, draft.VSync, draft.FrameRateLimit);
         view.RefreshSound(draft.MuteAll);
+
+        var game = GameManager.Instance;
+        view.RefreshExit(game != null && game.CanReturnToTitle);
 
         bool canApply = !draft.Equals(GameSettings.CurrentValues);
         bool canSave = canApply || GameSettings.HasUnsavedChanges;
