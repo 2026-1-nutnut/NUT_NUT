@@ -55,6 +55,8 @@ public sealed class ActivitySpot : MonoBehaviour
     internal Transform CompletionEffectOrigin => completionEffectOrigin;
     internal Transform AnimatedProp => animatedProp;
     internal string AnimatedPropDriverPath => animatedPropDriverPath;
+    internal bool CanCoverMovementNoise => activityEffectPrefab != null &&
+        animationKey is "Stand_WashingDish" or "Sit_TV" or "Stand_Laundry";
 
     public void Configure(string id, string animKey, NpcPosture pose, Vector2 duration,
         NeedEffect[] needEffects, float cooldownSeconds, float chain)

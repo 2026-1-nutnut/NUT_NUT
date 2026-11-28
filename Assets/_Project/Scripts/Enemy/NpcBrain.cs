@@ -84,6 +84,10 @@ public sealed partial class NpcBrain : MonoBehaviour
     internal event System.Action<ActivitySpot, bool> OnActivityPresentationEnded;
     internal ActivitySpot PresentationActivity =>
         isActiveAndEnabled && (Machine?.Current is PerformState || IsSleeping) ? Target : null;
+    internal float ActivitySecondsRemaining => Machine?.Current is PerformState activity ? activity.SecondsRemaining : 0f;
+    internal bool ActivityCoversMovementNoise => AlertLevel < NpcAlertLevel.Searching &&
+        ThreatLevel == ThreatLevel.None && !IsPausingForAttention &&
+        PresentationActivity is { IsPresenting: true, CanCoverMovementNoise: true };
 
     private void EndActivityPresentation(ActivitySpot spot, bool completed)
     {
@@ -780,6 +784,7 @@ public sealed partial class NpcBrain : MonoBehaviour
         private bool completed;
         public PerformState(NpcBrain o) : base(o) { }
         public override string Name => "Perform";
+        internal float SecondsRemaining => remaining;
 
         public override void Enter(State<NpcBrain> previous)
         {

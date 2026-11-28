@@ -5071,7 +5071,7 @@ Transform:
   m_GameObject: {fileID: 5056506268792101822}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalPosition: {x: 0, y: 0.03, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -5330,9 +5330,9 @@ ParticleSystem:
         m_NumAlphaKeys: 2
     startSize:
       serializedVersion: 2
-      minMaxState: 0
-      scalar: 0.07
-      minScalar: 1
+      minMaxState: 3
+      scalar: 0.12
+      minScalar: 0.096
       maxCurve:
         serializedVersion: 2
         m_Curve:
@@ -5914,7 +5914,7 @@ ParticleSystem:
     rateOverTime:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 1.5
+      scalar: 3.5
       minScalar: 10
       maxCurve:
         serializedVersion: 2
@@ -6592,8 +6592,8 @@ ParticleSystem:
     y:
       serializedVersion: 2
       minMaxState: 3
-      scalar: 0.06
-      minScalar: 0.06
+      scalar: 0.19
+      minScalar: 0.1425
       maxCurve:
         serializedVersion: 2
         m_Curve:
@@ -9907,7 +9907,7 @@ Transform:
   m_GameObject: {fileID: 6537872192889105962}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalPosition: {x: 0, y: 0.02, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -10166,9 +10166,9 @@ ParticleSystem:
         m_NumAlphaKeys: 2
     startSize:
       serializedVersion: 2
-      minMaxState: 0
-      scalar: 0.15
-      minScalar: 1
+      minMaxState: 3
+      scalar: 0.225
+      minScalar: 0.17999999
       maxCurve:
         serializedVersion: 2
         m_Curve:
@@ -10750,7 +10750,7 @@ ParticleSystem:
     rateOverTime:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 1.1
+      scalar: 1.65
       minScalar: 10
       maxCurve:
         serializedVersion: 2
@@ -11428,8 +11428,8 @@ ParticleSystem:
     y:
       serializedVersion: 2
       minMaxState: 3
-      scalar: 0.01
-      minScalar: 0.01
+      scalar: 0.08
+      minScalar: 0.06
       maxCurve:
         serializedVersion: 2
         m_Curve:

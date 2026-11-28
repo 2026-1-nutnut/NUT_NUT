@@ -35,6 +35,8 @@ public sealed class NpcActivityEffects : MonoBehaviour
     private RuntimeBinding[] bindings = Array.Empty<RuntimeBinding>();
     private Transform drivenProp, propDriver;
     private Vector3 propRestPosition;
+    private NpcActivityCue cue;
+    private Camera viewCamera;
     private readonly List<GameObject> completions = new List<GameObject>();
 
     private struct RuntimeBinding
@@ -72,6 +74,8 @@ public sealed class NpcActivityEffects : MonoBehaviour
         ClearActivity();
         ClearCompletions();
     }
+
+    private void OnDestroy() => cue?.Dispose();
 
     private bool Suppressed => brain == null || !brain.isActiveAndEnabled ||
         brain.AlertLevel >= NpcAlertLevel.Searching || brain.ThreatLevel != ThreatLevel.None ||
@@ -115,6 +119,8 @@ public sealed class NpcActivityEffects : MonoBehaviour
                     if (particles.name == "WaterDrop") continue;
                     var main = particles.main;
                     main.startColor = desired.IndicatorColor;
+                    var renderer = particles.GetComponent<ParticleSystemRenderer>();
+                    if (renderer != null) renderer.minParticleSize = particles.name.StartsWith("SleepZ", StringComparison.Ordinal) ? 0.017f : 0.025f;
                 }
 
             drivenProp = desired.AnimatedProp;
@@ -127,6 +133,7 @@ public sealed class NpcActivityEffects : MonoBehaviour
         instance.transform.SetPositionAndRotation(origin != null ? origin.position : desired.AnimationPosition,
             origin != null ? origin.rotation : FacingRotation());
         foreach (var binding in bindings) UpdateBinding(binding);
+        UpdateCue();
 
         if (drivenProp != null && propDriver != null)
         {
@@ -134,6 +141,27 @@ public sealed class NpcActivityEffects : MonoBehaviour
             if (drivenProp.parent != null) offset = drivenProp.parent.InverseTransformVector(offset);
             drivenProp.localPosition = propRestPosition + offset;
         }
+    }
+
+    private void UpdateCue()
+    {
+        float seconds = brain.ActivitySecondsRemaining;
+        bool coversNoise = brain.ActivityCoversMovementNoise;
+        if (!coversNoise && (seconds <= 0f || seconds > NpcActivityCue.WarningSeconds))
+        {
+            cue?.Hide();
+            return;
+        }
+
+        if (viewCamera == null || !viewCamera.isActiveAndEnabled) viewCamera = Camera.main;
+        if (viewCamera == null || head == null)
+        {
+            cue?.Hide();
+            return;
+        }
+
+        cue ??= new NpcActivityCue(transform);
+        cue.Show(viewCamera, head.position, coversNoise, seconds);
     }
 
     private Quaternion FacingRotation()
@@ -208,6 +236,7 @@ public sealed class NpcActivityEffects : MonoBehaviour
 
     private void ClearActivity()
     {
+        cue?.Hide();
         if (drivenProp != null) drivenProp.localPosition = propRestPosition;
         drivenProp = null;
         propDriver = null;
