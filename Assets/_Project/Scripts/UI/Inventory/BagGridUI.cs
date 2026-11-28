@@ -71,7 +71,7 @@ public sealed class BagGridUI : MonoBehaviour
             case InventoryItemPopup.Action.ToPouch:
                 return inventory.TryMoveToPouch(item.Id) ? null : "볼주머니를 먼저 비워 주세요.";
             case InventoryItemPopup.Action.Equip:
-                if (bagEquipment.CanEquip(item.Item) && bagEquipment.EquipItem(item.Item)) return null;
+                if (bagEquipment.EquipItem(item.Item, item.Id)) return null;
                 if (footwearEquipment.CanEquip(item.Item) && footwearEquipment.TryEquip(item.Item)) return null;
                 return "지금은 이 아이템을 착용할 수 없어요.";
             case InventoryItemPopup.Action.BeginPlacement:
@@ -106,14 +106,7 @@ public sealed class BagGridUI : MonoBehaviour
             if (!DebugPanel_TEMP.BlocksEscape) CancelDrag();
             return;
         }
-        if (Keyboard.current.rKey.wasPressedThisFrame)
-        {
-            Vector2 oldBounds = ViewSize(DragSize);
-            grabOffset = dragRotated ? new Vector2(grabOffset.y, oldBounds.x - grabOffset.x) :
-                new Vector2(oldBounds.y - grabOffset.y, grabOffset.x);
-            dragRotated = !dragRotated;
-            UpdateDragPreview();
-        }
+        if (Keyboard.current.rKey.wasPressedThisFrame) RotateDrag();
     }
 
     private void OnDisable()
@@ -132,6 +125,16 @@ public sealed class BagGridUI : MonoBehaviour
 
     private Vector2Int DragSize => dragRotated == dragOrigin.IsRotated ? dragOrigin.Size :
         new Vector2Int(dragOrigin.Size.y, dragOrigin.Size.x);
+
+    private void RotateDrag()
+    {
+        var rect = (RectTransform)draggedView.transform;
+        Vector2 topLeft = new Vector2(rect.anchoredPosition.x, -rect.anchoredPosition.y);
+        Vector2 center = topLeft + rect.rect.size * .5f;
+        dragRotated = !dragRotated;
+        grabOffset = ScreenLocal(lastPointerPosition) - center + ViewSize(DragSize) * .5f;
+        UpdateDragPreview(applyMagnet: false);
+    }
 
     public void BeginItemDrag(BagSlotUI view, PointerEventData pointer)
     {
@@ -188,7 +191,7 @@ public sealed class BagGridUI : MonoBehaviour
 
     public void DragItem(PointerEventData pointer)
     {
-        if (!IsDragging) return;
+        if (!IsDragging || pointer.position == lastPointerPosition) return;
         lastPointerPosition = pointer.position;
         UpdateDragPreview();
     }
@@ -207,7 +210,7 @@ public sealed class BagGridUI : MonoBehaviour
         bool toBag = dropToBag;
         bool toShoes = dropToShoes;
         bool toWorld = dropToWorld;
-        string feedback = toBag ? bagEquipment.DropMessage(dragOrigin.Item) :
+        string feedback = toBag ? bagEquipment.DropMessage(dragOrigin.Item, canDrop) :
             toShoes ? footwearEquipment.DropMessage(dragOrigin.Item) : toWorld ? worldDropReason : null;
         draggedView = null;
         if (canDrop)
@@ -218,7 +221,7 @@ public sealed class BagGridUI : MonoBehaviour
                 feedback = dropped ? $"{BagSlotUI.ItemName(dragOrigin.Item)} {dragOrigin.Count}개를 버렸어요" : reason;
             }
             else if (toBag)
-                feedback = bagEquipment.EquipItem(dragOrigin.Item) ? "가방을 착용했어요 · 물건 배치 유지" : bagEquipment.DropMessage(dragOrigin.Item);
+                feedback = bagEquipment.EquipItem(dragOrigin.Item, id) ? "가방을 착용했어요" : bagEquipment.DropMessage(dragOrigin.Item, false);
             else if (toShoes)
                 feedback = footwearEquipment.TryEquip(dragOrigin.Item) ? "신발을 착용했어요 · 효과 적용" : footwearEquipment.DropMessage(dragOrigin.Item);
             else if (toPouch)
@@ -253,7 +256,7 @@ public sealed class BagGridUI : MonoBehaviour
         return new Vector2(local.x - rect.rect.xMin, rect.rect.yMax - local.y);
     }
 
-    private void UpdateDragPreview()
+    private void UpdateDragPreview(bool applyMagnet = true)
     {
         Vector2 freePosition = ScreenLocal(lastPointerPosition) - grabOffset;
         dropPosition = new Vector2Int(Mathf.RoundToInt(freePosition.x / Pitch.x), Mathf.RoundToInt(freePosition.y / Pitch.y));
@@ -270,7 +273,7 @@ public sealed class BagGridUI : MonoBehaviour
         worldDropReason = "지금은 아이템을 버릴 수 없어요";
         bool canDropToWorld = dropToWorld && worldDropper != null &&
             worldDropper.CanDrop(inventory, dragOrigin.Id, out worldDropReason);
-        validDrop = dropToBag ? bagEquipment.CanEquip(dragOrigin.Item) :
+        validDrop = dropToBag ? bagEquipment.CanEquip(dragOrigin.Item, dragOrigin.Id) :
             dropToShoes ? footwearEquipment.CanEquip(dragOrigin.Item) :
             dropToPouch ? (dragFromPouch || inventory.CanMoveToPouch(dragOrigin.Id)) :
             dropToWorld ? canDropToWorld :
@@ -279,19 +282,21 @@ public sealed class BagGridUI : MonoBehaviour
 
         Vector2 snapped = Vector2.Scale(dropPosition, Pitch);
         Vector2 delta = snapped - freePosition;
-        float influence = validDrop && !dropToPouch && !dropToBag && !dropToShoes && !dropToWorld ? Mathf.Clamp01(1f - delta.magnitude / (Mathf.Min(Pitch.x, Pitch.y) * magnetRadius)) : 0;
+        bool gridDrop = insideGrid && !dropToPouch && !dropToBag && !dropToShoes;
+        float influence = applyMagnet && validDrop && gridDrop
+            ? Mathf.Clamp01(1f - delta.magnitude / (Mathf.Min(Pitch.x, Pitch.y) * magnetRadius)) : 0;
         influence = influence * influence * (3f - 2f * influence) * magnetStrength;
         PositionView(draggedView, freePosition + delta * influence, DragSize);
         draggedView.ShowFootprint(DragSize);
         draggedView.ShowOrientation(dragRotated);
         draggedView.ShowDragPreview(validDrop);
-        ShowDropHint(insideGrid && !dropToPouch && !dropToBag && !dropToShoes, snapped, DragSize, validDrop);
+        ShowDropHint(gridDrop, snapped, DragSize, validDrop);
         if (pouchSlot != null) pouchSlot.PreviewDrop(dropToPouch, validDrop, dragFromPouch);
-        if (bagEquipment != null) bagEquipment.PreviewDrop(dropToBag, dragOrigin.Item);
+        if (bagEquipment != null) bagEquipment.PreviewDrop(dropToBag, dropToBag && validDrop);
         if (footwearEquipment != null) footwearEquipment.PreviewDrop(dropToShoes, dragOrigin.Item);
         if (interactionLabel != null) interactionLabel.text = dropToWorld ?
             (validDrop ? $"놓으면 {dragOrigin.Count}개 버리기 · Esc 닫기" : worldDropReason) :
-            dropToBag ? bagEquipment.DropMessage(dragOrigin.Item) :
+            dropToBag ? bagEquipment.DropMessage(dragOrigin.Item, validDrop) :
             dropToShoes ? footwearEquipment.DropMessage(dragOrigin.Item) : dropToPouch ?
             (validDrop ? "볼주머니에 쏙!  크기에 상관없이 한 개" : "볼주머니가 가득 찼어요") :
             validDrop ? "여기에 놓기   ·   R 회전   ·   Esc 닫기" :
@@ -344,7 +349,7 @@ public sealed class BagGridUI : MonoBehaviour
         }
         if (dropHint != null) dropHint.gameObject.SetActive(false);
         if (pouchSlot != null) pouchSlot.PreviewDrop(false, false, false);
-        if (bagEquipment != null) bagEquipment.PreviewDrop(false, null);
+        if (bagEquipment != null) bagEquipment.PreviewDrop(false, false);
         if (footwearEquipment != null) footwearEquipment.PreviewDrop(false, null);
         dragFromPouch = false;
         dropToBag = dropToShoes = false;

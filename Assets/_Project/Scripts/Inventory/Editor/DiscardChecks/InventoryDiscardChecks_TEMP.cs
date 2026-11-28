@@ -95,9 +95,10 @@ public static class InventoryDiscardChecks_TEMP
     {
         PlayerInventory player = fixtures.Player();
         BagData bag = fixtures.Bag();
-        Require(player.TryAdd(bag.item) && player.TryEquipBag(bag), "Equip large fixture bag");
+        Require(player.TryAdd(bag.item), "Add large fixture bag");
         long bagId = Find(player, bag.item).Id;
-        Require(player.TryMove(bagId, new Vector2Int(7, 6), false), "Put removed bag beyond fallback bounds");
+        Require(player.TryEquipBag(bag, bagId) && player.Placements.Count == 0 && player.GetItems().Count == 0,
+            "The equipped bag does not occupy storage");
         int inventoryEvents = 0;
         int bagEvents = 0;
         bool consistentDuringEvent = false;
@@ -107,12 +108,14 @@ public static class InventoryDiscardChecks_TEMP
             consistentDuringEvent = player.CurrentBag == null && player.BagWidth == 8 && player.BagHeight == 3;
         };
         player.OnBagChanged += changed => { if (changed == null) bagEvents++; };
-        Require(player.CanDiscardPlacement(bagId), "Fit check excludes the discarded bag placement");
-        Require(player.TryDiscardPlacement(bagId, out InventoryPlacement removed), "Discard last equipped bag");
-        Check(checks, removed.Id == bagId && player.CurrentBag == null && player.BagWidth == 8 &&
-            player.BagHeight == 3 && player.Placements.Count == 0 && inventoryEvents == 1 && bagEvents == 1 &&
+        Require(!player.CanDiscardPlacement(bagId) && !player.TryDiscardPlacement(bagId, out _),
+            "Worn bags are excluded from storage discard operations");
+        Require(player.TryUnequipBag(), "Unequip large fixture bag");
+        Check(checks, player.TryGetPlacement(bagId, out var returned) && returned.Item == bag.item &&
+            player.CurrentBag == null && player.BagWidth == 8 && player.BagHeight == 3 &&
+            player.Placements.Count == 1 && inventoryEvents == 1 && bagEvents == 1 &&
             consistentDuringEvent,
-            "last equipped bag discard excludes its footprint and publishes an atomic 8x3 fallback");
+            "unequipping returns the same bag copy and publishes an atomic 8x3 fallback");
     }
 
     private static void CheckRejectedFallback(Fixtures fixtures, List<string> checks)
@@ -121,7 +124,6 @@ public static class InventoryDiscardChecks_TEMP
         BagData bag = fixtures.Bag();
         ItemData edgeItem = fixtures.Item("discard_edge_fixture", new Vector2Int(2, 1));
         Require(player.TryAdd(bag.item) && player.TryEquipBag(bag) && player.TryAdd(edgeItem), "Create fallback rejection fixture");
-        long bagId = Find(player, bag.item).Id;
         Require(player.TryMove(Find(player, edgeItem).Id, new Vector2Int(7, 5), true), "Put retained rotated item outside fallback");
         Require(player.TrySetPouch(edgeItem), "Preserve pouch on rejection");
         player.AddAcorns(23);
@@ -130,45 +132,68 @@ public static class InventoryDiscardChecks_TEMP
         int bagEvents = 0;
         player.OnInventoryChanged += () => inventoryEvents++;
         player.OnBagChanged += _ => bagEvents++;
-        Check(checks, !player.CanDiscardPlacement(bagId) && !player.TryDiscardPlacement(bagId, out _) &&
+        Check(checks, !player.CanUnequipBag && !player.TryUnequipBag() &&
             !player.CanDiscardPlacement(long.MaxValue) && !player.TryDiscardPlacement(long.MaxValue, out _) &&
             before.Matches(player) && inventoryEvents == 0 && bagEvents == 0,
             "overflowing fallback and unknown IDs preserve bag, placements, rotation, pouch and currency with zero events");
+
+        Require(player.TryMove(Find(player, edgeItem).Id, Vector2Int.zero, true), "Return retained item to base bounds");
+        ItemData filler = fixtures.Item("discard_full_base_fixture", Vector2Int.one);
+        for (int i = 0; i < 22; i++) Require(player.TryAdd(filler), "Fill all 24 base cells");
+        Require(player.Placements.Count == 23 && player.BagHeight == 7, "Full fallback fixture is valid");
+        before = new Snapshot(player);
+        inventoryEvents = bagEvents = 0;
+        Check(checks, !player.CanUnequipBag && !player.TryUnequipBag() && before.Matches(player) &&
+            inventoryEvents == 0 && bagEvents == 0,
+            "unequipping is rejected when the base grid has no room for the worn bag");
+
+        BagData smaller = fixtures.Bag(3);
+        player.ClearPouch();
+        Require(player.TrySetPouch(smaller.item), "Set the incoming bag in the pouch");
+        long sourceId = player.PouchPlacement.Value.Id;
+        before = new Snapshot(player);
+        inventoryEvents = bagEvents = 0;
+        Check(checks, !player.CanEquipBag(smaller, sourceId) && !player.TryEquipBag(smaller, sourceId) &&
+            before.Matches(player) && inventoryEvents == 0 && bagEvents == 0,
+            "an unsuccessful swap preserves the equipped bag and the exact incoming pouch copy");
     }
 
     private static void CheckDuplicateBag(Fixtures fixtures, List<string> checks)
     {
         PlayerInventory player = fixtures.Player();
         BagData bag = fixtures.Bag();
-        Require(player.TryAdd(bag.item) && player.TryAdd(bag.item) && player.TryEquipBag(bag), "Own two copies of equipped bag");
+        Require(player.TryAdd(bag.item) && player.TryAdd(bag.item), "Store two copies of the same bag");
         InventoryPlacement selected = player.Placements[1];
-        InventoryPlacement retained = player.Placements[0];
+        InventoryPlacement worn = player.Placements[0];
+        Require(player.TryEquipBag(bag, worn.Id) && player.Placements.Count == 1 &&
+            player.Placements[0].Equals(selected), "Wearing the selected copy leaves the other copy in the grid");
         int inventoryEvents = 0;
         int bagEvents = 0;
         player.OnInventoryChanged += () => inventoryEvents++;
         player.OnBagChanged += _ => bagEvents++;
         Require(player.TryDiscardPlacement(selected.Id, out InventoryPlacement removed), "Discard one duplicate bag");
         Check(checks, removed.Equals(selected) && player.CurrentBag == bag && player.BagWidth == 8 &&
-            player.BagHeight == 7 && player.Placements.Count == 1 && player.Placements[0].Equals(retained) &&
+            player.BagHeight == 7 && player.Placements.Count == 0 && !player.TryGetPlacement(worn.Id, out _) &&
             inventoryEvents == 1 && bagEvents == 0,
-            "discarding one owned bag copy retains equipped bag and size while another copy remains");
+            "discarding a stored duplicate leaves the separately equipped copy and size intact");
     }
 
     private static void CheckEquippedPouchBag(Fixtures fixtures, List<string> checks)
     {
         PlayerInventory player = fixtures.Player();
         BagData bag = fixtures.Bag();
-        Require(player.TryAdd(bag.item) && player.TryEquipBag(bag), "Equip pouch bag fixture");
-        Require(player.TryMoveToPouch(Find(player, bag.item).Id), "Move equipped bag to pouch");
-        long pouchId = player.PouchPlacement.Value.Id;
+        Require(player.TryAdd(bag.item) && player.TrySetPouch(bag.item), "Store matching grid and pouch bags");
+        var retained = Find(player, bag.item);
+        var pouch = player.PouchPlacement.Value;
         int inventoryEvents = 0;
         int bagEvents = 0;
         player.OnInventoryChanged += () => inventoryEvents++;
         player.OnBagChanged += _ => bagEvents++;
-        Require(player.TryDiscardPlacement(pouchId, out InventoryPlacement removed), "Discard last equipped bag from pouch");
-        Check(checks, removed.Id == pouchId && !player.PouchPlacement.HasValue && player.CurrentBag == null &&
-            player.BagWidth == 8 && player.BagHeight == 3 && inventoryEvents == 1 && bagEvents == 1,
-            "last equipped bag in pouch also falls back to 8x3 with one event of each kind");
+        Require(player.TryEquipBag(bag, pouch.Id), "Equip the exact pouch copy");
+        Check(checks, !player.PouchPlacement.HasValue && player.CurrentBag == bag &&
+            player.BagWidth == 8 && player.BagHeight == 7 && player.Placements[0].Equals(retained) &&
+            player.Placements.Count == 1 && inventoryEvents == 1 && bagEvents == 1,
+            "equipping from the pouch clears that copy while preserving the identical grid placement");
     }
 
     private static void CheckFootwearEffects(Fixtures fixtures, List<string> checks)
@@ -266,12 +291,12 @@ public static class InventoryDiscardChecks_TEMP
             return item;
         }
 
-        public BagData Bag()
+        public BagData Bag(int height = 7)
         {
             var bag = ScriptableObject.CreateInstance<BagData>();
             created.Add(bag);
             bag.id = "discard_large_bag_fixture";
-            bag.height = 7;
+            bag.height = height;
             bag.item = Item("discard_large_bag_fixture", Vector2Int.one, ItemCategory.Gear);
             return bag;
         }

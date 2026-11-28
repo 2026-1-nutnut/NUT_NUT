@@ -132,7 +132,7 @@ public sealed class ItemPickupFeedback : MonoBehaviour
         instruction.color = hasStatus && statusFailed ? FailureInk : Ink;
         instruction.text = picking
             ? $"줍는 중  ·  {Mathf.Max(0f, duration * (1f - progress)):0.0}초 남음"
-            : hasStatus ? statusMessage : "[E] 줍기";
+            : hasStatus ? statusMessage : "[E] 길게 눌러 줍기";
     }
 
     private void UpdateOutline(WorldItem target)

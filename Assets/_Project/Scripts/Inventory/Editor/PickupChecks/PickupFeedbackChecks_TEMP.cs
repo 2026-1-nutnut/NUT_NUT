@@ -9,13 +9,16 @@ using UnityEngine.InputSystem.LowLevel;
 // keyboard; the real PlayerInteractor and HUD execute on ordinary player frames.
 public static class PickupFeedbackChecks_TEMP
 {
-    private enum Phase { Target, Collect, RangeTarget, RangePicking, RangeCancel, UiTarget, UiPicking, UiCancel }
+    private enum Phase
+    {
+        Target, Collect, ReleaseTarget, ReleasePicking, ReleaseCancel,
+        RangeTarget, RangePicking, RangeCancel, UiTarget, UiPicking, UiCancel
+    }
     private sealed class Sample
     {
         public string id;
         public float weight, expected, elapsed, maximumRingError;
         public int progressSamples;
-        public bool releasedBeforeCompletion;
     }
     private sealed class Run
     {
@@ -36,14 +39,14 @@ public static class PickupFeedbackChecks_TEMP
         public Mouse originalMouse;
         public InputSettings originalSettings, temporarySettings;
         public InputAction observer;
-        public readonly Dictionary<ItemData, int> originalItems = new Dictionary<ItemData, int>();
+        public bool inventoryFixtureReady;
         public readonly List<Sample> results = new List<Sample>();
         public Sample sample;
         public Phase phase;
         public int index, baseline, successes, beforeSuccess, nextFrame, lastFrame = -1;
         public float pressedAt, completedAt;
         public double deadline;
-        public bool capturePress, measure, rangeCancelled, uiCancelled;
+        public bool capturePress, measure, heldAtCompletion, releaseCancelled, rangeCancelled, uiCancelled;
         public string eventError;
     }
     private static readonly string[] ItemIds = { "cotton", "game_console", "jukebox" };
@@ -66,6 +69,7 @@ public static class PickupFeedbackChecks_TEMP
         state, running, error, cleanupError,
         phase = run == null ? "none" : run.phase.ToString(),
         results = run == null ? new Sample[0] : run.results.ToArray(),
+        releaseCancelled = run != null && run.releaseCancelled,
         rangeCancelled = run != null && run.rangeCancelled,
         uiCancelled = run != null && run.uiCancelled,
         notCovered = new[] { "held E repetition", "full-bag rejection", "target-to-target outline transition" }
@@ -93,9 +97,9 @@ public static class PickupFeedbackChecks_TEMP
         run.originalBackground = Application.runInBackground; run.originalBag = run.inventory.CurrentBag;
         run.captured = true;
         Require(run.originalBag != null && run.originalBag.item != null && run.inventory.GetPouch() == null &&
-            run.inventory.GetItems().Count == 1 && run.inventory.GetItems()[0] == run.originalBag.item,
-            "Start a fresh Play session containing only the starting bag.");
-        run.originalItems.Add(run.originalBag.item, 1);
+            run.inventory.GetItems().Count == 0,
+            "Start a fresh Play session with the starting bag equipped and an empty grid.");
+        run.inventoryFixtureReady = true;
         run.largeBag = AssetDatabase.LoadAssetAtPath<BagData>("Assets/_Project/Data/Bags/Bag_Large_TEMP.asset");
         Require(run.largeBag != null && run.inventory.TryAdd(run.largeBag.item) && run.inventory.TryEquipBag(run.largeBag),
             "Could not own/equip the real large bag.");
@@ -133,7 +137,12 @@ public static class PickupFeedbackChecks_TEMP
         { run.pressedAt = Time.time; run.capturePress = false; }
     }
     private static void PickedUp(ItemData item)
-    { run.successes++; if (run.measure) run.completedAt = Time.time; }
+    {
+        run.successes++;
+        if (!run.measure) return;
+        run.completedAt = Time.time;
+        run.heldAtCompletion = run.keyboard.eKey.isPressed;
+    }
     private static void ProgressChanged(float value)
     {
         if (!run.measure || value <= 0f) return;
@@ -163,27 +172,39 @@ public static class PickupFeedbackChecks_TEMP
                     Require(Mathf.Abs(run.actor.PickupDuration - run.sample.expected) < .0001f, "Duration contract differs from the real actor.");
                     run.measure = true; Press(); Schedule(Phase.Collect, 1); break;
                 case Phase.Collect:
-                    if (run.actor.IsPicking && !run.sample.releasedBeforeCompletion)
-                    { Queue(); run.sample.releasedBeforeCompletion = true; }
                     if (run.completedAt < 0f)
                     { Require(run.inventory.GetItems().Count == run.baseline, "Inventory changed during timed pickup."); break; }
-                    run.measure = false; Queue();
+                    run.measure = false;
                     run.sample.elapsed = run.completedAt - run.pressedAt;
-                    Require(!run.capturePress && run.sample.releasedBeforeCompletion && run.sample.progressSamples >= 3,
-                        "Pickup must continue after E release and supply at least three intermediate samples.");
+                    Require(!run.capturePress && run.heldAtCompletion && run.sample.progressSamples >= 3,
+                        "Holding E must supply at least three intermediate samples before completion.");
                     Require(Mathf.Abs(run.sample.elapsed - run.sample.expected) <= .15f && run.sample.maximumRingError < .001f,
                         "Duration or radial HUD progress differs from the real pickup.");
                     Require(run.inventory.GetItems().Count == run.baseline + 1 && run.successes == run.beforeSuccess + 1 &&
                         (run.preview == null || !run.preview.gameObject.activeInHierarchy), "Pickup did not transfer exactly one unit.");
+                    Queue();
                     run.results.Add(run.sample); RemoveTestItems();
                     if (++run.index < ItemIds.Length) { Setup(ItemIds[run.index]); Schedule(Phase.Target); }
-                    else { Setup("cotton"); Schedule(Phase.RangeTarget); }
+                    else { Setup("cotton"); Schedule(Phase.ReleaseTarget); }
                     break;
+                case Phase.ReleaseTarget:
+                    RequireTarget(); Press(); Schedule(Phase.ReleasePicking, 1); break;
+                case Phase.ReleasePicking:
+                    Require(!run.capturePress && run.actor.IsPicking, "E did not start the release-cancel pickup.");
+                    if (run.actor.Progress <= 0f) break;
+                    Queue(); Schedule(Phase.ReleaseCancel); break;
+                case Phase.ReleaseCancel:
+                    Require(!run.actor.IsPicking && run.actor.Progress == 0f && run.hud.DisplayedProgress == 0f &&
+                        run.inventory.GetItems().Count == run.baseline && run.successes == run.beforeSuccess &&
+                        run.preview != null && run.preview.gameObject.activeInHierarchy && run.actor.Target == run.preview,
+                        "Releasing E did not cancel and clear the radial gauge without consuming the target.");
+                    if (Time.time - run.pressedAt < run.actor.PickupDuration) break;
+                    run.releaseCancelled = true; Schedule(Phase.RangeTarget); break;
                 case Phase.RangeTarget:
                     RequireTarget(); Press(); Schedule(Phase.RangePicking, 1); break;
                 case Phase.RangePicking:
                     Require(run.actor.IsPicking, "E did not start the movement-cancel pickup.");
-                    Queue(Key.S); Schedule(Phase.RangeCancel, 1); break;
+                    Queue(Key.E, Key.S); Schedule(Phase.RangeCancel, 1); break;
                 case Phase.RangeCancel:
                     if (run.actor.IsPicking) break;
                     Queue();
@@ -196,7 +217,7 @@ public static class PickupFeedbackChecks_TEMP
                     RequireTarget(); Press(); Schedule(Phase.UiPicking, 1); break;
                 case Phase.UiPicking:
                     Require(run.actor.IsPicking, "E did not start the UI-cancel pickup.");
-                    Queue(Key.I); Schedule(Phase.UiCancel); break;
+                    Queue(Key.E, Key.I); Schedule(Phase.UiCancel); break;
                 case Phase.UiCancel:
                     Require(run.toggle.IsVisible && !run.actor.IsPicking && run.actor.Progress == 0f &&
                         run.inventory.GetItems().Count == run.baseline && run.successes == run.beforeSuccess &&
@@ -211,6 +232,7 @@ public static class PickupFeedbackChecks_TEMP
     private static void Press()
     {
         run.baseline = run.inventory.GetItems().Count; run.beforeSuccess = run.successes;
+        run.heldAtCompletion = false;
         run.pressedAt = run.completedAt = -1f; run.capturePress = true; Queue(Key.E);
     }
     private static void RequireTarget()
@@ -227,7 +249,8 @@ public static class PickupFeedbackChecks_TEMP
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(
             "Assets/_Project/Scenes/Sandbox/ItemWorkshop_TEMP/Prefabs/World_" + id + "_TEMP.prefab");
         Require(prefab != null, "Missing real world prefab: " + id);
-        run.preview = UnityEngine.Object.Instantiate(prefab, run.originalPosition + Vector3.forward, Quaternion.identity).GetComponent<WorldItem>();
+        run.preview = UnityEngine.Object.Instantiate(prefab,
+            run.originalPosition + Vector3.forward * .55f, Quaternion.identity).GetComponent<WorldItem>();
         Require(run.preview != null, "WorldItem component is missing: " + id);
         Physics.SyncTransforms();
     }
@@ -244,8 +267,7 @@ public static class PickupFeedbackChecks_TEMP
     {
         foreach (var item in new HashSet<ItemData>(run.inventory.GetItems()))
         {
-            if (run.largeBag != null && item == run.largeBag.item) continue;
-            int keep = run.originalItems.TryGetValue(item, out int count) ? count : 0;
+            int keep = run.inventory.CurrentBag != run.originalBag && item == run.originalBag.item ? 1 : 0;
             while (Count(item) > keep) Require(run.inventory.Remove(item), "Could not remove fixture unit: " + item.id);
         }
     }
@@ -266,12 +288,10 @@ public static class PickupFeedbackChecks_TEMP
             if (run.originalMouse != null && run.originalMouse.added) run.originalMouse.MakeCurrent();
             if (run.temporarySettings != null) UnityEngine.Object.DestroyImmediate(run.temporarySettings); });
         Cleanup(DestroyPreview);
-        Cleanup(() => { if (run.inventory == null || run.originalItems.Count == 0) return; RemoveTestItems();
+        Cleanup(() => { if (run.inventory == null || !run.inventoryFixtureReady) return; RemoveTestItems();
             Require(run.inventory.TryEquipBag(run.originalBag), "Could not restore the original bag.");
-            if (run.largeBag != null && run.largeBag != run.originalBag)
-                while (Count(run.largeBag.item) > 0) Require(run.inventory.Remove(run.largeBag.item), "Could not remove the large fixture bag.");
-            Require(run.inventory.GetItems().Count == 1 && run.inventory.GetItems()[0] == run.originalBag.item,
-                "Original inventory was not restored."); });
+            RemoveTestItems();
+            Require(run.inventory.GetItems().Count == 0, "Original empty grid was not restored."); });
         Cleanup(() => { if (run.piles == null || run.pileStates == null) return;
             for (int i = 0; i < run.piles.Length; i++) if (run.piles[i] != null) run.piles[i].gameObject.SetActive(run.pileStates[i]); });
         Cleanup(() => { if (!run.captured) return;

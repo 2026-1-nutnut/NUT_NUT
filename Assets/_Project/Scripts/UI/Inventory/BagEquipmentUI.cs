@@ -49,36 +49,37 @@ public sealed class BagEquipmentUI : MonoBehaviour
     }
     public bool Contains(Vector2 point, Camera camera) => isActiveAndEnabled && dropArea != null &&
         RectTransformUtility.RectangleContainsScreenPoint(dropArea, point, camera);
-    public bool CanEquip(ItemData item) => inventory != null && inventory.CanEquipBag(Definition(item));
-    public string DropMessage(ItemData item)
+    public bool CanEquip(ItemData item, long placementId) =>
+        inventory != null && inventory.CanEquipBag(Definition(item), placementId);
+
+    public string DropMessage(ItemData item, bool canEquip)
     {
         var bag = Definition(item);
         if (bag == null) return "가방 아이템만 놓을 수 있어요";
         if (inventory == null || !inventory.OwnsBag(bag)) return "가지고 있는 가방만 착용할 수 있어요";
-        return CanEquip(item) ? "놓으면 가방 착용 · 물건 배치 유지" : "작은 가방 밖의 물건을 먼저 옮겨 주세요";
+        return canEquip ? "놓으면 가방을 착용해요" : "가방을 교체할 공간이 부족해요";
     }
-    public bool EquipItem(ItemData item) => Equip(Definition(item));
-    public bool Equip(BagData bag)
+    public bool EquipItem(ItemData item, long placementId)
     {
-        bool success = inventory != null && inventory.TryEquipBag(bag);
+        bool success = inventory != null && inventory.TryEquipBag(Definition(item), placementId);
         Refresh();
-        if (status != null) status.text = success ? "가방을 착용했어요" : DropMessage(bag != null ? bag.item : null);
+        if (status != null) status.text = success ? "가방을 착용했어요" : DropMessage(item, false);
         return success;
     }
     private void Unequip()
     {
         bool success = inventory != null && inventory.TryUnequipBag();
         Refresh();
-        if (status != null) status.text = success ? "가방을 벗었어요" : "기본 수납 밖의 물건을 먼저 옮겨 주세요";
+        if (status != null) status.text = success ? "가방을 벗었어요" : "가방을 내려놓을 공간이 부족해요";
     }
-    public void PreviewDrop(bool hover, ItemData item)
+    public void PreviewDrop(bool hover, bool valid)
     {
         if (dropArea == null) return;
         var surface = dropArea.GetComponent<Image>();
         if (designCard) return;
         InventoryTheme.ApplyBorder(surface);
         if (surface != null) surface.color = hover ?
-            (CanEquip(item) ? InventoryTheme.ValidFill : InventoryTheme.InvalidFill) : InventoryTheme.Bag;
+            (valid ? InventoryTheme.ValidFill : InventoryTheme.InvalidFill) : InventoryTheme.Bag;
     }
     public void Refresh()
     {
