@@ -11,6 +11,8 @@ public sealed class ItemEquipment : MonoBehaviour
     [SerializeField, Min(0.1f)] private float stepDistance = 0.8f;
     private IInventory inventory;
     private AudioSource audioSource;
+    private AudioClip[] leavesSteps;
+    private int nextLeavesStep;
     private GameObject footwear;
     private float travelled;
 
@@ -30,6 +32,9 @@ public sealed class ItemEquipment : MonoBehaviour
     {
         audioSource = GetComponent<AudioSource>();
         SettingsAudioGain.Bind(audioSource, SettingsAudioChannel.Sfx);
+        leavesSteps = new AudioClip[6];
+        for (int i = 0; i < leavesSteps.Length; i++)
+            leavesSteps[i] = Resources.Load<AudioClip>($"WalkSfx/Footsteps_Leaves_Walk_{i + 1:00}");
     }
 
     private void OnEnable()
@@ -170,9 +175,21 @@ public sealed class ItemEquipment : MonoBehaviour
             travelled = Mathf.Max(0f, travelled - distancePerStep);
             LastNoise = NoiseMultiplier;
             StepsEmitted++;
-            var clip = Equipped != null && Equipped.footstepClip != null ? Equipped.footstepClip : defaultFootstepClip;
+            var clip = Equipped != null && Equipped.footstepClip != null ? Equipped.footstepClip : NextDefaultFootstep();
             if (clip != null) audioSource.PlayOneShot(clip, Mathf.Clamp01(NoiseMultiplier));
             OnMovementNoise?.Invoke(transform.position, LastNoise);
         }
+    }
+
+    private AudioClip NextDefaultFootstep()
+    {
+        if (leavesSteps == null) return defaultFootstepClip;
+        for (int i = 0; i < leavesSteps.Length; i++)
+        {
+            var clip = leavesSteps[nextLeavesStep];
+            nextLeavesStep = (nextLeavesStep + 1) % leavesSteps.Length;
+            if (clip != null) return clip;
+        }
+        return defaultFootstepClip;
     }
 }
