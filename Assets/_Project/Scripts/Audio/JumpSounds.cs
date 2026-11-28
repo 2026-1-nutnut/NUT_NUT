@@ -2,6 +2,8 @@ using UnityEngine;
 
 internal static class JumpSounds
 {
+    // Small drops, such as stair steps, should sound like walking rather than landing.
+    public const float MinimumLandingSpeed = 4f;
     private static AudioClip[] startClips;
     private static AudioClip[] landClips;
     private static int nextStart;

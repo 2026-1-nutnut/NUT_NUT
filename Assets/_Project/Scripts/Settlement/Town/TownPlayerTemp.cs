@@ -45,6 +45,7 @@ public class TownPlayerTemp : MonoBehaviour
     private float lastGroundedTime;
     private bool coyoteAvailable;
     private bool jumpCutAvailable;
+    private bool jumpAwaitingLanding;
     private float jumpBufferTimer;
     private float dashTimer;
     private float nextDashTime;
@@ -101,7 +102,11 @@ public class TownPlayerTemp : MonoBehaviour
         if (jumpBufferTimer > 0f && canJump)
         {
             verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
-            if (verticalVelocity > 0f) JumpSounds.StartJump();
+            if (verticalVelocity > 0f)
+            {
+                jumpAwaitingLanding = true;
+                JumpSounds.StartJump();
+            }
             jumpBufferTimer = 0f;
             coyoteAvailable = false;
             jumpCutAvailable = true;
@@ -154,10 +159,13 @@ public class TownPlayerTemp : MonoBehaviour
         velocity.y = verticalVelocity;
         Vector3 before = transform.position;
         controller.Move(velocity * dt);
-        if (!grounded && controller.isGrounded && verticalVelocity < 0f) JumpSounds.Land();
+        bool landed = !grounded && controller.isGrounded && verticalVelocity < 0f;
+        bool lightStepDown = landed && !jumpAwaitingLanding && verticalVelocity > -JumpSounds.MinimumLandingSpeed;
+        if (landed && !lightStepDown) JumpSounds.Land();
         if (activeEquipment != null)
-            activeEquipment.RecordMovement(grounded && controller.isGrounded && verticalVelocity <= 0f
+            activeEquipment.RecordMovement((grounded || lightStepDown) && controller.isGrounded && verticalVelocity <= 0f
                 ? Vector3.ProjectOnPlane(transform.position - before, Vector3.up).magnitude : 0f);
+        if (landed) jumpAwaitingLanding = false;
 
         bool moving = direction.sqrMagnitude > 0.0001f || dashing;
         if (moving && !dashing)
@@ -186,6 +194,7 @@ public class TownPlayerTemp : MonoBehaviour
         transform.SetPositionAndRotation(position, rotation);
         controller.enabled = wasEnabled;
         verticalVelocity = 0f;
+        jumpAwaitingLanding = false;
         dashTimer = 0f;
         jumpBufferTimer = 0f;
         jumpCutAvailable = false;
