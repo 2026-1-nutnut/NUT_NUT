@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 565c6aa4d35332d468189f2d998afe60, type: 3}
+  m_Name: Item_raid_timer
+  m_EditorClassIdentifier: Assembly-CSharp::RaidUtilityItemData
+  id: raid_timer
+  displayName: "\uD0C0\uC774\uBA38"
+  description: "설치하면 20초 뒤 크게 울려 집주인을 유인합니다."
+  category: 4
+  baseValue: 0
+  weight: 0.25
+  openTime: 1
+  noiseOnPickup: 1
+  iconSize: {x: 1, y: 1}
+  icon: {fileID: 21300000, guid: 95591157c0501ae48bdb447a66ec7572, type: 3}
+  kind: 0
+  pickup: {fileID: 799201631253806302, guid: 92411d43dfb7ba048b9b2765be3a3e2b, type: 3}
+  model: {fileID: 1249860926541656295, guid: 830bd172efda07041a01deaba0ae8ede, type: 3}
+  placementHalfSize: {x: 0.26, y: 0.28, z: 0.17}
+  fuse: {fileID: 0}
+  report: {fileID: 8300000, guid: ba186289c5ee67e49a114ee0e32b44aa, type: 3}
+  sparkMaterial: {fileID: 2100000, guid: 219b27b8979c9174384b44152fb4e859, type: 2}

@@ -135,12 +135,14 @@ public sealed class GridInventory : IInventory
         return true;
     }
 
-    internal bool CanExchangeBagItem(long? sourceId, InventoryPlacement? returning, int width, int height) =>
-        TryPlanBagExchange(sourceId, returning, width, height, out _, out _);
+    internal bool CanExchangeBagItem(long? sourceId, InventoryPlacement? returning, int width, int height,
+        bool preferPreviousPosition = false) =>
+        TryPlanBagExchange(sourceId, returning, width, height, preferPreviousPosition, out _, out _);
 
-    internal bool TryExchangeBagItem(long? sourceId, InventoryPlacement? returning, int width, int height)
+    internal bool TryExchangeBagItem(long? sourceId, InventoryPlacement? returning, int width, int height,
+        bool preferPreviousPosition = false)
     {
-        if (!TryPlanBagExchange(sourceId, returning, width, height, out var selected, out var position))
+        if (!TryPlanBagExchange(sourceId, returning, width, height, preferPreviousPosition, out var selected, out var position))
             return false;
 
         if (selected.HasValue) RemovePlacement(selected.Value);
@@ -148,8 +150,8 @@ public sealed class GridInventory : IInventory
         {
             var bag = returning.Value;
             long id = bag.Id == 0 ? nextPlacementId++ : bag.Id;
-            placements.Add(new InventoryPlacement(id, bag.Item, position, bag.Size, bag.IsRotated));
-            items.Add(bag.Item);
+            placements.Add(new InventoryPlacement(id, bag.Item, position, bag.Size, bag.IsRotated, bag.Count));
+            for (int i = 0; i < bag.Count; i++) items.Add(bag.Item);
         }
         BagWidth = width;
         BagHeight = height;
@@ -158,19 +160,27 @@ public sealed class GridInventory : IInventory
     }
 
     private bool TryPlanBagExchange(long? sourceId, InventoryPlacement? returning, int width, int height,
-        out InventoryPlacement? selected, out Vector2Int position)
+        bool preferPreviousPosition, out InventoryPlacement? selected, out Vector2Int position)
     {
         selected = null;
         position = default;
         if (sourceId.HasValue)
         {
-            if (!TryGetPlacement(sourceId.Value, out var placement) || placement.Count != 1) return false;
+            if (!TryGetPlacement(sourceId.Value, out var placement)) return false;
             selected = placement;
         }
         if (!CanFitAfterRemoving(sourceId, width, height)) return false;
 
         if (!returning.HasValue) return true;
         int ignoredIndex = sourceId.HasValue ? placements.FindIndex(p => p.Id == sourceId.Value) : -1;
+        var previous = returning.Value;
+        var from = previous.Position;
+        if (preferPreviousPosition && from.x >= 0 && from.y >= 0 && from.x + previous.Size.x <= width &&
+            from.y + previous.Size.y <= height && Fits(from.x, from.y, previous.Size, ignoredIndex))
+        {
+            position = from;
+            return true;
+        }
         return TryFindPosition(returning.Value.Size, width, height, ignoredIndex, out position);
     }
 

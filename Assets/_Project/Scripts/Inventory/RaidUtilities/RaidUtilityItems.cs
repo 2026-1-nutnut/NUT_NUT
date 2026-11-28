@@ -1,0 +1,284 @@
+using System;
+using System.Collections;
+using UnityEngine;
+using UnityEngine.AI;
+using UnityEngine.SceneManagement;
+
+public sealed class RaidUtilityItems : MonoBehaviour
+{
+    internal static RaidUtilityItems Current { get; private set; }
+    internal string LastUseFailure => message;
+    private const string PracticeScenePath = "Assets/_Project/Scenes/Sandbox/Sandbox_HouseRaid_Backup.unity";
+    private RaidUtilityHideBox activeBox;
+    private bool practiceLayout;
+    private PlayerController player;
+    private CharacterController body;
+    private PlayerInteractor interactor;
+    private InventoryToggle inventoryToggle;
+    private NpcBrain[] residents;
+    private GUIStyle promptStyle;
+    private ThirdPersonCamera raidCamera;
+    private string message;
+    private float showMessageUntil;
+    private int useFrame = -1;
+    private static readonly RaycastHit[] lineHits = new RaycastHit[16];
+    private static readonly Vector2[] GroundOffsets =
+    {
+        new(0f, 1.35f), new(.95f, 1.05f), new(-.95f, 1.05f),
+        new(1.25f, .25f), new(-1.25f, .25f), new(.9f, -1.1f), new(-.9f, -1.1f)
+    };
+    private static readonly Vector3[] PracticeBoxPositions =
+    {
+        new(-.7f, 0f, 1.2f), new(-4.7f, 0f, -.95f), new(5f, 0f, -1f)
+    };
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void Register()
+    {
+        SceneManager.sceneLoaded -= InitializeRaid;
+        SceneManager.sceneLoaded += InitializeRaid;
+    }
+
+    private static void InitializeRaid(Scene scene, LoadSceneMode mode)
+    {
+        bool isPractice = Application.isEditor && scene.path == PracticeScenePath;
+        bool isItemRoom = false;
+#if UNITY_EDITOR
+        isItemRoom = scene.path == GameManager.DebugItemRoomScenePath;
+#endif
+        if (scene.name != GameManager.DefaultRaidSceneName && !isPractice && !isItemRoom) return;
+        var root = new GameObject("Raid Utilities");
+        SceneManager.MoveGameObjectToScene(root, scene);
+        root.AddComponent<RaidUtilityItems>().practiceLayout = isPractice;
+    }
+
+    private void Awake() => Current = this;
+
+    private void Start()
+    {
+        player = FindFirstObjectByType<PlayerController>();
+        if (player == null || !player.TryGetComponent(out body)) return;
+        interactor = player.GetComponent<PlayerInteractor>();
+        inventoryToggle = FindFirstObjectByType<InventoryToggle>();
+        raidCamera = Camera.main != null ? Camera.main.GetComponent<ThirdPersonCamera>() : null;
+        residents = FindObjectsByType<NpcBrain>(FindObjectsSortMode.None);
+        if (practiceLayout)
+        {
+            PlaceAvailableSupplies();
+            if (residents.Length > 0) StartCoroutine(PlacePracticeResident(residents[0]));
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (Current == this) Current = null;
+    }
+
+    internal bool TryUse(PlayerInventory inventory, InventoryPlacement placement, RaidUtilityItemData item)
+    {
+        if (player == null || body == null || !player.isActiveAndEnabled || SettingsController.IsOpen ||
+            player.Machine?.Current is PlayerCapturedState or PlayerDoorHangState ||
+            !ReferenceEquals(inventory, InventoryProvider.Current) || placement.Count != 1)
+            return Fail("지금은 아이템을 사용할 수 없어요.");
+        bool hideBox = item.kind == RaidUtilityItemData.UtilityKind.HideBox;
+        if (item.model == null || (!hideBox && !inventory.CanDiscardPlacement(placement.Id)))
+            return Fail("아이템을 사용할 수 없어요.");
+        if (GetOccupiedBox(player) != null)
+            return Fail("상자 밖에서 사용해 주세요.");
+        if (hideBox && inventory.HideBoxCooldownRemaining > 0f)
+            return Fail($"상자는 {Mathf.CeilToInt(inventory.HideBoxCooldownRemaining)}초 뒤에 사용할 수 있어요.");
+
+        Vector3 forward = GetDirection();
+        Quaternion rotation = Quaternion.LookRotation(forward);
+        Vector3 origin = new(player.transform.position.x, body.bounds.min.y, player.transform.position.z);
+        Vector3 position;
+        if (item.kind == RaidUtilityItemData.UtilityKind.Firework)
+        {
+            position = body.bounds.center + forward * (body.radius + .15f);
+            if (BlockedBetween(body.bounds.center, position, player.transform))
+                return Fail("발사 방향이 막혀 있어요.");
+        }
+        else if (!TryPlaceNear(origin, forward, rotation, item.placementHalfSize, out position))
+        {
+            return Fail("주변에 놓을 자리가 없어요.");
+        }
+
+        GameObject device = Instantiate(item.model, position, rotation, transform);
+        device.name = item.displayName;
+        if (hideBox)
+        {
+            var box = device.AddComponent<RaidUtilityHideBox>();
+            box.Initialize(player, body, raidCamera, residents);
+            if (!box.TryEnter())
+            {
+                Destroy(device);
+                return Fail("상자에 들어갈 수 없어요.");
+            }
+            activeBox = box;
+            inventory.StartHideBoxCooldown(item.reuseCooldown);
+        }
+        else
+        {
+            if (!inventory.TryDiscardPlacement(placement.Id, out _))
+            {
+                Destroy(device);
+                return Fail("아이템을 사용할 수 없어요.");
+            }
+            device.AddComponent<RaidUtilityDecoy>().Initialize(item, forward, player.transform, residents);
+        }
+
+        useFrame = Time.frameCount;
+        if (inventoryToggle != null) inventoryToggle.Close();
+        message = null;
+        return true;
+    }
+
+    private bool Fail(string text)
+    {
+        message = text;
+        showMessageUntil = Time.unscaledTime + 2.5f;
+        return false;
+    }
+
+    internal bool TryHandleWorldInteraction(PlayerInteractor requester, WorldItem target)
+    {
+        if (requester != interactor) return false;
+        if (useFrame == Time.frameCount) return true;
+        if (!CanInteract()) return false;
+        var box = GetOccupiedBox(player);
+        if (box == null) return false;
+        box.TryExit();
+        return true;
+    }
+
+    internal bool HasOtherInteraction()
+    {
+        return CanInteract() && (GetOccupiedBox(player) != null || interactor?.Target != null);
+    }
+
+    private bool CanInteract() => player != null && body != null && !SettingsController.IsOpen &&
+        !TitleScreenFade.IsActive && !DebugPanel_TEMP.BlocksEscape &&
+        player.Machine?.Current is not (PlayerCapturedState or PlayerDoorHangState) &&
+        (inventoryToggle == null || !inventoryToggle.IsVisible);
+
+    internal RaidUtilityHideBox GetOccupiedBox(PlayerController occupant) =>
+        occupant != null && occupant == player && activeBox != null && activeBox.ContainsPlayer ? activeBox : null;
+
+    private Vector3 GetDirection()
+    {
+        var camera = Camera.main;
+        Vector3 forward = Vector3.ProjectOnPlane(camera != null ? camera.transform.forward : player.transform.forward, Vector3.up);
+        return forward.sqrMagnitude > .001f ? forward.normalized : player.transform.forward;
+    }
+
+    private void PlaceAvailableSupplies()
+    {
+        var supplies = Resources.LoadAll<RaidUtilityItemData>("RaidUtilities");
+        Array.Sort(supplies, (left, right) => left.kind.CompareTo(right.kind));
+        Vector3 forward = Vector3.ProjectOnPlane(player.transform.forward, Vector3.up).normalized;
+        if (forward == Vector3.zero) forward = Vector3.forward;
+        Vector3 right = Vector3.Cross(Vector3.up, forward);
+        Quaternion rotation = Quaternion.LookRotation(forward);
+        Vector3 feet = new(player.transform.position.x, body.bounds.min.y, player.transform.position.z);
+        for (int i = 0; i < supplies.Length; i++)
+        {
+            var item = supplies[i];
+            if (item.pickup == null) continue;
+            bool hideBox = item.kind == RaidUtilityItemData.UtilityKind.HideBox;
+            Vector3 half = item.placementHalfSize * (hideBox ? .56f : 1f);
+            if (hideBox)
+            {
+                int placed = 0;
+                foreach (var anchor in PracticeBoxPositions)
+                {
+                    if (!TryGround(anchor, anchor.y, Quaternion.identity, half, out var position)) continue;
+                    Instantiate(item.pickup, position, Quaternion.identity, transform).name = item.displayName;
+                    placed++;
+                }
+                if (placed > 0) continue;
+            }
+            Vector3 offset = forward * (.85f + i * .31f) + right * ((i - 1) * .55f);
+            if (TryGround(feet + offset, feet.y, rotation, half, out var point) ||
+                TryPlaceNear(feet + right * (i - 1) * .45f, forward, rotation, half, out point))
+                Instantiate(item.pickup, point, rotation, transform).name = item.displayName + " · 획득";
+        }
+    }
+
+    private static IEnumerator PlacePracticeResident(NpcBrain resident)
+    {
+        // Let the resident finish Start() and get out of bed through the normal AI state transition.
+        yield return null;
+        if (resident == null || !resident.isActiveAndEnabled || HouseNavigation.Current?.IsBuilt != true) yield break;
+        if (resident.IsSleeping) resident.SetAlertLevel(NpcAlertLevel.Awake);
+        while (resident != null && resident.isActiveAndEnabled && resident.IsSleeping) yield return null;
+        if (resident == null || !resident.isActiveAndEnabled) yield break;
+        if (NavMesh.SamplePosition(new Vector3(-1.6f, 0f, -1.35f), out var floor, .4f, NavMesh.AllAreas))
+            resident.transform.SetPositionAndRotation(floor.position, Quaternion.LookRotation(Vector3.left));
+    }
+
+    private bool TryPlaceNear(Vector3 feet, Vector3 forward, Quaternion rotation, Vector3 half, out Vector3 position)
+    {
+        Vector3 right = Vector3.Cross(Vector3.up, forward);
+        foreach (var offset in GroundOffsets)
+        {
+            Vector3 candidate = feet + right * offset.x + forward * offset.y;
+            if (TryGround(candidate, feet.y, rotation, half, out position) &&
+                !BlockedBetween(body.bounds.center, position + Vector3.up * half.y, player.transform))
+                return true;
+        }
+        position = default;
+        return false;
+    }
+
+    private bool TryGround(Vector3 point, float feetY, Quaternion rotation, Vector3 half, out Vector3 position)
+    {
+        position = default;
+        if (!Physics.Raycast(point + Vector3.up * .5f, Vector3.down, out var ground, 1.2f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+            ground.collider.transform.IsChildOf(player.transform) || ground.normal.y < .7f ||
+            Mathf.Abs(ground.point.y - feetY) > .48f)
+            return false;
+        position = ground.point + Vector3.up * .035f;
+        foreach (var overlap in Physics.OverlapBox(position + Vector3.up * (half.y + .022f), half,
+                     rotation, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
+            if (!overlap.isTrigger || overlap.GetComponentInParent<WorldItem>() != null) return false;
+        return true;
+    }
+
+    internal static bool BlockedBetween(Vector3 from, Vector3 to, Transform ignore, Transform alsoIgnore = null)
+    {
+        Vector3 difference = to - from;
+        float length = difference.magnitude;
+        if (length <= .01f) return false;
+        int count = Physics.RaycastNonAlloc(from, difference / length, lineHits, length,
+            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        if (count == lineHits.Length) return true;
+        for (int i = 0; i < count; i++)
+        {
+            var hitTransform = lineHits[i].collider.transform;
+            if (ignore != null && hitTransform.IsChildOf(ignore)) continue;
+            if (alsoIgnore != null && hitTransform.IsChildOf(alsoIgnore)) continue;
+            return true;
+        }
+        return false;
+    }
+
+    private void OnGUI()
+    {
+        if (Event.current.type != EventType.Repaint) return;
+        string text = Time.unscaledTime < showMessageUntil ? message : null;
+        if (string.IsNullOrEmpty(text) && CanInteract())
+        {
+            var occupied = GetOccupiedBox(player);
+            if (occupied != null) text = occupied.OpenedByResident ? "들켰어요 · [E] 상자에서 나오기" : "[E] 상자에서 나오기";
+        }
+        if (string.IsNullOrEmpty(text)) return;
+        if (promptStyle == null)
+        {
+            var font = Resources.Load<Font>("Fonts/Jua-Regular");
+            if (font == null) font = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "Apple SD Gothic Neo" }, 17);
+            promptStyle = new GUIStyle(GUI.skin.box) { font = font, alignment = TextAnchor.MiddleCenter, fontSize = 17 };
+        }
+        GUI.Box(new Rect((Screen.width - 290f) * .5f, Screen.height - 160f, 290f, 34f), text, promptStyle);
+    }
+}

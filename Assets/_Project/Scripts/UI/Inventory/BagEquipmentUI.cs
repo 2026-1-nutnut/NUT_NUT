@@ -13,7 +13,29 @@ public sealed class BagEquipmentUI : MonoBehaviour
     private PlayerInventory inventory;
     private bool bound;
     [SerializeField] private bool designCard;
+    private Sprite emptySlotIcon;
+    private Color equippedIconColor;
     public PlayerInventory Inventory => inventory;
+
+    private void Awake()
+    {
+        equippedIconColor = equippedIcon.color;
+        emptySlotIcon = equippedIcon.sprite;
+        if (emptySlotIcon == null && definitions != null)
+        {
+            foreach (var bag in definitions)
+            {
+                if (bag == null || bag.icon == null) continue;
+                emptySlotIcon = bag.icon;
+                break;
+            }
+        }
+
+        var colors = unequip.colors;
+        colors.disabledColor = colors.normalColor;
+        unequip.colors = colors;
+    }
+
     private void OnEnable()
     {
         if (!bound) { unequip.onClick.AddListener(Unequip); bound = true; }
@@ -84,8 +106,11 @@ public sealed class BagEquipmentUI : MonoBehaviour
     public void Refresh()
     {
         var bag = inventory != null ? inventory.CurrentBag : null;
-        equippedIcon.sprite = bag != null ? bag.icon : null;
+        equippedIcon.sprite = bag != null ? bag.icon : emptySlotIcon;
         equippedIcon.enabled = equippedIcon.sprite != null;
+        var iconColor = equippedIconColor;
+        if (bag == null) iconColor.a *= 0.35f;
+        equippedIcon.color = iconColor;
         equippedName.text = bag != null ? bag.displayName : "미착용";
         capacity.text = inventory != null ? $"{inventory.BagWidth} × {inventory.BagHeight} · {inventory.BagWidth * inventory.BagHeight}칸" : "";
         unequip.interactable = bag != null;
@@ -94,7 +119,6 @@ public sealed class BagEquipmentUI : MonoBehaviour
             capacity.text = inventory == null ? "" : $"{inventory.BagWidth}×{inventory.BagHeight}·{inventory.BagWidth * inventory.BagHeight}";
             return;
         }
-        if (unequip.targetGraphic != null) unequip.targetGraphic.color =
-            unequip.interactable ? InventoryTheme.Button : InventoryTheme.Card;
+        if (unequip.targetGraphic != null) unequip.targetGraphic.color = InventoryTheme.Button;
     }
 }
