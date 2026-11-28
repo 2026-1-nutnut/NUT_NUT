@@ -13,6 +13,7 @@ public sealed class FootwearEquipmentUI : MonoBehaviour
     private IInventory inventory;
     private ItemEquipment subscribedEquipment;
     private bool buttonsBound;
+    [SerializeField] private bool designCard;
     public ItemEquipment Equipment => equipment;
     private void OnEnable()
     {
@@ -60,11 +61,11 @@ public sealed class FootwearEquipmentUI : MonoBehaviour
         bool shoe = false;
         foreach (var p in equipment.Profiles) if (p != null && p.item == item) shoe = true;
         if (!shoe) return "신발 아이템만 놓을 수 있어요";
-        return CanEquip(item) ? "놓으면 신발 착용 · 효과 즉시 적용" : "가지고 있는 신발만 착용할 수 있어요";
+        return CanEquip(item) ? "놓으면 신발 착용 · 효과 즉시 적용" : "신발을 교체할 공간이 부족해요";
     }
-    public bool TryEquip(ItemData item)
+    public bool TryEquip(ItemData item, long? placementId = null)
     {
-        bool success = equipment != null && equipment.TryEquip(item);
+        bool success = equipment != null && equipment.TryEquip(item, placementId);
         Refresh();
         if (statusLabel != null) statusLabel.text = success ? "신발을 착용했어요" : DropMessage(item);
         return success;
@@ -73,12 +74,14 @@ public sealed class FootwearEquipmentUI : MonoBehaviour
     {
         if (equipment != null) equipment.Unequip();
         Refresh();
-        if (statusLabel != null) statusLabel.text = "신발을 벗었어요";
+        if (statusLabel != null) statusLabel.text = equipment != null && equipment.Equipped != null
+            ? "신발을 넣을 공간이 부족해요" : "신발을 벗었어요";
     }
     public void PreviewDrop(bool hover, ItemData item)
     {
         if (dropArea == null) return;
         var surface = dropArea.GetComponent<Image>();
+        if (designCard) return;
         InventoryTheme.ApplyBorder(surface);
         if (surface != null) surface.color = hover ?
             (CanEquip(item) ? InventoryTheme.ValidFill : InventoryTheme.InvalidFill) : InventoryTheme.Shoes;
@@ -90,7 +93,8 @@ public sealed class FootwearEquipmentUI : MonoBehaviour
         if (equippedName != null) equippedName.text = item != null ? item.displayName : "미착용";
         if (equippedEffect != null) equippedEffect.text = current != null ? EffectText(current) : "기본 효과";
         if (equippedIcon != null) { equippedIcon.sprite = item != null ? item.icon : null; equippedIcon.enabled = equippedIcon.sprite != null; }
-        if (unequipButton != null) unequipButton.interactable = current != null;
+        if (unequipButton != null) unequipButton.interactable = equipment != null && equipment.CanUnequip;
+        if (designCard) return;
         if (unequipButton != null && unequipButton.targetGraphic != null) unequipButton.targetGraphic.color =
             unequipButton.interactable ? InventoryTheme.Button : InventoryTheme.Card;
     }

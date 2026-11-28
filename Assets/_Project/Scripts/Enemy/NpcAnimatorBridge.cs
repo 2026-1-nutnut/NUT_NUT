@@ -12,7 +12,7 @@ public sealed class NpcAnimatorBridge : MonoBehaviour
     private float walkClipSpeed = 1.35f;
 
     private string current;
-    private Transform rightUpperArm, rightForearm, rightHand, chest, hips, head;
+    private Transform rightUpperArm, rightForearm, rightHand, hips, head;
     private Vector3 modelRestPosition;
 
     public Vector3 HandPosition => rightHand != null ? rightHand.position :
@@ -33,7 +33,6 @@ public sealed class NpcAnimatorBridge : MonoBehaviour
                 rightUpperArm = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
                 rightForearm = animator.GetBoneTransform(HumanBodyBones.RightLowerArm);
                 rightHand = animator.GetBoneTransform(HumanBodyBones.RightHand);
-                chest = animator.GetBoneTransform(HumanBodyBones.Spine);
                 hips = animator.GetBoneTransform(HumanBodyBones.Hips);
                 head = animator.GetBoneTransform(HumanBodyBones.Head);
             }
@@ -59,7 +58,7 @@ public sealed class NpcAnimatorBridge : MonoBehaviour
     {
         if (animator == null || brain == null) return;
         animator.speed = current == "Walk" && walkClipSpeed > 0f
-            ? Mathf.Clamp(brain.Speed / walkClipSpeed, 0.5f, 2.3f)
+            ? brain.IsPausingForAttention ? 0f : Mathf.Clamp(brain.Speed / walkClipSpeed, 0.5f, 2.3f)
             : 1f;
     }
 
@@ -67,29 +66,13 @@ public sealed class NpcAnimatorBridge : MonoBehaviour
     {
         if (animator == null || brain == null) return;
         animator.transform.localPosition = modelRestPosition;
-        if (brain.HasSeat && hips != null)
-            animator.transform.position += brain.SeatPosition - hips.position;
-        if (!brain.IsGrabbing && !brain.IsHolding) return;
+        if (brain.AlignActivityHips && hips != null)
+            animator.transform.position += brain.transform.position - hips.position;
+        if (!brain.IsHolding) return;
         if (rightUpperArm == null || rightForearm == null || rightHand == null) return;
-        Vector3 target;
-        if (brain.IsGrabbing)
-        {
-            float reach = brain.GrabReach;
-            // Aim between where he committed and where the squirrel actually is.
-            var aim = Vector3.Lerp(brain.GrabTarget, brain.SquirrelPosition, 0.6f);
-            float height = aim.y - brain.transform.position.y;
-            // Crouch and bend only for low targets; a squirrel mid-jump gets an upward snatch.
-            float low = Mathf.Clamp01((1.0f - height) / 0.85f);
-            animator.transform.localPosition = modelRestPosition + Vector3.down * (0.62f * reach * low);
-            if (chest != null) chest.rotation *= Quaternion.Euler(40f * reach * low, 0, 0);
-            target = Vector3.Lerp(rightHand.position, aim, reach);
-        }
-        else
-        {
-            target = brain.transform.position + brain.transform.forward * 0.48f + Vector3.up * 1.18f;
-            if (brain.AnimationKey == "ThrowSquirrel")
-                target += brain.transform.forward * 0.25f + Vector3.down * 0.25f;
-        }
+        var target = brain.transform.position + brain.transform.forward * 0.48f + Vector3.up * 1.18f;
+        if (brain.AnimationKey == "ThrowSquirrel")
+            target += brain.transform.forward * 0.25f + Vector3.down * 0.25f;
         AimArm(target);
     }
 

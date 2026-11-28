@@ -49,12 +49,14 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     private Slider masterSlider;
     private Slider bgmSlider;
     private Slider sfxSlider;
+    private Slider alertSlider;
     private Slider sensitivitySlider;
     private Slider renderScaleSlider;
     private Slider shadowDistanceSlider;
     private Text masterValue;
     private Text bgmValue;
     private Text sfxValue;
+    private Text alertValue;
     private Text sensitivityValue;
     private Text renderScaleValue;
     private Text shadowDistanceValue;
@@ -77,6 +79,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     public event Action<float> MasterVolumeChanged;
     public event Action<float> BgmVolumeChanged;
     public event Action<float> SfxVolumeChanged;
+    public event Action<float> AlertVolumeChanged;
     public event Action<float> MouseSensitivityChanged;
     public event Action<FullScreenMode> ScreenModeChanged;
     public event Action<Vector2Int> ResolutionChanged;
@@ -152,10 +155,11 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         vSyncSwitch.Show(vSync);
     }
 
-    public void RefreshSound(bool muted)
+    public void RefreshSound(bool muted, float alertVolume)
     {
         EnsureBuilt();
         muteSwitch.Show(muted);
+        ShowSlider(alertSlider, alertValue, alertVolume, Percent);
     }
 
     public void RefreshExit(bool canReturnToTitle)
@@ -295,6 +299,8 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
             value => BgmVolumeChanged?.Invoke(value), out bgmValue);
         sfxSlider = SliderRow(page, 3, "Sfx", "효과음 볼륨", 0f, 1f, Percent,
             value => SfxVolumeChanged?.Invoke(value), out sfxValue);
+        alertSlider = SliderRow(page, 4, "Alert", "알림 볼륨", 0f, 1f, Percent,
+            value => AlertVolumeChanged?.Invoke(value), out alertValue);
     }
 
     private void BuildControls(Transform page)

@@ -15,8 +15,8 @@ public class StorageController : MonoBehaviour
     [SerializeField] private TownInteractable storagePoint;
 
     [Header("가방 표시")]
-    [Tooltip("가방 열 수. 총명의 가방 가로(BagData.ColumnCount, 현재 5)에 맞춘다. 가방 가로가 바뀌면 이 값만 바꾼다.")]
-    [SerializeField, Min(1)] private int bagColumns = 5;
+    [Tooltip("가방 열 수. 총명의 가방 가로(BagData.ColumnCount, 현재 8)에 맞춘다. 가방 가로가 바뀌면 이 값만 바꾼다.")]
+    [SerializeField, Min(1)] private int bagColumns = 8;
     [Tooltip("가방이 비어 있어도 보여줄 최소 행 수.")]
     [SerializeField, Min(1)] private int minBagRows = 3;
 
@@ -35,7 +35,8 @@ public class StorageController : MonoBehaviour
     private readonly List<StorageViewItem> storageViewItems = new List<StorageViewItem>();
     private readonly List<StoredItem> storageSnapshot = new List<StoredItem>();
     private readonly List<StorageViewItem> bagViewItems = new List<StorageViewItem>();
-    private readonly List<ItemData> bagSnapshot = new List<ItemData>();
+    private readonly List<ItemData> bagSnapshot = new List<ItemData>();   // 가방 뭉치 하나당 아이템 하나(뷰 목록 순서)
+    private readonly List<int> bagCounts = new List<int>();               // 각 가방 뭉치의 개수
     private readonly List<Vector2Int> bagOrigins = new List<Vector2Int>();
     private readonly List<Vector2Int> bagSizes = new List<Vector2Int>();
 
@@ -208,7 +209,7 @@ public class StorageController : MonoBehaviour
 
     // ───────── 이동 ─────────
 
-    // 가방 → 창고: 창고에 넣을 수 있는지 확인 → 넣기 → 가방에서 Remove. Remove가 거부하면 창고에서 되돌린다.
+    // 가방 → 창고(클릭 1개): 창고에 넣을 수 있는지 확인 → 넣기 → 가방에서 Remove 1회. Remove가 거부하면 창고에서 되돌린다.
     private void HandleBagItemClicked(int index)
     {
         IInventory inventory = InventoryProvider.Current;
@@ -229,12 +230,7 @@ public class StorageController : MonoBehaviour
             return;
         }
 
-        var before = new HashSet<Vector2Int>();
-        foreach (StoredItem stored in storage.Items)
-        {
-            before.Add(stored.origin);
-        }
-
+        Dictionary<Vector2Int, int> before = StacksOf(item);
         if (!storage.TryAdd(item))
         {
             ShowStatus(storageFullMessage);
@@ -243,16 +239,16 @@ public class StorageController : MonoBehaviour
 
         if (inventory.Remove(item))
         {
-            Debug.Log($"[Storage] 가방 → 창고: {ItemName(item)}", this);
+            Debug.Log($"[Storage] 가방 → 창고: {ItemName(item)} x1", this);
             return;
         }
 
-        // 가방이 거부함(장착 중인 마지막 가방 등): 방금 넣은 그 자리의 물건만 꺼내 원래대로 되돌린다.
-        foreach (StoredItem stored in storage.Items)
+        // 가방이 거부함(장착 중인 마지막 가방 등): 방금 늘어난 뭉치에서 1개만 꺼내 원래대로 되돌린다.
+        foreach (StoredItem stored in new List<StoredItem>(storage.Items))
         {
-            if (stored.item == item && !before.Contains(stored.origin))
+            if (stored.item == item && (!before.TryGetValue(stored.origin, out int old) || stored.count > old))
             {
-                storage.RemoveAt(stored.origin);
+                storage.RemoveAt(stored.origin, 1);
                 break;
             }
         }
@@ -261,7 +257,7 @@ public class StorageController : MonoBehaviour
         Debug.Log($"[Storage] 가방 → 창고 거부: {ItemName(item)}", this);
     }
 
-    // 창고 → 가방: CanAdd 확인 → TryAdd → 창고에서 꺼내기. 꺼내기가 실패하면 가방에서 되돌린다.
+    // 창고 → 가방(클릭 1개): 가방 TryAdd 1회 → 창고에서 1개 꺼내기. 꺼내기가 실패하면 가방에서 되돌린다.
     private void HandleStorageItemClicked(int index)
     {
         IInventory inventory = InventoryProvider.Current;
@@ -282,9 +278,9 @@ public class StorageController : MonoBehaviour
             return;
         }
 
-        if (storage.RemoveAt(stored.origin))
+        if (storage.RemoveAt(stored.origin, 1) == 1)
         {
-            Debug.Log($"[Storage] 창고 → 가방: {ItemName(stored.item)} ({stored.origin.x},{stored.origin.y})", this);
+            Debug.Log($"[Storage] 창고 → 가방: {ItemName(stored.item)} x1 ({stored.origin.x},{stored.origin.y})", this);
             return;
         }
 
@@ -293,9 +289,9 @@ public class StorageController : MonoBehaviour
         Debug.LogWarning($"[Storage] 창고에서 꺼내지 못해 가방에서 되돌렸습니다: {ItemName(stored.item)}", this);
     }
 
-    // ───────── 드래그 드롭 ─────────
+    // ───────── 드래그 드롭 (뭉치 전체) ─────────
 
-    private void HandleItemDropped(StorageArea from, int index, StorageArea to, Vector2Int origin)
+    private void HandleItemDropped(StorageArea from, int index, StorageArea to, Vector2Int origin, bool rotated)
     {
         if (!isOpen || to == StorageArea.None)
         {
@@ -304,23 +300,22 @@ public class StorageController : MonoBehaviour
 
         if (from == StorageArea.Bag && to == StorageArea.Storage)
         {
-            DropBagToStorage(index, origin);
+            DropBagToStorage(index, origin, rotated);
         }
         else if (from == StorageArea.Storage && to == StorageArea.Storage)
         {
-            DropStorageToStorage(index, origin);
+            DropStorageToStorage(index, origin, rotated);
         }
         else if (from == StorageArea.Storage && to == StorageArea.Bag)
         {
-            // 클릭 이동과 같은 규칙(CanAdd → TryAdd → 창고에서 꺼내기, 실패 시 되돌리기).
-            HandleStorageItemClicked(index);
+            DropStorageToBag(index);
         }
 
         // 가방 → 가방: 아무 일도 없다(가방 안 재배치는 가방 쪽이 한다).
     }
 
-    // 가방 → 창고 칸: CanPlace 확인 → TryPlace → 가방에서 Remove. Remove가 거부하면 그 자리에서 되돌린다.
-    private void DropBagToStorage(int index, Vector2Int origin)
+    // 가방 뭉치(N개) → 창고 칸: TryPlace로 놓은 개수 P만큼 가방에서 Remove P번.
+    private void DropBagToStorage(int index, Vector2Int origin, bool rotated)
     {
         IInventory inventory = InventoryProvider.Current;
         if (inventory == null || index < 0 || index >= bagSnapshot.Count || bagSnapshot[index] == null)
@@ -329,25 +324,39 @@ public class StorageController : MonoBehaviour
         }
 
         ItemData item = bagSnapshot[index];
-        if (!storage.CanPlace(item, origin) || !storage.TryPlace(item, origin))
+        int count = bagCounts[index];
+        int placed = storage.TryPlace(item, count, origin, rotated);
+        if (placed <= 0)
         {
             ShowStatus(cannotPlaceMessage);
             return;
         }
 
-        if (inventory.Remove(item))
+        int removed = 0;
+        while (removed < placed && inventory.Remove(item))
         {
-            Debug.Log($"[Storage] 드래그 가방 → 창고: {ItemName(item)} ({origin.x},{origin.y})", this);
+            removed++;
+        }
+
+        if (removed < placed)
+        {
+            // 가방이 거부함(장착 중인 마지막 가방 등): 가방에서 빠지지 않은 만큼은 창고에서 되돌린다.
+            storage.RemoveAt(origin, placed - removed);
+            ShowStatus(cannotMoveMessage);
+            Debug.Log($"[Storage] 드래그 가방 → 창고 거부: {ItemName(item)} (놓음 {placed}, 가방에서 뺌 {removed})", this);
             return;
         }
 
-        storage.RemoveAt(origin);
-        ShowStatus(cannotMoveMessage);
-        Debug.Log($"[Storage] 드래그 가방 → 창고 거부: {ItemName(item)}", this);
+        if (placed < count)
+        {
+            ShowStatus(storageFullMessage);
+        }
+
+        Debug.Log($"[Storage] 드래그 가방 → 창고: {ItemName(item)} x{placed}/{count} ({origin.x},{origin.y})", this);
     }
 
-    // 창고 → 창고 칸: TryMove. 같은 자리면 아무 일도 없다.
-    private void DropStorageToStorage(int index, Vector2Int origin)
+    // 창고 뭉치 → 창고 칸: TryMove(통째로 이동, 같은 아이템 위면 여유만큼 합침). 같은 자리면 아무 일도 없다.
+    private void DropStorageToStorage(int index, Vector2Int origin, bool rotated)
     {
         if (index < 0 || index >= storageSnapshot.Count)
         {
@@ -355,18 +364,80 @@ public class StorageController : MonoBehaviour
         }
 
         StoredItem stored = storageSnapshot[index];
-        if (stored.origin == origin)
+        if (stored.origin == origin && stored.rotated == rotated)
         {
             return;
         }
 
-        if (!storage.TryMove(stored.origin, origin))
+        if (!storage.TryMove(stored.origin, origin, rotated))
         {
             ShowStatus(cannotPlaceMessage);
             return;
         }
 
-        Debug.Log($"[Storage] 드래그 창고 재배치: {ItemName(stored.item)} ({stored.origin.x},{stored.origin.y}) → ({origin.x},{origin.y})", this);
+        Debug.Log($"[Storage] 드래그 창고 재배치: {ItemName(stored.item)} x{stored.count} ({stored.origin.x},{stored.origin.y}) → ({origin.x},{origin.y})", this);
+    }
+
+    // 창고 뭉치(N개) → 가방 영역: 가방이 받아 주는 만큼(최대 N번) TryAdd, 받은 개수 P만큼 창고에서 뺀다.
+    private void DropStorageToBag(int index)
+    {
+        IInventory inventory = InventoryProvider.Current;
+        if (inventory == null || index < 0 || index >= storageSnapshot.Count)
+        {
+            return;
+        }
+
+        StoredItem stored = storageSnapshot[index];
+        if (stored.item == null)
+        {
+            return;
+        }
+
+        int accepted = 0;
+        while (accepted < stored.count && inventory.CanAdd(stored.item) && inventory.TryAdd(stored.item))
+        {
+            accepted++;
+        }
+
+        if (accepted == 0)
+        {
+            ShowStatus(bagFullMessage);
+            return;
+        }
+
+        int taken = storage.RemoveAt(stored.origin, accepted);
+        for (int i = taken; i < accepted; i++)
+        {
+            inventory.Remove(stored.item); // 창고에서 못 꺼낸 만큼은 가방에서 되돌린다.
+        }
+
+        if (taken < accepted)
+        {
+            ShowStatus(cannotMoveMessage);
+            return;
+        }
+
+        if (accepted < stored.count)
+        {
+            ShowStatus(bagFullMessage);
+        }
+
+        Debug.Log($"[Storage] 드래그 창고 → 가방: {ItemName(stored.item)} x{accepted}/{stored.count} ({stored.origin.x},{stored.origin.y})", this);
+    }
+
+    // 창고에 있는 그 아이템 뭉치들의 {위치 → 개수}.
+    private Dictionary<Vector2Int, int> StacksOf(ItemData item)
+    {
+        var result = new Dictionary<Vector2Int, int>();
+        foreach (StoredItem stored in storage.Items)
+        {
+            if (stored.item == item)
+            {
+                result[stored.origin] = stored.count;
+            }
+        }
+
+        return result;
     }
 
     private void ShowStatus(string message)
@@ -477,20 +548,50 @@ public class StorageController : MonoBehaviour
                 label = ItemName(stored.item),
                 icon = stored.item != null ? stored.item.icon : null,
                 origin = stored.origin,
-                size = StorageGridLayout.SizeOf(stored.item)
+                size = StorageGridLayout.SizeOf(stored.item, stored.rotated),
+                rotated = stored.rotated,
+                count = stored.count
             });
         }
 
         storageView.ShowStorage(storage.Columns, storage.Rows, storageViewItems);
 
-        // 가방: GetItems()를 순서대로 bagColumns열 규칙으로 자동 배치해 보여준다(볼주머니는 GetItems에 없다).
+        // 가방: GetItems()(뭉친 개수만큼 풀려 있다)를 같은 아이템끼리 Limit개씩 묶어 뭉치로 만들고(처음 나온 순서),
+        // bagColumns열 규칙으로 자동 배치해 보여준다(볼주머니는 GetItems에 없다).
         bagSnapshot.Clear();
+        bagCounts.Clear();
         bagViewItems.Clear();
         IInventory inventory = InventoryProvider.Current;
         IReadOnlyList<ItemData> items = inventory != null ? inventory.GetItems() : null;
         if (items != null)
         {
-            bagSnapshot.AddRange(items);
+            var totals = new Dictionary<ItemData, int>();
+            var order = new List<ItemData>();
+            foreach (ItemData item in items)
+            {
+                if (item == null)
+                {
+                    continue;
+                }
+
+                if (!totals.ContainsKey(item))
+                {
+                    totals[item] = 0;
+                    order.Add(item);
+                }
+
+                totals[item]++;
+            }
+
+            foreach (ItemData item in order)
+            {
+                int limit = Mathf.Max(1, StorageStackRule.Limit(item));
+                for (int left = totals[item]; left > 0; left -= limit)
+                {
+                    bagSnapshot.Add(item);
+                    bagCounts.Add(Mathf.Min(left, limit));
+                }
+            }
         }
 
         int bagRows = StorageGridLayout.AutoLayout(bagSnapshot, bagColumns, minBagRows, bagOrigins, bagSizes);
@@ -501,7 +602,8 @@ public class StorageController : MonoBehaviour
                 label = ItemName(bagSnapshot[i]),
                 icon = bagSnapshot[i] != null ? bagSnapshot[i].icon : null,
                 origin = bagOrigins[i],
-                size = bagSizes[i]
+                size = bagSizes[i],
+                count = bagCounts[i]
             });
         }
 

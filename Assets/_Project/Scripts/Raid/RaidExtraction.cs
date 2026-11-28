@@ -1,59 +1,85 @@
+using System;
+using System.Collections;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 [DisallowMultipleComponent]
 public sealed class RaidExtraction : MonoBehaviour
 {
     [SerializeField] private Transform player;
-    [SerializeField] private InventoryToggle inventoryToggle;
-    [SerializeField] private Font promptFont;
-    [SerializeField, Min(0.1f)] private float radius = 1.5f;
+    [SerializeField] private RaidDoor frontDoor;
+    [SerializeField, Min(0.1f)] private float crossingHalfWidth = 0.48f;
+    [SerializeField, Min(0.1f)] private float insideDistance = 1.15f;
+    [SerializeField, Min(0.1f)] private float throwDistance = 0.72f;
 
+    private Vector3 previousPosition;
     private bool transitionRequested;
-    private GUIStyle promptStyle;
 
-    public bool IsPromptVisible => isActiveAndEnabled && !transitionRequested && player != null &&
-        (player.position - transform.position).sqrMagnitude <= radius * radius &&
-        GameManager.Instance != null && GameManager.Instance.CurrentPhase == DayPhase.NightRaid &&
-        !TownInputLock.IsLocked && !SettingsController.IsOpen &&
-        (inventoryToggle == null || !inventoryToggle.IsVisible);
+    internal bool HasFrontDoor => frontDoor != null;
+    internal Vector3 Outward => transform.forward;
+    internal Vector3 InsideApproach => transform.position - Outward * insideDistance;
+    internal Vector3 OutsideThrowPoint => transform.position + Outward * throwDistance;
+    internal bool IsDoorOpen => frontDoor != null && frontDoor.IsOpened;
+
+    private void Awake()
+    {
+        if (player == null) return;
+        previousPosition = player.position;
+    }
+
+    internal bool TryOpenForPlayer(Vector3 feet)
+    {
+        Vector3 local = transform.InverseTransformPoint(feet);
+        if (!HasFrontDoor || frontDoor.IsOpenOrOpening || Mathf.Abs(local.x) > 0.58f ||
+            Mathf.Abs(local.z) > 0.8f || Mathf.Abs(local.y) > 0.45f) return false;
+        return frontDoor.TryOpenFrom(feet);
+    }
+
+    internal void OpenDoor(Vector3 from)
+    {
+        if (frontDoor != null) frontDoor.TryOpenFrom(from);
+    }
 
     private void LateUpdate()
     {
-        var keyboard = Keyboard.current;
-        if (keyboard == null || !keyboard.fKey.wasPressedThisFrame || !IsPromptVisible) return;
-        // Do not extract on the same frame that a menu is opened or closed.
-        if (keyboard.iKey.wasPressedThisFrame || keyboard.escapeKey.wasPressedThisFrame) return;
+        if (player == null || !HasFrontDoor) return;
+        Vector3 currentPosition = player.position;
+        Vector3 inside = transform.InverseTransformPoint(previousPosition);
+        Vector3 outside = transform.InverseTransformPoint(currentPosition);
+        previousPosition = currentPosition;
 
-        transitionRequested = true;
-        if (!GameManager.Instance.EndRaid(RaidEndReason.Extracted)) transitionRequested = false;
+        const float outsidePlane = 0.22f;
+        if (transitionRequested || !frontDoor.IsOpenOrOpening ||
+            inside.z > outsidePlane || outside.z <= outsidePlane) return;
+        Vector3 crossing = Vector3.Lerp(inside, outside,
+            (outsidePlane - inside.z) / (outside.z - inside.z));
+        if (Mathf.Abs(crossing.x) > crossingHalfWidth || crossing.y < -0.2f || crossing.y > 1.9f) return;
+        if (player.GetComponent<PlayerCaptureResponse>()?.IsCaptured == true) return;
+        TryReturnToTown(RaidEndReason.Extracted);
     }
 
-    private void OnGUI()
+    internal bool TryReturnToTown(RaidEndReason reason, Action onRequested = null, Action onFailure = null)
     {
-        if (Event.current.type != EventType.Repaint || !IsPromptVisible) return;
+        if (transitionRequested) return true;
+        var manager = GameManager.Instance;
+        var loader = FindFirstObjectByType<SceneLoader>();
+        if (TitleScreenFade.IsActive || manager == null || loader == null ||
+            manager.CurrentPhase != DayPhase.NightRaid) return false;
 
-        if (promptStyle == null)
-        {
-            promptStyle = new GUIStyle(GUI.skin.label)
+        transitionRequested = true;
+        StartCoroutine(ReturnToTown(manager, loader, reason, onRequested, onFailure));
+        return true;
+    }
+
+    private IEnumerator ReturnToTown(GameManager manager, SceneLoader loader, RaidEndReason reason,
+        Action onRequested, Action onFailure)
+    {
+        var fade = TitleScreenFade.Begin();
+        yield return fade.DipToBlack();
+        fade.LoadAndReveal(loader, () => manager != null && manager.CurrentPhase == DayPhase.NightRaid &&
+            manager.EndRaid(reason), onRequested, () =>
             {
-                alignment = TextAnchor.MiddleCenter,
-                font = promptFont,
-                fontSize = 20,
-                normal = { textColor = new Color32(255, 247, 224, 255) }
-            };
-        }
-
-        // Leave room for the pickup card below the extraction prompt.
-        Rect safeArea = Screen.safeArea;
-        float width = Mathf.Clamp(safeArea.width - 32f, 1f, 260f);
-        float top = Mathf.Max(Screen.height - safeArea.yMax, Screen.height - safeArea.yMin - 200f);
-        var rect = new Rect(safeArea.center.x - width * 0.5f, top, width, 42f);
-        Color previousColor = GUI.color;
-        GUI.color = new Color32(32, 41, 32, 238);
-        GUI.DrawTexture(rect, Texture2D.whiteTexture);
-        GUI.color = Color.white;
-        GUI.Label(rect, promptFont != null ? "[F] 마을로 돌아가기" : "[F] Return to town", promptStyle);
-        GUI.color = previousColor;
+                transitionRequested = false;
+                onFailure?.Invoke();
+            });
     }
 }

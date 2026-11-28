@@ -2,8 +2,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 
-public sealed class PouchSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler,
-    IPointerEnterHandler, IPointerExitHandler
+public sealed class PouchSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
 {
     [SerializeField] private Image background;
     [SerializeField] private Text itemLabel;
@@ -17,6 +16,7 @@ public sealed class PouchSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler
     public string DisplayedName => itemLabel != null ? itemLabel.text : string.Empty;
     private BagGridUI owner;
     private CanvasGroup canvasGroup;
+    [SerializeField] private bool designCard;
 
     public void BindDrag(BagGridUI grid)
     {
@@ -38,9 +38,9 @@ public sealed class PouchSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler
 
     public void PreviewDrop(bool hovering, bool valid, bool draggingOut)
     {
-        InventoryTheme.ApplyBorder(background);
+        if (!designCard) InventoryTheme.ApplyBorder(background);
         if (background != null) background.color = hovering ?
-            (valid ? InventoryTheme.ValidFill : InventoryTheme.InvalidFill) :
+            (designCard ? (valid ? occupiedColor : emptyColor) : valid ? InventoryTheme.ValidFill : InventoryTheme.InvalidFill) :
             (DisplayedItem != null ? occupiedColor : emptyColor);
         if (canvasGroup != null) canvasGroup.alpha = 1f;
         if (itemIcon != null) itemIcon.color = new Color(1, 1, 1, draggingOut ? .35f : 1f);
@@ -62,10 +62,6 @@ public sealed class PouchSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler
         if (pointer.button == PointerEventData.InputButton.Left && owner != null) owner.EndItemDrag(pointer);
     }
 
-    public void OnPointerEnter(PointerEventData pointer) => owner?.ShowItemDetails(DisplayedItem, 1, pointer);
-
-    public void OnPointerExit(PointerEventData pointer) => owner?.HideItemDetails();
-
     public void Refresh(PlayerInventory inventory)
     {
         DisplayedItem = inventory != null ? inventory.GetPouch() : null;
@@ -83,9 +79,15 @@ public sealed class PouchSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler
             rect.anchoredPosition = new Vector2(0, -56);
             bool rotated = inventory != null && inventory.PouchPlacement.HasValue && inventory.PouchPlacement.Value.IsRotated;
             rect.sizeDelta = new Vector2(38, 38);
+            if (designCard)
+            {
+                rect.anchoredPosition = new Vector2(0, -40);
+                rect.sizeDelta = new Vector2(72, 72);
+            }
             rect.localRotation = Quaternion.Euler(0, 0, rotated ? -90 : 0);
         }
         if (statusLabel != null) statusLabel.text = DisplayedItem != null ? "1 / 1" : "0 / 1";
+        if (designCard && statusLabel != null) statusLabel.text = DisplayedItem != null ? "1/1" : "0/1";
         PreviewDrop(false, false, false);
     }
 }

@@ -6,7 +6,6 @@ public class PlayerInputReader : MonoBehaviour
     private InputAction moveAction;
     private InputAction sneakAction;
     private InputAction jumpAction;
-    private InputAction dashAction;
 
     private void Awake()
     {
@@ -19,7 +18,6 @@ public class PlayerInputReader : MonoBehaviour
         moveAction.Enable();
         sneakAction.Enable();
         jumpAction.Enable();
-        dashAction.Enable();
     }
 
     private void OnDisable()
@@ -27,7 +25,6 @@ public class PlayerInputReader : MonoBehaviour
         moveAction?.Disable();
         sneakAction?.Disable();
         jumpAction?.Disable();
-        dashAction?.Disable();
     }
 
     private void OnDestroy()
@@ -35,7 +32,6 @@ public class PlayerInputReader : MonoBehaviour
         moveAction?.Dispose();
         sneakAction?.Dispose();
         jumpAction?.Dispose();
-        dashAction?.Dispose();
     }
 
     public MoveInput Read()
@@ -48,8 +44,7 @@ public class PlayerInputReader : MonoBehaviour
             Move = Vector2.ClampMagnitude(moveAction.ReadValue<Vector2>(), 1f),
             SneakHeld = sneakAction.IsPressed(),
             JumpPressed = jumpAction.WasPressedThisFrame(),
-            JumpHeld = jumpAction.IsPressed(),
-            DashPressed = dashAction.WasPressedThisFrame()
+            JumpHeld = jumpAction.IsPressed()
         };
     }
 
@@ -64,6 +59,5 @@ public class PlayerInputReader : MonoBehaviour
             .With("Left", "<Keyboard>/a").With("Right", "<Keyboard>/d");
         sneakAction = new InputAction("Sneak", InputActionType.Button, "<Keyboard>/leftCtrl");
         jumpAction = new InputAction("Jump", InputActionType.Button, "<Keyboard>/space");
-        dashAction = new InputAction("Dash", InputActionType.Button, "<Keyboard>/leftShift");
     }
 }

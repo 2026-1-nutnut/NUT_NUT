@@ -79,6 +79,7 @@ public sealed class SettingsController : MonoBehaviour
         view.MasterVolumeChanged += value => { draft.MasterVolume = value; RefreshView(); };
         view.BgmVolumeChanged += value => { draft.BgmVolume = value; RefreshView(); };
         view.SfxVolumeChanged += value => { draft.SfxVolume = value; RefreshView(); };
+        view.AlertVolumeChanged += value => { draft.AlertVolume = value; RefreshView(); };
         view.MouseSensitivityChanged += value => { draft.MouseSensitivity = value; RefreshView(); };
         view.ScreenModeChanged += value => { draft.ScreenMode = value; RefreshView(); };
         view.ResolutionChanged += value => { draft.Resolution = value; RefreshView(); };
@@ -306,7 +307,7 @@ public sealed class SettingsController : MonoBehaviour
             draft.MouseSensitivity, draft.ScreenMode, draft.Resolution);
         view.RefreshGraphics(draft.GraphicsPreset, draft.RenderScale, draft.ShadowDistance,
             draft.AntiAliasing, draft.TextureQuality, draft.VSync, draft.FrameRateLimit);
-        view.RefreshSound(draft.MuteAll);
+        view.RefreshSound(draft.MuteAll, draft.AlertVolume);
 
         var game = GameManager.Instance;
         view.RefreshExit(game != null && game.CanReturnToTitle);

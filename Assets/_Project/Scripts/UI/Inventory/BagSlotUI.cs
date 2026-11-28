@@ -20,21 +20,82 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     private GraphicRaycaster floatingRaycaster;
     private Text stackLabel;
     private RectTransform stackBadge;
+    private InventoryCooldownRing cooldownRing;
+    private Material regularIconMaterial;
+    private bool showingCooldown;
+    private static Material grayscaleIconMaterial;
+    internal static Material GrayscaleIconMaterial
+    {
+        get
+        {
+            if (grayscaleIconMaterial == null)
+            {
+                var shader = Resources.Load<Shader>("NutNutInventoryGrayscale");
+                if (shader != null) grayscaleIconMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+            }
+            return grayscaleIconMaterial;
+        }
+    }
+    [SerializeField] private Sprite designBagIcon;
+    public Sprite DisplayIcon => itemIcon != null ? itemIcon.sprite : null;
     public int DisplayedStackCount { get; private set; } = 1;
+
+    private void Update()
+    {
+        if (PlacementId <= 0 || owner == null || Item is not RaidUtilityItemData
+                { kind: RaidUtilityItemData.UtilityKind.HideBox } box || box.reuseCooldown <= 0f)
+            return;
+
+        float remaining = owner.HideBoxCooldownRemaining;
+        SetCooldownVisible(remaining > 0f);
+        if (showingCooldown) cooldownRing.SetProgress(remaining / box.reuseCooldown);
+    }
+
+    private void SetCooldownVisible(bool visible)
+    {
+        if (visible == showingCooldown || itemIcon == null) return;
+        showingCooldown = visible;
+        if (visible)
+        {
+            regularIconMaterial = itemIcon.material;
+            itemIcon.material = GrayscaleIconMaterial != null ? GrayscaleIconMaterial : regularIconMaterial;
+            if (cooldownRing == null)
+            {
+                var ring = new GameObject("Box cooldown", typeof(RectTransform), typeof(InventoryCooldownRing));
+                ring.transform.SetParent(transform, false);
+                cooldownRing = ring.GetComponent<InventoryCooldownRing>();
+                cooldownRing.raycastTarget = false;
+                var rect = cooldownRing.rectTransform;
+                rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, .5f);
+                rect.anchoredPosition = Vector2.zero;
+                rect.sizeDelta = new Vector2(54f, 54f);
+            }
+        }
+        else
+        {
+            itemIcon.material = regularIconMaterial;
+        }
+        cooldownRing.gameObject.SetActive(visible);
+    }
+
     public void OnPointerEnter(PointerEventData pointer)
     {
         if (owner == null) return;
-        owner.ShowItemDetails(Item, DisplayedStackCount, pointer);
+        owner.HoverItem(this);
+        owner.ShowItemDetails(Item);
         if (!owner.IsDragging) SetHover(true);
     }
     public void OnPointerExit(PointerEventData pointer)
     {
         if (owner == null) return;
-        owner.HideItemDetails();
+        owner.UnhoverItem(this);
+        owner.ShowItemDetails(null);
         if (!owner.IsDragging) SetHover(false);
     }
+
     private void SetHover(bool hover)
     {
+        if (designBagIcon != null) return;
         InventoryTheme.ApplyBorder(background);
         if (background != null && Item != null)
             background.color = hover ? InventoryTheme.ValidFill : InventoryTheme.Item;
@@ -69,11 +130,12 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
 
     public void Show(ItemData item)
     {
+        SetCooldownVisible(false);
         Item = item;
         SetHover(false);
         if (cellFrame != null) cellFrame.SetActive(false);
         if (background != null)
-            background.color = item != null ? InventoryTheme.Item : emptyColor;
+            background.color = designBagIcon != null ? Color.clear : item != null ? InventoryTheme.Item : emptyColor;
         if (itemLabel != null)
         {
             itemLabel.text = ItemName(item);
@@ -82,6 +144,8 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
         if (itemIcon != null)
         {
             itemIcon.sprite = item != null ? item.icon : null;
+            if (designBagIcon != null && item != null && item.id == "bag_ordinary")
+                itemIcon.sprite = designBagIcon;
             itemIcon.enabled = itemIcon.sprite != null;
         }
         if (footprintLabel != null)
@@ -131,7 +195,8 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     public void ShowCell(ItemData item)
     {
         Show(item);
-        if (background != null) background.color = InventoryTheme.Cell;
+        if (background != null) background.color = designBagIcon == null ? InventoryTheme.Cell :
+            item == null ? new Color32(154,113,91,255) : new Color32(246,180,56,255);
         if (cellFrame != null) cellFrame.SetActive(false);
         if (itemLabel != null) itemLabel.enabled = false;
         if (itemIcon != null) itemIcon.enabled = false;
@@ -152,6 +217,11 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
         if (footprintLabel != null) footprintLabel.enabled = false;
         Vector2 available = new Vector2(Mathf.Max(1, rect.rect.width - 4),
             Mathf.Max(1, rect.rect.height - 4));
+        if (designBagIcon != null && itemIcon.sprite == designBagIcon)
+        {
+            float fit = Mathf.Min(1f, available.x / 151f, available.y / 123f);
+            available = new Vector2(151f, 123f) * fit;
+        }
         iconRect.anchorMin = iconRect.anchorMax = iconRect.pivot = new Vector2(.5f, .5f);
         iconRect.anchoredPosition = Vector2.zero;
         iconRect.sizeDelta = rotated ? new Vector2(available.y, available.x) : available;
@@ -160,7 +230,8 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
 
     public void ShowDragPreview(bool valid)
     {
-        if (background != null) background.color = valid ? InventoryTheme.ValidFill : InventoryTheme.InvalidFill;
+        if (background != null)
+            background.color = designBagIcon != null ? Color.clear : valid ? InventoryTheme.ValidFill : InventoryTheme.InvalidFill;
         if (canvasGroup != null)
         {
             canvasGroup.blocksRaycasts = false;

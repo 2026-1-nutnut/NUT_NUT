@@ -45,10 +45,29 @@ public class TownPlayerTemp : MonoBehaviour
     private float lastGroundedTime;
     private bool coyoteAvailable;
     private bool jumpCutAvailable;
+    private bool jumpAwaitingLanding;
     private float jumpBufferTimer;
     private float dashTimer;
     private float nextDashTime;
     private Vector3 dashDirection = Vector3.forward;
+
+    // 이 시각(Time.time) 전까지는 점프 입력을 무시한다. 대화를 Space로 닫은 직후 점프가 나가지 않게 한다.
+    private static float jumpBlockedUntil;
+
+    // 지금부터 seconds 동안 점프 입력을 막는다. 이미 더 길게 막혀 있으면 그대로 둔다.
+    public static void BlockJump(float seconds)
+    {
+        jumpBlockedUntil = Mathf.Max(jumpBlockedUntil, Time.time + Mathf.Max(0f, seconds));
+    }
+
+    // 지금 점프가 막혀 있는지. 재웅 PlayerController로 움직일 때 TownPlayerControllerLink_TEMP가 쓴다.
+    public static bool IsJumpBlocked => Time.time < jumpBlockedUntil;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetJumpBlock()
+    {
+        jumpBlockedUntil = 0f;
+    }
 
     private void Awake()
     {
@@ -62,7 +81,7 @@ public class TownPlayerTemp : MonoBehaviour
         bool locked = TownInputLock.IsLocked;
         Vector3 direction = locked ? Vector3.zero : ReadMoveDirection();
         Keyboard keyboard = Keyboard.current;
-        bool jumpPressed = !locked && keyboard != null && keyboard.spaceKey.wasPressedThisFrame;
+        bool jumpPressed = !locked && Time.time >= jumpBlockedUntil && keyboard != null && keyboard.spaceKey.wasPressedThisFrame;
         bool jumpHeld = !locked && keyboard != null && keyboard.spaceKey.isPressed;
         bool dashPressed = !locked && keyboard != null && keyboard.leftShiftKey.wasPressedThisFrame;
         float dt = Time.deltaTime;
@@ -86,6 +105,11 @@ public class TownPlayerTemp : MonoBehaviour
         if (jumpBufferTimer > 0f && canJump)
         {
             verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
+            if (verticalVelocity > 0f)
+            {
+                jumpAwaitingLanding = true;
+                JumpSounds.StartJump();
+            }
             jumpBufferTimer = 0f;
             coyoteAvailable = false;
             jumpCutAvailable = true;
@@ -138,8 +162,13 @@ public class TownPlayerTemp : MonoBehaviour
         velocity.y = verticalVelocity;
         Vector3 before = transform.position;
         controller.Move(velocity * dt);
+        bool landed = !grounded && controller.isGrounded && verticalVelocity < 0f;
+        bool lightStepDown = landed && !jumpAwaitingLanding;
+        if (landed && jumpAwaitingLanding) JumpSounds.Land();
         if (activeEquipment != null)
-            activeEquipment.RecordMovement(Vector3.ProjectOnPlane(transform.position - before, Vector3.up).magnitude);
+            activeEquipment.RecordMovement((grounded || lightStepDown) && controller.isGrounded && verticalVelocity <= 0f && !jumpAwaitingLanding
+                ? Vector3.ProjectOnPlane(transform.position - before, Vector3.up).magnitude : 0f);
+        if (landed) jumpAwaitingLanding = false;
 
         bool moving = direction.sqrMagnitude > 0.0001f || dashing;
         if (moving && !dashing)
@@ -168,6 +197,7 @@ public class TownPlayerTemp : MonoBehaviour
         transform.SetPositionAndRotation(position, rotation);
         controller.enabled = wasEnabled;
         verticalVelocity = 0f;
+        jumpAwaitingLanding = false;
         dashTimer = 0f;
         jumpBufferTimer = 0f;
         jumpCutAvailable = false;

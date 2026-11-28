@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 [DefaultExecutionOrder(60), DisallowMultipleComponent]
@@ -9,6 +10,9 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
     [SerializeField, Min(0.2f)] private float stunDuration = 1.15f;
     [SerializeField, Min(0.1f)] private float immunityAfterRecovery = 2.5f;
     [SerializeField, Min(0.1f)] private float throwSpeed = 2.6f;
+
+    [Header("Lives per raid")]
+    [SerializeField, Min(1)] private int startingLives = 2;
 
     private PlayerController player;
     private CharacterController character;
@@ -25,9 +29,14 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
     private readonly Collider[] recoveryHits = new Collider[64];
     private Vector3 priorPosition;
     private Vector3 caughtBodyOffset;
+    private int capturesTaken;
+    private RaidExtraction extraction;
+    private bool returningToTown;
 
     public NpcBrain Captor { get; private set; }
-    public bool CanBeCaught => !activeCapture && Time.time >= immuneUntil && isActiveAndEnabled;
+    public int RemainingLives => Mathf.Max(0, startingLives - capturesTaken);
+    public bool IsReturningToTown => returningToTown;
+    public bool CanBeCaught => RemainingLives > 0 && !activeCapture && Time.time >= immuneUntil && isActiveAndEnabled;
     public bool IsCaptured => activeCapture;
     public bool IsThrown => thrown;
     public Vector3 BodyPosition => character != null && character.enabled
@@ -47,7 +56,10 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         body.isKinematic = true;
         body.useGravity = false;
         body.mass = 0.35f;
-        body.interpolation = RigidbodyInterpolation.Interpolate;
+        // CharacterController owns the normal Update pose. Physics interpolation
+        // would overwrite it with an older pose, making the player lag behind a
+        // pushed object and repeatedly leave/re-enter the push state.
+        body.interpolation = RigidbodyInterpolation.None;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
         body.linearDamping = 0.25f;
         body.angularDamping = 1.2f;
@@ -77,23 +89,32 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         if (interactor != null) interactor.enabled = false;
         character.enabled = false;
         ragdollShape.enabled = false;
+        capturesTaken++;
         return true;
     }
 
-    internal void Throw(Vector3 forward)
+    internal void Throw(Vector3 forward, bool expelled = false)
     {
-        if (!activeCapture || thrown) return;
+        if (!activeCapture || thrown || IsReturningToTown) return;
         Captor = null;
         thrown = true;
         releasedAt = Time.time;
         ragdollShape.enabled = true;
         body.useGravity = true;
         body.isKinematic = false;
+        body.interpolation = RigidbodyInterpolation.Interpolate;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
         body.linearVelocity = Vector3.ProjectOnPlane(forward, Vector3.up).normalized * throwSpeed
             + Vector3.down * 2f;
         body.angularVelocity = transform.right * 10f + Vector3.up * 3.5f;
         body.WakeUp();
+        if (RemainingLives == 0)
+        {
+            if (extraction == null) extraction = FindFirstObjectByType<RaidExtraction>();
+            returningToTown = expelled && extraction != null &&
+                extraction.TryReturnToTown(RaidEndReason.Caught, DiscardBagContents, AllowRecovery);
+            if (!returningToTown) AllowRecovery();
+        }
     }
 
     private void LateUpdate()
@@ -106,6 +127,7 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
                 Quaternion.LookRotation(-Captor.transform.forward, Vector3.up) * Quaternion.Euler(0, 0, 20));
             return;
         }
+        if (returningToTown) return;
         bool settled = Time.time - releasedAt >= stunDuration &&
             Physics.Raycast(body.worldCenterOfMass, Vector3.down, 0.35f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
@@ -133,6 +155,7 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         body.linearVelocity = Vector3.zero;
         body.angularVelocity = Vector3.zero;
         body.isKinematic = true;
+        body.interpolation = RigidbodyInterpolation.None;
         body.useGravity = false;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
         ragdollShape.enabled = false;
@@ -147,11 +170,32 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         player.EndCaptured();
     }
 
+    private void AllowRecovery()
+    {
+        capturesTaken = Mathf.Max(0, startingLives - 1);
+        returningToTown = false;
+    }
+
+    private static void DiscardBagContents()
+    {
+        var inventory = InventoryProvider.Current;
+        if (inventory == null) return;
+
+        // Snapshot each unit before removing: GetItems is a live bag-only view,
+        // and repeated references represent multiple items in a stack.
+        var items = new List<ItemData>(inventory.GetItems());
+        foreach (var item in items) inventory.Remove(item);
+        if (inventory is PlayerInventory bag && bag.TryGetQuickItem(out var held))
+            bag.TryDiscardPlacement(held.Id, out _);
+    }
+
     private void OnDisable()
     {
+        returningToTown = false;
         if (!activeCapture || player == null) return;
         Captor = null;
         body.isKinematic = true;
+        body.interpolation = RigidbodyInterpolation.None;
         body.useGravity = false;
         ragdollShape.enabled = false;
         activeCapture = false;

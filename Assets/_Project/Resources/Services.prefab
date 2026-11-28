@@ -11,7 +11,7 @@ GameObject:
   - component: {fileID: 5275038903870749477}
   - component: {fileID: 2196511977644635038}
   - component: {fileID: 6926890503959138500}
-  - component: {fileID: 9163196101342774310}
+  - component: {fileID: 1725978139676117602}
   m_Layer: 0
   m_Name: Services
   m_TagString: Untagged
@@ -47,7 +47,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GameManager
   currentDay: 1
-  currentPhase: 1
+  startPhase: 1
   raidSceneName: 02_HouseRaid
   settlementSceneName: 03_Settlement
 --- !u!114 &6926890503959138500
@@ -63,7 +63,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SceneLoader
   gameManager: {fileID: 2196511977644635038}
---- !u!114 &9163196101342774310
+--- !u!114 &1725978139676117602
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -73,7 +73,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: eb8265b3e050e4d43b3bd68639c7449d, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerInventory
   bagHeight: 3
   startingBag: {fileID: 11400000, guid: 66629cc7b01d4a1e81d0c79b0c980f74, type: 2}

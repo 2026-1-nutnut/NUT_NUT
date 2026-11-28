@@ -77,7 +77,7 @@ public class ThirdPersonCamera : MonoBehaviour
 
     [Header("Lens")]
     [SerializeField, Range(30f, 100f)] private float fieldOfView = 60f;
-    [SerializeField, Min(0f), Tooltip("Extra FOV at dash speed for a sense of speed.")]
+    [SerializeField, Min(0f), Tooltip("Extra FOV as the player approaches the configured speed.")]
     private float speedFovBoost = 0f;
     [SerializeField, Min(0.1f)] private float speedForFullBoost = 10f;
     [SerializeField, Min(0.001f)] private float nearClip = 0.05f;
@@ -112,10 +112,17 @@ public class ThirdPersonCamera : MonoBehaviour
     private readonly RaycastHit[] hits = new RaycastHit[16];
 
     private bool firstPerson;
+    private bool hideBoxView;
 
     public float Yaw => yaw;
     public float Pitch => pitch;
-    public bool IsFirstPerson => firstPerson;
+    public bool IsFirstPerson => firstPerson || hideBoxView;
+
+    internal void SetHideBoxView(bool enabled)
+    {
+        hideBoxView = enabled;
+        if (!IsFirstPerson) pitch = Mathf.Clamp(pitch, minPitch, maxPitch);
+    }
 
     private void Awake()
     {
@@ -195,12 +202,12 @@ public class ThirdPersonCamera : MonoBehaviour
         if (!SettingsBlockCameraInput())
         {
             UpdateLook();
-            UpdateZoom(scale);
+            if (!hideBoxView) UpdateZoom(scale);
         }
 
         currentDistance = Mathf.SmoothDamp(currentDistance, desiredDistance, ref distanceVelocity, smoothTime, Mathf.Infinity, dt);
         // 0 = follow view, 1 = fully at the eyes. Grows as the boom shrinks below Min Distance.
-        float fpBlend = firstPersonZoom ? 1f - Mathf.Clamp01(currentDistance / (minDistance * scale)) : 0f;
+        float fpBlend = hideBoxView ? 1f : firstPersonZoom ? 1f - Mathf.Clamp01(currentDistance / (minDistance * scale)) : 0f;
 
         // Follow: exact on the ground plane, smoothed in height (jump/step bob only).
         var targetPos = target.position;
@@ -208,6 +215,11 @@ public class ThirdPersonCamera : MonoBehaviour
         if (flatForward.sqrMagnitude > 0.0001f) flatForward.Normalize();
         var flatTargetRight = Vector3.Cross(Vector3.up, flatForward);
         float pivotY = targetPos.y + Mathf.Lerp(pivotOffset.y, eyeOffset.y, fpBlend) * scale;
+        if (hideBoxView)
+        {
+            pivotHeight = pivotY;
+            pivotHeightVelocity = 0f;
+        }
         pivotHeight = Mathf.SmoothDamp(pivotHeight, pivotY, ref pivotHeightVelocity, smoothTime, Mathf.Infinity, dt);
         var pivot = new Vector3(targetPos.x + pivotOffset.x * scale, pivotHeight, targetPos.z + pivotOffset.z * scale);
         pivot += (flatForward * eyeOffset.z + flatTargetRight * eyeOffset.x) * (scale * fpBlend);
@@ -316,8 +328,8 @@ public class ThirdPersonCamera : MonoBehaviour
             canLook = !uiNeedsCursor && !waitForRightButtonRelease && rotateAction.IsPressed();
         }
 
-        float lowPitch = firstPerson ? -firstPersonPitchLimit : minPitch;
-        float highPitch = firstPerson ? firstPersonPitchLimit : maxPitch;
+        float lowPitch = IsFirstPerson ? -firstPersonPitchLimit : minPitch;
+        float highPitch = IsFirstPerson ? firstPersonPitchLimit : maxPitch;
         if (canLook)
         {
             var delta = deltaAction.ReadValue<Vector2>();

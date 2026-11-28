@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "status": "prepared_assets_not_connected_to_activity_lifecycle",
+  "spriteSheet": "Sprites/KitchenActivityVfx.png",
+  "material": "Materials/KitchenActivityParticles.mat",
+  "attachment": {
+    "SpotAnchor": "Place at the sink rim, pot rim, cup rim, fridge floor or tabletop. Units are metres.",
+    "HeadAnchor": "Move to the NPC head position at integration time. The prefab offset is a preview placeholder.",
+    "stop": "Deactivate the whole prefab on activity end, alert or cancellation. This also disables the fridge light."
+  },
+  "activities": [
+    {
+      "animationKey": "Stand_WashingDish",
+      "prefab": "Prefabs/Kitchen_Stand_WashingDish.prefab",
+      "sprites": ["Bubble", "FoamCluster", "WaterDrop", "WaterSplash"],
+      "models": ["Assets/LowPolyInteriors/Prefabs/08_Kitchen/SM_LPI_Kitchen_Sink_01.prefab", "Assets/LowPolyInteriors/Prefabs/10_Kitchenware/SM_LPI_Ware_PlateDinner_01.prefab"],
+      "audioNeeded": "Running water loop; dedicated clip not found by filename search."
+    },
+    {
+      "animationKey": "Stand_Cook",
+      "prefab": "Prefabs/Kitchen_Stand_Cook.prefab",
+      "sprites": ["SteamPlume", "SteamWisps", "OilSpark"],
+      "models": ["Assets/LowPolyInteriors/Prefabs/09_Appliances/SM_LPI_Appl_Hob_01.prefab", "Assets/LowPolyInteriors/Prefabs/10_Kitchenware/SM_LPI_Ware_StockPot_01.prefab", "Assets/LowPolyInteriors/Prefabs/10_Kitchenware/SM_LPI_Ware_FryPan_01.prefab"],
+      "audioNeeded": "Cooking sizzle loop; dedicated clip not found by filename search."
+    },
+    {
+      "animationKey": "Stand_Coffee",
+      "prefab": "Prefabs/Kitchen_Stand_Coffee.prefab",
+      "sprites": ["SteamWisps", "CoffeeBadge"],
+      "models": ["Assets/LowPolyInteriors/Prefabs/10_Kitchenware/SM_LPI_Ware_Mug_01.prefab"],
+      "audioNeeded": null
+    },
+    {
+      "animationKey": "Stand_Fridge",
+      "prefab": "Prefabs/Kitchen_Stand_Fridge.prefab",
+      "sprites": ["ColdMist"],
+      "models": ["Assets/LowPolyInteriors/Prefabs/09_Appliances/SM_LPI_Appl_Fridge_01.prefab"],
+      "audioNeeded": null,
+      "modelLimitation": "All 11 LowPolyInteriors fridge prefabs have a single object and no separate door transform. A door/body split and hinge pivot are needed for an opening animation. Current VFX can use the static model."
+    },
+    {
+      "animationKey": "Stand_Drink",
+      "prefab": "Prefabs/Kitchen_Stand_Drink.prefab",
+      "sprites": ["WaterDrop", "DrinkBadge"],
+      "models": ["Assets/LowPolyInteriors/Prefabs/10_Kitchenware/SM_LPI_Ware_Tumbler_01.prefab"],
+      "audioNeeded": null
+    },
+    {
+      "animationKey": "Sit_Eat",
+      "prefab": "Prefabs/Kitchen_Sit_Eat.prefab",
+      "sprites": ["SteamPlume", "BreadCrumbs", "EatBadge"],
+      "models": ["Assets/LowPolyInteriors/Prefabs/05_Tables/SM_LPI_Table_Dining_01.prefab", "Assets/LowPolyInteriors/Prefabs/10_Kitchenware/SM_LPI_Ware_PlateDinner_01.prefab", "Assets/LowPolyInteriors/Prefabs/11_Food/SM_LPI_Food_Sandwich_01.prefab"],
+      "audioNeeded": null
+    }
+  ],
+  "integrationPending": [
+    "ActivitySpot activity start/end and NPC alert cancellation",
+    "NPC head/hand attachments and final prop-relative offsets",
+    "NPC state tint; current art is neutral and does not imply safe passage",
+    "Dedicated sound clips and audio routing",
+    "Noise masking gameplay rules and hearing integration",
+    "Play-mode visual timing and standalone build verification"
+  ]
+}

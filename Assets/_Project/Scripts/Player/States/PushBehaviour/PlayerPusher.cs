@@ -2,29 +2,62 @@ using UnityEngine;
 
 public class PlayerPusher : MonoBehaviour
 {
-    private Pushable contactedPushable;
-    private Vector3 contactNormal;
+    private const float Reach = 0.18f;
+    private const float MinimumAlignment = 0.8660254f; // cos(30 degrees)
 
+    private readonly RaycastHit[] hits = new RaycastHit[12];
+    private CharacterController character;
 
-    private void OnControllerColliderHit(ControllerColliderHit hit)
+    private void Awake() => character = GetComponent<CharacterController>();
+
+    internal bool TrySelectTarget(Vector3 facing, out Pushable target, out Vector3 direction)
     {
-        Pushable target = hit.collider.GetComponentInParent<Pushable>(); // 부모나 오브젝트에서 해당 컴포넌트를 찾음
+        target = null;
+        direction = Vector3.zero;
+        if (!TryGetFrontHit(facing, out var hit) || Mathf.Abs(hit.normal.y) > 0.25f)
+            return false;
 
-        if (target == null) return;
+        Vector3 inward = Vector3.ProjectOnPlane(-hit.normal, Vector3.up).normalized;
+        var candidate = hit.collider.GetComponentInParent<Pushable>();
+        if (candidate == null || !candidate.CanPush || !IsPressingToward(facing, inward))
+            return false;
 
-        contactedPushable = target;
-        contactNormal = hit.normal; // 부딪힌 pushable 오브젝트의 면이 가리키는 방향. 플레이어의 이동방향이 이 방향과 반대어야 push 가능
+        target = candidate;
+        direction = inward;
+        return true;
     }
 
-    public bool TryGetPushContact(out Pushable target, out Vector3 normal){ // 함수 안에서 대입한 값을 호출한 쪽으로 전달
-        target = contactedPushable;
-        normal = contactNormal;
+    internal bool CanReach(Pushable target, Vector3 direction) =>
+        TryGetFrontHit(direction, out var hit) && hit.collider.GetComponentInParent<Pushable>() == target;
 
-        return target != null;
-    }
+    internal static bool IsPressingToward(Vector3 input, Vector3 direction) =>
+        input.sqrMagnitude > 0.0001f && Vector3.Dot(input.normalized, direction) >= MinimumAlignment;
 
-    public void ClearPushContact(){
-        contactedPushable = null;
-        contactNormal = Vector3.zero;
+    private bool TryGetFrontHit(Vector3 direction, out RaycastHit nearest)
+    {
+        nearest = default;
+        if (!isActiveAndEnabled || character == null || !character.enabled)
+            return false;
+
+        var bounds = character.bounds;
+        float capsuleRadius = Mathf.Min(bounds.extents.x, bounds.extents.z);
+        float inset = Mathf.Min(0.03f, capsuleRadius * 0.25f);
+        var halfSegment = Vector3.up * Mathf.Max(0f, bounds.extents.y - capsuleRadius);
+        int count = Physics.CapsuleCastNonAlloc(bounds.center - halfSegment, bounds.center + halfSegment,
+            capsuleRadius - inset, direction, hits, Reach + inset, Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.Ignore);
+        if (count == hits.Length)
+            return false;
+
+        float minDistance = float.PositiveInfinity;
+        for (int i = 0; i < count; i++)
+        {
+            var hit = hits[i];
+            if (hit.collider == null || hit.collider.transform.IsChildOf(transform) || hit.distance >= minDistance)
+                continue;
+            nearest = hit;
+            minDistance = hit.distance;
+        }
+        return nearest.collider != null;
     }
 }

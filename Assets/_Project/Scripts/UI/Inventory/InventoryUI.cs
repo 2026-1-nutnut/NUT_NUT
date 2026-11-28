@@ -5,8 +5,9 @@ public sealed class InventoryUI : MonoBehaviour
     [SerializeField] private PlayerInventory playerInventory;
     [SerializeField] private BagGridUI bagGrid;
     [SerializeField] private PouchSlotUI pouchSlot;
-    [SerializeField] private Vector2 preferredPanelSize = new Vector2(888f, 664f);
+    [SerializeField] private Vector2 preferredPanelSize = new Vector2(744f, 504f);
     private PlayerInventory subscribedInventory;
+    [SerializeField] private RectTransform designFrame;
 
     public PlayerInventory Inventory => playerInventory != null ? playerInventory : InventoryProvider.Current as PlayerInventory;
 
@@ -47,6 +48,13 @@ public sealed class InventoryUI : MonoBehaviour
     {
         var available = transform.parent as RectTransform;
         if (available == null) return;
+        if (designFrame != null)
+        {
+            float fit = Mathf.Min(available.rect.width / 1920f, available.rect.height / 1080f);
+            designFrame.localScale = Vector3.one * fit;
+            designFrame.anchoredPosition = new Vector2(-.5f, 15f) * fit;
+            return;
+        }
         // Author in screen pixels: a parent CanvasScaler must not turn 16px
         // Korean text into an unreadable 12px glyph in a short Game view.
         Vector3 parentScale = available.lossyScale;

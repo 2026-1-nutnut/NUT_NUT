@@ -4,7 +4,8 @@ using UnityEngine.AI;
 
 // Daily-life NPC for the house (middle-aged resident).
 //
-//  Think    -> scores every ActivitySpot (needs x room preference / travel, a little randomness, cooldowns)
+//  Sleep    -> starts in a bedroom, can react to a nearby intruder, and stays awake at the raid alert threshold
+//  Think    -> scores routine ActivitySpots (needs x room preference / travel, a little randomness, cooldowns)
 //  Move     -> follows a NavMesh path; a NavMesh link across a doorway hands over to DoorTraverse
 //  Door     -> face the door, open it if closed, walk through, then close it or leave it open
 //              (entering a room uses the room's enter policy, leaving into a hall uses the exit policy)
@@ -19,6 +20,8 @@ public sealed partial class NpcBrain : MonoBehaviour
     [Header("Movement")]
     [SerializeField, Min(0.1f)] private float walkSpeed = 1.35f;
     [SerializeField, Min(30f)] private float turnSpeed = 300f;
+    [SerializeField, Min(0f), Tooltip("Within this distance of a path corner he heads for the next one when the way is straight.")]
+    private float cornerSkipDistance = 0.35f;
 
     [Header("Decision")]
     [SerializeField] private NpcNeeds needs = new NpcNeeds();
@@ -48,6 +51,7 @@ public sealed partial class NpcBrain : MonoBehaviour
 
     [Header("Debug (TEMP)")]
     [SerializeField] private bool showDebugHud;
+    [SerializeField] private bool showNoiseDebugPanel;
     [SerializeField] private bool logDecisions;
 
     private System.Random rng;
@@ -77,6 +81,21 @@ public sealed partial class NpcBrain : MonoBehaviour
     public int DoorsOpened, DoorsClosed, DoorsLeftOpen, DoorCloseSkipped, StuckCount, FloorChanges;
 
     public event System.Action<string> OnAnimationKeyChanged;
+    internal event System.Action<ActivitySpot, bool> OnActivityPresentationEnded;
+    internal ActivitySpot PresentationActivity =>
+        isActiveAndEnabled && (Machine?.Current is PerformState || IsSleeping) ? Target : null;
+    internal float ActivitySecondsRemaining => Machine?.Current is PerformState activity ? activity.SecondsRemaining : 0f;
+    internal bool ActivityCoversMovementNoise => AlertLevel < NpcAlertLevel.Searching &&
+        ThreatLevel == ThreatLevel.None && !IsPausingForAttention &&
+        PresentationActivity is { IsPresenting: true, CanCoverMovementNoise: true };
+
+    private void EndActivityPresentation(ActivitySpot spot, bool completed)
+    {
+        if (spot != null) OnActivityPresentationEnded?.Invoke(spot, completed);
+    }
+
+    internal bool AlignActivityHips => (IsSleeping || Machine?.Current is PerformState) && Target != null &&
+        Target.HasAnimationSpot && (Posture == NpcPosture.Sit || Posture == NpcPosture.Lie);
 
     private HouseNavigation House => HouseNavigation.Current;
 
@@ -86,6 +105,7 @@ public sealed partial class NpcBrain : MonoBehaviour
         scratchPath = new NavMeshPath();
         needs.Reset(rng);
         Machine = new StateMachine<NpcBrain>();
+        Machine.Register(new SleepState(this));
         Machine.Register(new ThinkState(this));
         Machine.Register(new MoveState(this));
         Machine.Register(new DoorState(this));
@@ -96,7 +116,18 @@ public sealed partial class NpcBrain : MonoBehaviour
 
     private void Start()
     {
+        ThreatHud.Register(this, gameObject);
+        startingBed = FindStartingBed();
+        if (startingBed != null)
+        {
+            SetAlertLevel(NpcAlertLevel.Quiet);
+            Target = startingBed;
+            Machine.Start<SleepState>();
+            return;
+        }
+
         SnapToNavMesh();
+        SetAlertLevel(NpcAlertLevel.Awake);
         Machine.Start<ThinkState>();
     }
 
@@ -108,9 +139,24 @@ public sealed partial class NpcBrain : MonoBehaviour
         simTime += dt;
         needs.Decay(dt);
         Speed = 0f;
-        UpdateAwareness(dt);
-        UpdateHearing(dt);
-        Machine.Tick(dt);
+        if (IsCarryingDefeatedPlayer || Machine.Current is CarryOutState)
+        {
+            Machine.Tick(dt);
+        }
+        else if (!TickPriorityDistraction(dt))
+        {
+            UpdateAwareness(dt);
+            UpdateHearing();
+            if (startingBed != null && Target == startingBed && AlertLevel >= NpcAlertLevel.Awake &&
+                (Machine.Current is MoveState || Machine.Current is ArriveState))
+            {
+                startingBed.Occupied = false;
+                Target = null;
+                Machine.ChangeState<ThinkState>();
+            }
+            if (!TryCatchOnContact() && !PauseForAttention(dt)) Machine.Tick(dt);
+            TryCatchOnContact(); // Include contact made by this frame's movement.
+        }
         var room = House.RoomAt(transform.position);
         if (room != null && room != CurrentRoom)
         {
@@ -150,16 +196,37 @@ public sealed partial class NpcBrain : MonoBehaviour
             transform.position = hit.position;
     }
 
-    private bool FacePoint(Vector3 point, float dt)
+    private bool FacePoint(Vector3 point, float dt) => FaceDirection(point - transform.position, dt, 4f);
+
+    private bool FaceDirection(Vector3 direction, float dt, float tolerance)
     {
-        var dir = point - transform.position; dir.y = 0f;
-        if (dir.sqrMagnitude < 0.0001f) return true;
-        var target = Quaternion.LookRotation(dir, Vector3.up);
+        direction.y = 0f;
+        if (direction.sqrMagnitude < 0.0001f) return true;
+        var target = Quaternion.LookRotation(direction, Vector3.up);
         transform.rotation = Quaternion.RotateTowards(transform.rotation, target, turnSpeed * dt);
-        return Quaternion.Angle(transform.rotation, target) < 4f;
+        return Quaternion.Angle(transform.rotation, target) <= tolerance;
     }
 
     // Moves towards point on the NavMesh; returns true when reached.
+    // Close to the current corner and the next one is in a straight, walkable line (no door in between): move on.
+    // Corners are reached within 1 cm, and a corner just off the walkable surface (the top of the stairs) or one
+    // re-added behind him by a repath made him circle it ("spinning at the top of the stairs").
+    private bool SkipPassedCorner()
+    {
+        if (cornerIndex + 1 >= corners.Count) return false;
+        var pos = transform.position;
+        var corner = corners[cornerIndex];
+        var next = corners[cornerIndex + 1];
+        var flat = corner - pos; flat.y = 0f;
+        if (flat.magnitude > cornerSkipDistance || Mathf.Abs(corner.y - pos.y) > 0.3f) return false;
+        if (House.DoorNear(corner, next) != null || House.DoorNear(pos, next) != null ||
+            House.DoorOnSegment(pos, next) != null) return false;
+        if (NavMesh.Raycast(pos, next, out _, NavMesh.AllAreas)) return false; // not a straight walk
+        if (!ClearBodySegment(pos, next)) return false;
+        cornerIndex++;
+        return true;
+    }
+
     private bool StepTowards(Vector3 point, float dt, float arriveDistance = 0.08f, float speed = -1f)
     {
         var pos = transform.position;
@@ -175,6 +242,7 @@ public sealed partial class NpcBrain : MonoBehaviour
                 if (Machine.Current is ChaseState) doorResume = 1;
                 else if (Machine.Current is SearchState) doorResume = 2;
                 else if (Machine.Current is InvestigateState) doorResume = 3;
+                else if (Machine.Current is CarryOutState) doorResume = CarryDoorResume;
                 Machine.ChangeState<DoorState>();
                 return false;
             }
@@ -226,11 +294,12 @@ public sealed partial class NpcBrain : MonoBehaviour
                 float slideAllowed = SweepAllowed(pos, slide, slideLength, out _);
                 var slid = pos + slide * (slideAllowed / slideLength);
                 if (NavMesh.SamplePosition(slid, out var slideHit, 0.12f, NavMesh.AllAreas) &&
-                    Mathf.Abs(slideHit.position.y - pos.y) < 0.25f)
+                    Mathf.Abs(slideHit.position.y - pos.y) < 0.25f &&
+                    (slideHit.position - slid).sqrMagnitude <= 0.035f * 0.035f &&
+                    ClearBodySegment(pos, slideHit.position))
                 {
-                    slid.y = slideHit.position.y;
-                    transform.position = slid;
-                    Speed = Vector3.Distance(pos, slid) / dt;
+                    transform.position = slideHit.position;
+                    Speed = Vector3.Distance(pos, slideHit.position) / dt;
                     return false;
                 }
             }
@@ -269,6 +338,13 @@ public sealed partial class NpcBrain : MonoBehaviour
     }
 
     private readonly Collider[] overlapHits = new Collider[32];
+
+    private bool ClearBodySegment(Vector3 from, Vector3 to)
+    {
+        var delta = to - from;
+        float distance = delta.magnitude;
+        return distance < 0.001f || SweepAllowed(from, delta, distance, out _) >= distance - 0.002f;
+    }
 
     private bool BodyOverlapsObstacle(Vector3 feet)
     {
@@ -325,10 +401,16 @@ public sealed partial class NpcBrain : MonoBehaviour
         return len;
     }
 
+    private Vector3 pathGoal;
+    private int pathRevision;
+    private bool PathStale => pathRevision != House.Revision;
+
     private bool BuildPath(Vector3 to)
     {
         corners.Clear();
         cornerIndex = 0;
+        pathGoal = to;
+        pathRevision = House.Revision;
         var from = transform.position;
         to = SpotGoal(to);
         if (House.TryGetStairRoute(from, to, out var entry, out var exit))
@@ -370,7 +452,8 @@ public sealed partial class NpcBrain : MonoBehaviour
         int myFloor = CurrentRoom != null ? CurrentRoom.Floor : 1;
         foreach (var spot in House.Spots)
         {
-            if (spot == null || spot == exclude || spot.Occupied || spot.Room == null) continue;
+            if (spot == null || spot == exclude || spot.Occupied || spot.Room == null || spot.ActivityId == "Sleep")
+                continue;
             if (sameRoomOnly && spot.Room != CurrentRoom) continue;
             if (spot.IsCoolingDown(simTime)) continue;
             float len = PathLength(here, spot.transform.position, out int doors);
@@ -430,6 +513,11 @@ public sealed partial class NpcBrain : MonoBehaviour
         {
             wait -= dt;
             if (wait > 0f) return;
+            if (Owner.WantsToSleep)
+            {
+                if (!Owner.TryResumeActivity(Owner.startingBed)) wait = 1f;
+                return;
+            }
             var spot = Owner.Choose(ChainNext, Previous);
             if (spot == null && ChainNext) spot = Owner.Choose(false, Previous);
             ChainNext = false;
@@ -464,6 +552,11 @@ public sealed partial class NpcBrain : MonoBehaviour
         public override void Tick(float dt)
         {
             var o = Owner;
+            if (o.PathStale && (o.Target == null || !o.BuildPath(o.Target.transform.position)))
+            {
+                o.AbortMovement();
+                return;
+            }
             if (o.cornerIndex >= o.corners.Count) { Machine.ChangeState<ArriveState>(); return; }
             // Door ahead? (current corner = link start, next corner = link end)
             if (o.cornerIndex < o.corners.Count)
@@ -480,6 +573,11 @@ public sealed partial class NpcBrain : MonoBehaviour
                 }
             }
 
+            if (o.SkipPassedCorner())
+            {
+                lastDistance = float.MaxValue; stuckTimer = 0f;
+                return;
+            }
             var target = o.corners[o.cornerIndex];
             if (o.StepTowards(target, dt, 0.01f))
             {
@@ -656,10 +754,10 @@ public sealed partial class NpcBrain : MonoBehaviour
                         o.AbortMovement();
                         return;
                     }
-                    o.searchRepathAt = 0f;
                     if (o.doorResume == 1) Machine.ChangeState<ChaseState>();
                     else if (o.doorResume == 2) Machine.ChangeState<SearchState>();
                     else if (o.doorResume == 3) Machine.ChangeState<InvestigateState>();
+                    else if (o.doorResume == CarryDoorResume) Machine.ChangeState<CarryOutState>();
                     else Machine.ChangeState<MoveState>();
                     break;
             }
@@ -693,25 +791,39 @@ public sealed partial class NpcBrain : MonoBehaviour
         {
             var o = Owner;
             timer += dt;
-            if (!o.StepTowards(o.Target.transform.position, dt, 0.08f))
+            bool goingToSleep = o.WantsToSleep && o.Target == o.startingBed;
+            var destination = goingToSleep ? o.SpotGoal(o.Target.transform.position) : o.Target.transform.position;
+            if (!o.StepTowards(destination, dt, 0.08f))
             {
                 if (timer > 4f) o.AbortMovement();
                 return;
             }
-            if (o.FacePoint(o.Target.LookTarget, dt))
-                Machine.ChangeState<PerformState>();
+            if (!o.FaceDirection(o.Target.FacingDirection, dt, 0f)) return;
+            if (goingToSleep) Machine.ChangeState<SleepState>();
+            else Machine.ChangeState<PerformState>();
         }
     }
 
     private sealed class PerformState : NpcState
     {
         private float remaining;
+        private Vector3 arrivalPosition;
+        private bool hasPosePlacement;
+        private ActivitySpot performedSpot;
+        private bool completed;
         public PerformState(NpcBrain o) : base(o) { }
         public override string Name => "Perform";
+        internal float SecondsRemaining => remaining;
 
         public override void Enter(State<NpcBrain> previous)
         {
             var o = Owner; var spot = o.Target;
+            performedSpot = spot;
+            completed = false;
+            arrivalPosition = o.transform.position;
+            hasPosePlacement = spot.HasAnimationSpot;
+            if (hasPosePlacement)
+                o.transform.position = spot.AnimationPosition;
             var r = spot.DurationRange;
             remaining = Mathf.Clamp(Mathf.Lerp(r.x, r.y, o.Rand()) * o.activityTimeScale,
                 Mathf.Min(o.minActivityTime, r.x), o.maxActivityTime);
@@ -720,12 +832,23 @@ public sealed partial class NpcBrain : MonoBehaviour
             o.Note($"starts {spot.Room.RoomId}/{spot.ActivityId} for {remaining:F0}s");
         }
 
+        public override void Exit(State<NpcBrain> next)
+        {
+            Owner.EndActivityPresentation(performedSpot, completed);
+            performedSpot = null;
+            // Return to walkable ground even when sight or noise interrupts the pose.
+            if (hasPosePlacement)
+                Owner.transform.position = arrivalPosition;
+            hasPosePlacement = false;
+        }
+
         public override void Tick(float dt)
         {
             var o = Owner; var spot = o.Target;
             foreach (var e in spot.Effects) o.needs.Restore(e.need, e.perSecond * dt);
             remaining -= dt;
             if (remaining > 0f) return;
+            completed = true;
             spot.Occupied = false;
             spot.MarkUsed(o.simTime);
             o.Remember(spot.Room);
@@ -741,15 +864,99 @@ public sealed partial class NpcBrain : MonoBehaviour
     private ActivitySpot pendingPrevious;
 
     // ---------------------------------------------------------------- debug
+    private float displayedNoise;
+    private float noiseVisibleUntil = float.NegativeInfinity;
+    private GUIStyle noisePanelLabel;
+    private GUIStyle noisePanelValue;
+    private GUIStyle noisePanelTitle;
+
+    private float NoiseAt(float time) => time < noiseVisibleUntil ? displayedNoise : 0f;
+
     private void OnGUI()
     {
+        if (showNoiseDebugPanel && !RaidMediaDebug.CoversRightHud) DrawNoiseDebugPanel();
         if (!showDebugHud) return;
-        GUI.Box(new Rect(10, 140, 520, 90),
+        GUI.Box(new Rect(10, 140, 520, 100),
             $"TEMP NPC  state {StateName}  room {(CurrentRoom != null ? CurrentRoom.RoomId : "-")}\n" +
             $"target {(Target != null ? Target.Room.RoomId + "/" + Target.ActivityId : "-")}  anim {AnimationKey}\n" +
+            $"alert {AlertLevel}  pickup noise {AccumulatedPickupNoise:F1}  hearing {CurrentHearingRange:F0} m\n" +
             $"{needs.Describe()}\n" +
             $"doors opened {DoorsOpened} closed {DoorsClosed} left open {DoorsLeftOpen}  heard {heard:F1}/{hearingThreshold:F1}");
     }
+
+    private void DrawNoiseDebugPanel()
+    {
+        const float margin = 12f;
+        const float rowHeight = 22f;
+        var safeArea = Screen.safeArea;
+        float width = Mathf.Min(268f, safeArea.width - 2f * margin);
+        if (width <= 2f * margin) return;
+
+        noisePanelLabel ??= new GUIStyle(GUI.skin.label) { fontSize = 13, alignment = TextAnchor.MiddleLeft };
+        noisePanelValue ??= new GUIStyle(noisePanelLabel) { fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleRight };
+        noisePanelTitle ??= new GUIStyle(noisePanelLabel) { fontStyle = FontStyle.Bold, fontSize = 15 };
+        float innerWidth = width - 2f * margin;
+        float top = Screen.height - safeArea.yMax + (safeArea.width < 660f ? 48f : margin);
+        var panel = new Rect(safeArea.xMax - width - margin, top, width, 178f);
+        GUI.Box(panel, GUIContent.none);
+        GUI.BeginGroup(panel);
+        GUI.Label(new Rect(margin, 7f, innerWidth, 24f), "소음 디버그", noisePanelTitle);
+        float now = Time.unscaledTime;
+        DrawNoiseRow("발생 소음", NoiseAt(now).ToString("0.###"), new Rect(margin, 32f, innerWidth, rowHeight));
+        DrawNoiseRow("NPC가 들은 소음", (now < noiseVisibleUntil ? LastPerceived : 0f).ToString("0.###"),
+            new Rect(margin, 54f, innerWidth, rowHeight));
+        DrawNoiseRow("누적 줍기 소음", $"{AccumulatedPickupNoise:0.##} / {SearchThreshold:0.##}",
+            new Rect(margin, 76f, innerWidth, rowHeight));
+
+        var bar = new Rect(margin, 102f, innerWidth, 6f);
+        var originalColor = GUI.color;
+        GUI.color = new Color(1f, 1f, 1f, 0.18f);
+        GUI.DrawTexture(bar, Texture2D.whiteTexture);
+        GUI.color = new Color(0.47f, 0.80f, 0.94f);
+        GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * Mathf.Clamp01(AccumulatedPickupNoise / SearchThreshold),
+            bar.height), Texture2D.whiteTexture);
+        GUI.color = new Color(1f, 0.75f, 0.36f);
+        float marker = bar.x + (bar.width - 2f) * AwakeThreshold / SearchThreshold;
+        GUI.DrawTexture(new Rect(marker, bar.y - 1f, 2f, bar.height + 2f), Texture2D.whiteTexture);
+        GUI.color = originalColor;
+
+        DrawNoiseRow("NPC 상태", $"{NoisePanelState} · {NoisePanelAlert}", new Rect(margin, 115f, innerWidth, rowHeight));
+        DrawNoiseRow("시야 의심도", $"{Suspicion:P0}", new Rect(margin, 140f, innerWidth, rowHeight));
+        GUI.EndGroup();
+    }
+
+    private void DrawNoiseRow(string label, string value, Rect row)
+    {
+        GUI.Label(row, label, noisePanelLabel);
+        GUI.Label(row, value, noisePanelValue);
+    }
+
+    private string NoisePanelState => Machine?.Current switch
+    {
+        SleepState => "수면",
+        _ when IsWatching => "의심",
+        _ when IsPausingForAttention => "소리 확인",
+        ThinkState => "대기",
+        MoveState or ArriveState when WantsToSleep && Target == startingBed => "침대 복귀",
+        MoveState => "이동",
+        DoorState => "문 통과",
+        ArriveState => "도착",
+        PerformState => "일상 행동",
+        InvestigateState => "소음 조사",
+        ChaseState => "추격",
+        SearchState => "수색",
+        HoldState => "붙잡음",
+        RecoverState => "회복",
+        _ => "준비"
+    };
+
+    private string NoisePanelAlert => AlertLevel switch
+    {
+        NpcAlertLevel.Awake => "기상",
+        NpcAlertLevel.Searching => "경계 수색",
+        NpcAlertLevel.Stirring => "뒤척임",
+        _ => "기상 전"
+    };
 
     // Dev diagnostics: where he got stuck, where he was heading and what was in the way (last 32).
     public readonly List<string> StuckReports = new List<string>();
@@ -781,11 +988,13 @@ public sealed partial class NpcBrain : MonoBehaviour
         if (doorResume == 1) Machine.ChangeState<ChaseState>();
         else if (doorResume == 2) Machine.ChangeState<SearchState>();
         else if (doorResume == 3) Machine.ChangeState<InvestigateState>();
+        else if (doorResume == CarryDoorResume) Machine.ChangeState<CarryOutState>();
         else Machine.ChangeState<ThinkState>();
     }
 
     private void OnDisable()
     {
+        EndActivityPresentation(Target, false);
         OnDisableHearing();
         if (Target != null) Target.Occupied = false;
         ReleaseCaughtPlayer();

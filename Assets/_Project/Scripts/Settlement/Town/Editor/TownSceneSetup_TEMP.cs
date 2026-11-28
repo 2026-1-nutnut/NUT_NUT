@@ -58,13 +58,6 @@ public static class TownSceneSetup_TEMP
         }
 
         var interactor = EnsureComponent<TownInteractor>(player);
-        var pickup = new SerializedObject(EnsureComponent<PlayerInteractor>(player));
-        pickup.FindProperty("externalInput").boolValue = true;
-        pickup.FindProperty("interactRadius").floatValue = 2f;
-        pickup.FindProperty("showDebugPrompt").boolValue = false;
-        pickup.ApplyModifiedProperties();
-        SetReference(interactor, "itemPickup", pickup.targetObject);
-
         var movement = EnsureComponent<TownPlayerTemp>(player);
         SetReference(movement, "cameraTransform", mainCamera.transform);
 

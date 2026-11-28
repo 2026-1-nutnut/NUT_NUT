@@ -1,22 +1,19 @@
 using UnityEngine;
 
-// Hearing: each NoiseBus event is judged on its own (nothing piles up). What he hears is
-//   loudness x distance falloff (1 - d / hearingRange) x 0.5 per wall/floor in between (or around through doorways).
-// At hearingThreshold or more he walks over to check; at runThreshold or more he runs. There he looks around,
-// chases if he sees the squirrel, otherwise goes back to what he was doing.
+// Hearing attenuates each event by distance and intervening walls/doors before deciding whether to investigate.
 public sealed partial class NpcBrain
 {
     [Header("Hearing")]
     [SerializeField, Min(0.5f), Tooltip("Noise beyond this distance is not heard at all.")]
     private float hearingRange = 14f;
+    [SerializeField, Min(0.5f), Tooltip("Maximum hearing distance after reaching the search phase.")]
+    private float searchHearingRange = 22f;
     [SerializeField, Min(0.01f), Tooltip("Heard loudness (after distance and walls) that makes him come and check.")]
     private float hearingThreshold = 1.5f;
     [SerializeField, Min(0.01f), Tooltip("Heard loudness that makes him run there instead of walking.")]
     private float runThreshold = 6f;
     [SerializeField, Range(0f, 1f), Tooltip("Loudness kept through each wall / floor in between.")]
     private float wallDamping = 0.5f;
-    [SerializeField, Range(0f, 1f), Tooltip("Hearing while asleep (fraction).")]
-    private float asleepHearing = 0.4f;
     [SerializeField, Min(0f), Tooltip("He walks to a point this far off the real noise (he only knows roughly where).")]
     private float hearingError = 0.6f;
     [SerializeField, Min(0.5f)] private float investigateLookTime = 3f;
@@ -28,10 +25,23 @@ public sealed partial class NpcBrain
     private bool hasNoise;     // a noise loud enough to react to is waiting
     private bool newNoise;     // InvestigateState should re-plan toward noisePosition
     private bool runToNoise;
+    private bool phaseSearchPending;
+    private bool preciseNoise;
+    private float queuedNoiseAt;
+    private float weakNoiseAt = float.NegativeInfinity;
+    private float weakNoiseLoudness;
+    private Vector3 weakNoisePosition;
+    private float listenUntil = float.NegativeInfinity;
+    private float soundWarningUntil = float.NegativeInfinity;
+    private bool priorityDistractionActive;
+    private Vector3 priorityDistractionGoal;
 
     public float HeardNoise => heard;
     public bool RunsToNoise => runToNoise;
     public float HearingThreshold => hearingThreshold;
+    public float RunThreshold => runThreshold;
+    public float CurrentHearingRange => AlertLevel == NpcAlertLevel.Searching
+        ? Mathf.Max(hearingRange, searchHearingRange) : hearingRange;
     public bool IsInvestigating => Machine?.Current is InvestigateState;
     public Vector3 NoisePosition => noisePosition;
     public int NoisesInvestigated { get; private set; }
@@ -42,29 +52,138 @@ public sealed partial class NpcBrain
 
     private void Hear(NoiseEvent e)
     {
-        if (Machine == null || e.Source == gameObject) return;
+        if (Machine?.Current == null || e.Source == gameObject) return;
+        if (priorityDistractionActive)
+        {
+            RecordPickupNoise(e.PickupAlertPoints);
+            return;
+        }
+        bool scoreOnly = e.Kind == NoiseBus.PickupComplete;
+        bool bark = e.Kind == NoiseBus.DogBark;
+        if (!scoreOnly)
+        {
+            LastPerceived = 0f;
+            if (showNoiseDebugPanel)
+            {
+                displayedNoise = Mathf.Max(0f, e.Loudness);
+                noiseVisibleUntil = Time.unscaledTime + e.Duration;
+            }
+        }
+        if (bark && IsSleeping)
+        {
+            AccumulatedPickupNoise = Mathf.Max(AccumulatedPickupNoise, AwakeThreshold);
+            if (AlertLevel < NpcAlertLevel.Awake) SetAlertLevel(NpcAlertLevel.Awake);
+            float loudness = Mathf.Max(0f, e.Loudness);
+            LastPerceived = loudness;
+            QueueNoise(e.Position, loudness, loudness >= runThreshold, precise: true);
+            BeginInvestigate();
+            return;
+        }
+
+        bool startsSearching = RecordPickupNoise(e.PickupAlertPoints);
+        if (!scoreOnly && TryWakeForBedroomNoise(e))
+        {
+            LastPerceived = Mathf.Max(0f, e.Loudness);
+            return;
+        }
+        if (startsSearching)
+        {
+            // The phase transition sends him to the pickup location once, even through walls.
+            QueueNoise(e.Position, 0f, false, precise: true);
+            phaseSearchPending = true;
+            return;
+        }
+        if (scoreOnly || phaseSearchPending || e.Loudness <= 0f || IsSleeping) return;
+
         var ear = transform.position + Vector3.up * 1.6f;
         float distance = Vector3.Distance(ear, e.Position);
-        if (distance >= hearingRange) return;
+        float range = CurrentHearingRange;
+        if (distance >= range) return;
         // Louder of: straight through the walls, or around through the doorways (closed doors damp it).
-        float straight = Falloff(distance) * Occlusion(ear, e.Position + Vector3.up * 0.15f);
-        float around = AroundLoudness(e.Position);
+        float straight = Falloff(distance, range) * Occlusion(ear, e.Position + Vector3.up * 0.15f);
+        float around = AroundLoudness(e.Position, range);
         float perceived = e.Loudness * Mathf.Max(straight, around);
+        // A steady appliance covers movement, but jumps, pickups and the dog's bark can still cut through.
+        if (ActivityCoversMovementNoise && e.Kind is ("Footstep" or "Climb") &&
+            e.Source != null && e.Source.TryGetComponent<PlayerNoiseEmitter>(out _))
+            perceived *= 0.5f;
         LastPerceived = perceived;
-        if (Posture == NpcPosture.Lie && Machine.Current is PerformState) perceived *= asleepHearing;
-        if (perceived < hearingThreshold) return;
-        // While already reacting, only a louder noise redirects him.
-        if (hasNoise && perceived < heard) return;
+        if (perceived < hearingThreshold * 0.5f) return;
+        if (perceived < hearingThreshold)
+        {
+            var oldDirection = Vector3.ProjectOnPlane(weakNoisePosition - transform.position, Vector3.up);
+            var newDirection = Vector3.ProjectOnPlane(e.Position - transform.position, Vector3.up);
+            bool repeated = simTime - weakNoiseAt <= 1.15f &&
+                Mathf.Abs(e.Position.y - weakNoisePosition.y) <= 0.9f &&
+                (e.Position - weakNoisePosition).sqrMagnitude <= 9f &&
+                (oldDirection.sqrMagnitude < 0.16f || newDirection.sqrMagnitude < 0.16f ||
+                 Vector3.Dot(oldDirection.normalized, newDirection.normalized) >= 0.7f);
+            if (!repeated)
+            {
+                weakNoiseAt = simTime;
+                weakNoiseLoudness = perceived;
+                weakNoisePosition = e.Position;
+                if (CanPauseForAttention && !hasNoise && !IsWatching)
+                {
+                    listenUntil = simTime + 0.65f;
+                    soundWarningUntil = listenUntil;
+                    PlayThreatCue(noticeCue, 0.4f);
+                }
+                return;
+            }
+            perceived += weakNoiseLoudness;
+        }
+        weakNoiseAt = float.NegativeInfinity;
+        listenUntil = float.NegativeInfinity;
+        if ((bark || e.Kind == "Pickup") && hasNoise && IsInvestigating &&
+            (!bark || preciseNoise) &&
+            (e.Position - noisePosition).sqrMagnitude < 0.04f)
+        {
+            queuedNoiseAt = simTime;
+            heard = Mathf.Max(heard, perceived);
+            runToNoise |= perceived >= runThreshold;
+            return;
+        }
+        if (hasNoise && simTime - queuedNoiseAt <= 1.25f && perceived < heard) return;
+        QueueNoise(e.Position, perceived, perceived >= runThreshold, precise: bark);
+    }
+
+    private void QueueNoise(Vector3 position, float perceived, bool run, bool precise = false)
+    {
         heard = perceived;
-        runToNoise = runToNoise && hasNoise || perceived >= runThreshold;
-        noisePosition = e.Position;
+        runToNoise = run;
+        noisePosition = position;
+        preciseNoise = precise;
         hasNoise = true;
         newNoise = true;
+        queuedNoiseAt = simTime;
+    }
+
+    private void ClearInvestigationNoise()
+    {
+        heard = 0f;
+        hasNoise = false;
+        runToNoise = false;
+        newNoise = false;
+        weakNoiseAt = float.NegativeInfinity;
+        listenUntil = float.NegativeInfinity;
+    }
+
+    private bool CanPauseForAttention => Posture == NpcPosture.Stand &&
+        Machine?.Current is ThinkState or MoveState or ArriveState or PerformState;
+
+    internal bool IsPausingForAttention => CanPauseForAttention && (IsWatching || simTime < listenUntil);
+
+    private bool PauseForAttention(float dt)
+    {
+        if (!IsPausingForAttention) return false;
+        if (!IsWatching) FacePoint(weakNoisePosition, dt);
+        return true;
     }
 
     public float LastPerceived { get; private set; }
 
-    private float Falloff(float distance) => Mathf.Clamp01(1f - distance / hearingRange);
+    private static float Falloff(float distance, float range) => Mathf.Clamp01(1f - distance / range);
 
     private readonly float[] wallDistances = new float[32];
     private UnityEngine.AI.NavMeshPath hearingPath;
@@ -97,7 +216,7 @@ public sealed partial class NpcBrain
         return Mathf.Pow(wallDamping, Mathf.Min(walls, 4));
     }
 
-    private float AroundLoudness(Vector3 noise)
+    private float AroundLoudness(Vector3 noise, float range)
     {
         if (House == null) return 0f;
         if (!UnityEngine.AI.NavMesh.SamplePosition(noise, out var hit, 1.2f, UnityEngine.AI.NavMesh.AllAreas)) return 0f;
@@ -113,16 +232,23 @@ public sealed partial class NpcBrain
             var door = House.DoorNear(c[i - 1], c[i]);
             if (door != null && !door.IsOpen) closed++;
         }
-        if (length >= hearingRange) return 0f;
-        return Falloff(length) * Mathf.Pow(wallDamping, closed);
+        if (length >= range) return 0f;
+        return Falloff(length, range) * Mathf.Pow(wallDamping, closed);
     }
 
-    private void UpdateHearing(float dt)
+    private void UpdateHearing()
     {
-        if (!hasNoise) return;
+        if (IsSleeping || !hasNoise) return;
         var current = Machine.Current;
-        if (current is ChaseState || current is AttackState || current is HoldState || current is RecoverState) return;
+        if (current is ChaseState || current is HoldState || current is RecoverState) return;
+        if (current is DoorState && doorResume == 1 && simTime - lastSeenAt < lostSightDelay) return;
         if (current is InvestigateState) return; // it follows newNoise itself
+        if (!phaseSearchPending && simTime - queuedNoiseAt > 2f &&
+            !(current is DoorState && doorResume == 3))
+        {
+            ClearInvestigationNoise();
+            return;
+        }
         if (current is DoorState)
         {
             doorResume = 3;
@@ -131,11 +257,44 @@ public sealed partial class NpcBrain
         BeginInvestigate();
     }
 
+    private bool TryGetPriorityDistraction(out Vector3 position) =>
+        RaidUtilityDecoy.TryGetPriorityDistraction(this, out position) ||
+        PlacedInteriorItem.TryGetJackDistraction(this, out position);
+
+    private bool TickPriorityDistraction(float dt)
+    {
+        if (TryGetPriorityDistraction(out var position))
+        {
+            if (!priorityDistractionActive || priorityDistractionGoal != position)
+            {
+                priorityDistractionActive = true;
+                priorityDistractionGoal = position;
+                seesSquirrel = false;
+                visibility = 0f;
+                if (IsSleeping) SetAlertLevel(NpcAlertLevel.Awake);
+                phaseSearchPending = false;
+                QueueNoise(position, Mathf.Max(runThreshold, hearingThreshold), true, precise: true);
+                BeginInvestigate();
+            }
+            Machine.Tick(dt);
+            return true;
+        }
+        if (priorityDistractionActive)
+        {
+            priorityDistractionActive = false;
+            ResumeDailyLife();
+        }
+        return false;
+    }
+
     private void BeginInvestigate()
     {
         ReleaseActivity();
         NoisesInvestigated++;
-        Note($"heard a noise ({heard:F1}), {(runToNoise ? "running" : "going")} to check");
+        soundWarningUntil = simTime + 0.55f;
+        PlayThreatCue(noticeCue, 0.4f);
+        Note(phaseSearchPending ? "searching the pickup location" :
+            $"heard a noise ({heard:F1}), {(runToNoise ? "running" : "going")} to check");
         doorResume = 3;
         Machine.ChangeState<InvestigateState>();
     }
@@ -143,13 +302,17 @@ public sealed partial class NpcBrain
     private Vector3 GuessNoiseSpot()
     {
         var offset = Random.insideUnitCircle * hearingError;
-        return noisePosition + new Vector3(offset.x, 0f, offset.y);
+        Vector3 estimated = noisePosition + new Vector3(offset.x, 0f, offset.y);
+        var room = House.RoomAt(noisePosition + Vector3.up * 0.1f);
+        return room == null || room.Contains(estimated + Vector3.up * 0.1f) ? estimated : noisePosition;
     }
 
     private sealed class InvestigateState : NpcState
     {
         private float lookTime;
         private bool arrived;
+        private bool replanAfterDoor;
+        private Vector3 destination;
         public InvestigateState(NpcBrain owner) : base(owner) { }
         public override string Name => "Investigate";
 
@@ -160,27 +323,31 @@ public sealed partial class NpcBrain
             arrived = false;
             o.hasLookBase = false;
             o.doorResume = 3;
-            if (!(previous is DoorState)) o.newNoise = true; // plan a path on the first tick
+            replanAfterDoor = previous is DoorState;
+            if (!replanAfterDoor) o.newNoise = true;
             o.SetAnimation("Walk", NpcPosture.Stand);
         }
 
         public override void Tick(float dt)
         {
             var o = Owner;
-            if (o.newNoise)
+            if (o.newNoise || replanAfterDoor)
             {
-                o.newNoise = false;
-                var guess = o.GuessNoiseSpot();
-                if (o.BuildThreatPath(guess) || o.BuildThreatPath(o.noisePosition))
+                if (o.newNoise)
                 {
-                    arrived = false;
-                    lookTime = 0f;
-                    o.hasLookBase = false;
+                    o.newNoise = false;
+                    o.phaseSearchPending = false;
+                    destination = o.preciseNoise ? o.noisePosition : o.GuessNoiseSpot();
                 }
-                else if (!arrived && o.corners.Count == 0)
+                replanAfterDoor = false;
+                arrived = !o.BuildThreatPath(destination);
+                if (arrived && destination != o.noisePosition)
                 {
-                    arrived = true; // cannot reach it: look from here
+                    destination = o.noisePosition;
+                    arrived = !o.BuildThreatPath(destination);
                 }
+                lookTime = 0f;
+                o.hasLookBase = false;
             }
             if (!arrived)
             {
@@ -195,10 +362,7 @@ public sealed partial class NpcBrain
             o.SetAnimation("LookAround", NpcPosture.Stand);
             lookTime += dt;
             o.LookAround(lookTime, 75f, 1.8f, o.noisePosition - o.transform.position, dt);
-            if (lookTime < o.investigateLookTime) return;
-            o.hasNoise = false;
-            o.heard = 0f;
-            o.runToNoise = false;
+            if (o.priorityDistractionActive || lookTime < o.investigateLookTime) return;
             o.Note("found nothing, going back");
             o.ResumeDailyLife();
         }

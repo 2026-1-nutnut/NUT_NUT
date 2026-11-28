@@ -21,7 +21,17 @@ public sealed class ItemWorldLabel_TEMP : MonoBehaviour
         var camera = Camera.main;
         if (camera == null || worldItem == null || worldItem.Item == null) return;
         if (inventoryToggle != null && inventoryToggle.IsVisible) return;
-        var point = camera.WorldToScreenPoint(transform.position + offset);
+        var pile = GetComponentInParent<ItemPickupPile_TEMP>();
+        var droppedStack = GetComponentInParent<DroppedItemStack>();
+        string quantity = string.Empty;
+        if (droppedStack != null) quantity = $" × {droppedStack.Remaining}";
+        else if (pile != null) quantity = $" × {pile.Remaining}";
+        Draw(camera, transform.position + offset, worldItem.Item.displayName + quantity, font, ref style);
+    }
+
+    internal static void Draw(Camera camera, Vector3 anchor, string label, Font font, ref GUIStyle style)
+    {
+        var point = camera.WorldToScreenPoint(anchor);
         if (point.z <= 0f) return;
         if (style == null)
         {
@@ -31,12 +41,7 @@ public sealed class ItemWorldLabel_TEMP : MonoBehaviour
             style.alignment = TextAnchor.MiddleCenter;
             style.normal.textColor = new Color(0.23f, 0.19f, 0.14f);
         }
-        var pile = GetComponentInParent<ItemPickupPile_TEMP>();
-        var droppedStack = GetComponentInParent<DroppedItemStack>();
-        string quantity = string.Empty;
-        if (droppedStack != null) quantity = $" × {droppedStack.Remaining}";
-        else if (pile != null) quantity = $" × {pile.Remaining}";
-        var content = new GUIContent(worldItem.Item.displayName + quantity);
+        var content = new GUIContent(label);
         var size = style.CalcSize(content) + new Vector2(16f, 8f);
         var area = new Rect(point.x - size.x * 0.5f, Screen.height - point.y - size.y, size.x, size.y);
         if (area.xMin < 6f || area.xMax > Screen.width - 6f || area.yMin < 6f || area.yMax > Screen.height - 6f) return;

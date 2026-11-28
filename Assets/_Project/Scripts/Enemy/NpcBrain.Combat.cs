@@ -13,6 +13,7 @@ public sealed partial class NpcBrain
     private float proximitySense = 1.2f;
     [SerializeField, Min(0.1f), Tooltip("Seconds of looking straight at it to be sure at max range (~3x faster up close; slower at the edge of view).")]
     private float noticeTime = 1.0f;
+    [SerializeField] private AudioClip noticeCue;
     [SerializeField, Min(0f), Tooltip("After catching and throwing the squirrel he calms down this long: only reacts to it right in front of him.")]
     private float postCatchCalm = 8f;
 
@@ -20,39 +21,31 @@ public sealed partial class NpcBrain
     private bool sightByProximity;
     private float calmUntil = float.NegativeInfinity;
     [SerializeField, Min(0.1f)] private float lostSightDelay = 1.5f;
-    [SerializeField, Min(0.5f), Tooltip("Look around at the last seen spot this long, then go back to the interrupted activity.")]
-    private float searchDuration = 3.5f;
-    [SerializeField, Min(0f), Tooltip("Only walk to the last seen spot when it is this close; otherwise look around in place.")]
-    private float searchWalkRange = 4f;
-    [Header("Chase and attack")]
+    [SerializeField, Min(0.5f), Tooltip("Time to check nearby spots after reaching the last sighting.")]
+    private float searchDuration = 5f;
+    [SerializeField, Min(0.5f)] private float searchApproachTime = 6f;
+    [SerializeField, Min(0f), Tooltip("Range of the follow-up search around the last sighting.")]
+    private float searchWalkRange = 3.5f;
+    [Header("Chase and contact capture")]
     [SerializeField, Min(0.1f)] private float chaseSpeed = 2.8f;
-    [Tooltip("Start a grab when the (predicted) squirrel is this close horizontally.")]
-    [SerializeField, Min(0.2f)] private float attackRange = 2.0f;
-    [Tooltip("Highest point above his feet he can snatch from (a squirrel mid-jump or on a shelf).")]
+    [Tooltip("Highest point above his feet he can follow on furniture or mid-jump.")]
     [SerializeField, Min(0.5f)] private float grabMaxHeight = 2.1f;
-    [Tooltip("Radius of the grab zone around his reaching hand / in front of his chest.")]
-    [SerializeField, Min(0.05f)] private float grabRadius = 0.5f;
-    [SerializeField, Min(0.02f)] private float grabWindup = 0.15f;
-    [SerializeField, Min(0.05f)] private float grabStrike = 0.35f;
-    [SerializeField, Min(0.1f)] private float attackDuration = 0.75f;
-    [SerializeField, Min(0f)] private float attackCooldown = 0.4f;
-    [Tooltip("Forward lunge speed during the strike.")]
-    [SerializeField, Min(0f)] private float lungeSpeed = 3.4f;
-    [Tooltip("Seconds ahead he aims, from the squirrel's current velocity.")]
-    [SerializeField, Range(0f, 0.8f)] private float leadTime = 0.3f;
+    [SerializeField, Min(0f), Tooltip("Small tolerance around the NPC body capsule for contact capture.")]
+    private float contactPadding = 0.02f;
 
     private PlayerCaptureResponse capture;
+    private CharacterController squirrelCollider;
     private NpcAnimatorBridge animationBridge;
     private readonly RaycastHit[] sightHits = new RaycastHit[64];
+    private readonly Collider[] grabHits = new Collider[32];
     private Vector3 lastSeenPosition;
+    private Vector3 lastSeenDirection;
     private float visibility;
     private float lastSeenAt = float.NegativeInfinity;
-    private float nextAttackAt;
-    private float searchUntil;
-    private float searchRepathAt;
-    private int searchPoint;
     private int doorResume;
     private bool seesSquirrel;
+    private bool visualNoticeShown;
+    private float spottedUntil = float.NegativeInfinity;
     private ActivitySpot interruptedSpot; // what he was doing (or walking to) when he spotted the squirrel
 
     public bool SeesSquirrel => seesSquirrel;
@@ -60,10 +53,6 @@ public sealed partial class NpcBrain
     public Vector3 LastSeenPosition => lastSeenPosition;
     public Vector3 SquirrelPosition => capture != null ? capture.BodyPosition :
         squirrel != null ? squirrel.transform.position : transform.position;
-    public float AttackProgress { get; private set; }
-    // 0..1 how far the grab is extended (bridge drives the arm / crouch from it).
-    public float GrabReach { get; private set; }
-    public Vector3 GrabTarget { get; private set; }
     public Vector3 SquirrelVelocity => squirrelVelocity;
 
     private Vector3 squirrelVelocity;
@@ -84,65 +73,43 @@ public sealed partial class NpcBrain
         hasSquirrelSample = true;
     }
 
-    private Vector3 PredictedSquirrel(float ahead)
+    // The NPC has no physics body collider. Query the body dimensions used for navigation,
+    // independently of the animated hand, facing direction and sight buildup.
+    private bool TryCatchOnContact()
     {
-        var v = squirrelVelocity;
-        var p = SquirrelPosition + v * ahead;
-        // don't predict through the floor
-        if (p.y < transform.position.y + 0.05f) p.y = transform.position.y + 0.05f;
-        return p;
+        if (!CanCatchSquirrel() || squirrelCollider == null || !squirrelCollider.enabled) return false;
+        float radius = Mathf.Max(0.1f, House.AgentRadius);
+        var bottom = transform.position + Vector3.up * radius;
+        var top = transform.position + Vector3.up * Mathf.Max(radius, House.AgentHeight - radius);
+        int count = Physics.OverlapCapsuleNonAlloc(bottom, top, radius + contactPadding, grabHits,
+            Physics.AllLayers, QueryTriggerInteraction.Ignore);
+        bool touching = false;
+        for (int i = 0; i < count; i++)
+            if (grabHits[i] == squirrelCollider) { touching = true; break; }
+        if (!touching) return false;
+
+        var bodyPoint = transform.position + Vector3.up * Mathf.Clamp(
+            SquirrelPosition.y - transform.position.y, radius, Mathf.Max(radius, House.AgentHeight - radius));
+        return ClearSight(bodyPoint, SquirrelPosition) && CompleteCatch();
     }
 
-    // Height window + horizontal reach only (cheap). CanReachNow adds the "nothing in the way" checks.
-    private bool InGrabWindow(Vector3 target, float horizontalRange)
+    private bool CanCatchSquirrel() => !IsSleeping && capture != null && capture.CanBeCaught &&
+        Machine.Current is not HoldState && OccupiedUtilityBox is not { IsOpenForGrab: false } &&
+        !TryGetPriorityDistraction(out _);
+
+    private bool CompleteCatch()
     {
-        var local = target - transform.position;
-        if (local.y < -0.3f || local.y > grabMaxHeight) return false;
-        return new Vector2(local.x, local.z).magnitude <= horizontalRange;
+        if (!CanCatchSquirrel() || !capture.TryCatch(this)) return false;
+        ReleaseActivity();
+        Machine.ChangeState<HoldState>();
+        RaiseCaught();
+        RaiseGrabMoment(GrabMoment.Caught, SquirrelPosition);
+        return true;
     }
 
-    // Arm can get there: a clear line from the chest, or (crouching) from low in front of him - under a table.
-    private bool ClearReach(Vector3 target)
-    {
-        var chest = transform.position + Vector3.up * 1.2f;
-        if (ClearSight(chest, target)) return true;
-        var low = transform.position + Vector3.up * 0.45f + transform.forward * 0.25f;
-        return ClearSight(low, target);
-    }
-
-    private float reachCheckAt = float.NegativeInfinity;
-    private bool reachCheckResult;
-    private NavMeshPath reachPath;
-
-    // Only lunge when he can actually get his hand on it from about here: a clear reach AND no detour around
-    // furniture (walking distance to below the squirrel close to the straight distance). Otherwise keep
-    // chasing so the path takes him around the sofa / table instead of grabbing at air from behind it.
-    private bool CanReachNow(Vector3 target)
-    {
-        if (!InGrabWindow(target, attackRange)) return false;
-        if (simTime - reachCheckAt < 0.15f) return reachCheckResult;
-        reachCheckAt = simTime;
-        reachCheckResult = false;
-        if (!ClearReach(target)) return false;
-        var flat = target - transform.position;
-        flat.y = 0f;
-        if (flat.magnitude <= 0.9f) return reachCheckResult = true; // right in front of him
-        if (!NavMesh.SamplePosition(new Vector3(target.x, transform.position.y, target.z), out var ground, 0.6f, NavMesh.AllAreas) ||
-            Mathf.Abs(ground.position.y - transform.position.y) > 0.3f)
-            return reachCheckResult = true; // on furniture / no floor right under it: reach from where he stands
-        if (reachPath == null) reachPath = new NavMeshPath();
-        if (!NavMesh.CalculatePath(transform.position, ground.position, NavMesh.AllAreas, reachPath) ||
-            reachPath.status != NavMeshPathStatus.PathComplete) return false;
-        float walk = 0f;
-        var c = reachPath.corners;
-        for (int i = 1; i < c.Length; i++) walk += Vector3.Distance(c[i - 1], c[i]);
-        return reachCheckResult = walk <= attackRange + 0.6f && walk <= flat.magnitude * 1.35f + 0.3f;
-    }
-    public bool IsGrabbing => Machine?.Current is AttackState;
-    public bool IsHolding => Machine?.Current is HoldState;
-    public bool IsSeated => Machine?.Current is PerformState && Posture == NpcPosture.Sit;
-    public Vector3 SeatPosition => Target != null ? Target.SeatPosition : transform.position;
-    public bool HasSeat => IsSeated && Target != null && Target.HasSeat;
+    public bool IsHolding => Machine?.Current is HoldState or CarryOutState || IsCarryingDefeatedPlayer;
+    private bool IsCarryingDefeatedPlayer => capture != null && capture.Captor == this && capture.RemainingLives == 0;
+    private const int CarryDoorResume = 4;
     public Vector3 CatchHandPosition => animationBridge != null ? animationBridge.HandPosition :
         transform.position + transform.forward * 0.6f + Vector3.up;
 
@@ -151,10 +118,18 @@ public sealed partial class NpcBrain
         animationBridge = GetComponent<NpcAnimatorBridge>();
         Machine.Register(new ChaseState(this));
         Machine.Register(new SearchState(this));
-        Machine.Register(new AttackState(this));
         Machine.Register(new HoldState(this));
+        Machine.Register(new CarryOutState(this));
         Machine.Register(new RecoverState(this));
         Machine.Register(new InvestigateState(this));
+    }
+
+    private void BindSquirrel(PlayerController player)
+    {
+        squirrel = player;
+        squirrelCollider = player.GetComponent<CharacterController>();
+        capture = player.GetComponent<PlayerCaptureResponse>();
+        if (capture == null) capture = player.gameObject.AddComponent<PlayerCaptureResponse>();
     }
 
     private void UpdateAwareness(float dt)
@@ -162,16 +137,26 @@ public sealed partial class NpcBrain
         if (squirrel == null)
             squirrel = FindFirstObjectByType<PlayerController>();
         if (squirrel == null || !squirrel.isActiveAndEnabled) return;
-        if (capture == null) capture = squirrel.GetComponent<PlayerCaptureResponse>();
-        if (capture == null) capture = squirrel.gameObject.AddComponent<PlayerCaptureResponse>();
+        if (capture == null) BindSquirrel(squirrel);
         TrackSquirrel(dt);
 
+        // Going into a hiding spot in full view (or mid-chase) does not hide it from him.
+        var box = OccupiedUtilityBox;
+        bool hidden = HidingSpot.IsHidden(SquirrelPosition);
+        if (box != null)
+            sawSquirrelHide = hidden && box.WasSeenEnteringBy(this);
+        else if (hidden && !SquirrelHidden)
+            sawSquirrelHide = seesSquirrel && (visibility >= 0.6f || Machine.Current is ChaseState);
+        if (!hidden) sawSquirrelHide = false;
+        SquirrelHidden = hidden;
+
         // Asleep: sees nothing.
-        bool asleep = Posture == NpcPosture.Lie && Machine.Current is PerformState;
-        seesSquirrel = !asleep && capture.CanBeCaught && CanSeeSquirrel();
+        seesSquirrel = !IsSleeping && capture.CanBeCaught && CanSeeSquirrel(box);
         if (seesSquirrel)
         {
             lastSeenPosition = squirrel.transform.position;
+            var movement = Vector3.ProjectOnPlane(squirrelVelocity, Vector3.up);
+            if (movement.sqrMagnitude > 0.25f) lastSeenDirection = movement.normalized;
             lastSeenAt = simTime;
             // Close up he is sure faster; far away it takes a moment. The edge of his view and his back are slow.
             float distance = Vector3.Distance(transform.position, SquirrelPosition);
@@ -182,14 +167,24 @@ public sealed partial class NpcBrain
             // Half-noticed and in front of him: he stops and turns to look first (a warning for the player).
             // Never spins round for something only "felt" behind him.
             if (visibility < 1f && !sightByProximity && Posture == NpcPosture.Stand && !(Machine.Current is DoorState) &&
-                !(Machine.Current is ChaseState) && !(Machine.Current is AttackState) && !(Machine.Current is HoldState))
+                !(Machine.Current is ChaseState) && !(Machine.Current is HoldState))
                 FacePoint(SquirrelPosition, dt);
         }
         else visibility = Mathf.MoveTowards(visibility, 0f, dt / 1.2f);
 
-        if (Machine.Current is AttackState || Machine.Current is HoldState || Machine.Current is RecoverState)
+        if (visibility < 0.12f) visualNoticeShown = false;
+        if (Machine.Current is HoldState || Machine.Current is RecoverState)
             return;
-        if (!seesSquirrel || visibility < 1f || Machine.Current is ChaseState) return;
+        if (!seesSquirrel || Machine.Current is ChaseState ||
+            (Machine.Current is DoorState && doorResume == 1)) return;
+        if (!visualNoticeShown && visibility >= 0.22f)
+        {
+            visualNoticeShown = true;
+            PlayThreatCue(noticeCue, 0.55f);
+        }
+        if (visibility < 1f) return;
+        spottedUntil = simTime + 0.55f;
+        if (!phaseSearchPending) ClearInvestigationNoise();
         if (Machine.Current is DoorState)
         {
             doorResume = 1;
@@ -200,8 +195,32 @@ public sealed partial class NpcBrain
         Machine.ChangeState<ChaseState>();
     }
 
-    private bool CanSeeSquirrel()
+    private bool IsWatching => visualNoticeShown && seesSquirrel && visibility < 1f &&
+        Machine?.Current is not (ChaseState or HoldState or RecoverState or DoorState);
+
+    private void PlayThreatCue(AudioClip cue, float volume)
     {
+        if (cue != null && Application.isPlaying) AudioSource.PlayClipAtPoint(cue, transform.position, volume);
+    }
+
+    private RaidUtilityHideBox OccupiedUtilityBox => RaidUtilityItems.Current?.GetOccupiedBox(squirrel);
+
+    internal bool CanWitnessBoxEntry(PlayerController entering)
+    {
+        if (squirrel != entering || capture == null || !capture.CanBeCaught || IsSleeping ||
+            (visibility < 1f && Machine?.Current is not ChaseState))
+            return false;
+        return CanSeeSquirrel(null, directSightOnly: true);
+    }
+
+    private bool CanSeeSquirrel(RaidUtilityHideBox box, bool directSightOnly = false)
+    {
+        if (box != null && !box.IsOpenForGrab)
+        {
+            sightByProximity = false;
+            sightGain = 1f;
+            return box.WasSeenEnteringBy(this);
+        }
         Vector3 eye = animationBridge != null ? animationBridge.EyePosition :
             transform.position + Vector3.up * 1.55f;
         Vector3 target = SquirrelPosition;
@@ -212,12 +231,23 @@ public sealed partial class NpcBrain
         bool calm = simTime < calmUntil;
         if (calm) range = Mathf.Min(range, 5f); // just let it go: only something right in front of him
         if (delta.sqrMagnitude > range * range) return false;
+        // He watched it dive under the furniture: he knows where it is even though the table top is in the way.
+        if (!directSightOnly && SquirrelHidden && sawSquirrelHide && !calm)
+        {
+            sightByProximity = false;
+            sightGain = 1f;
+            return true;
+        }
+        // Hidden under furniture: invisible unless he saw it go in, or it moves right next to him.
+        if (!directSightOnly && SquirrelHidden && !sawSquirrelHide &&
+            (flat.sqrMagnitude > hiddenRevealDistance * hiddenRevealDistance || squirrelVelocity.magnitude < 0.5f))
+            return false;
         float halfAngle = calm ? 35f : sightAngle * 0.5f;
         sightByProximity = false;
         if (angle > halfAngle)
         {
             // Outside his view: only a squirrel moving right next to him is felt (never while calming down).
-            if (calm || flat.sqrMagnitude > proximitySense * proximitySense || squirrelVelocity.magnitude < 1f)
+            if (directSightOnly || calm || flat.sqrMagnitude > proximitySense * proximitySense || squirrelVelocity.magnitude < 1f)
                 return false;
             sightByProximity = true;
         }
@@ -280,25 +310,59 @@ public sealed partial class NpcBrain
     private void ResumeDailyLife()
     {
         visibility = 0f;
+        visualNoticeShown = false;
+        lastSeenDirection = Vector3.zero;
         doorResume = 0;
-        heard = 0f;
-        hasNoise = false;
-        runToNoise = false;
-        var spot = interruptedSpot;
+        if (!phaseSearchPending) ClearInvestigationNoise();
+        var spot = WantsToSleep ? startingBed : interruptedSpot;
         interruptedSpot = null;
-        if (spot != null && !spot.Occupied && BuildPath(spot.transform.position))
-        {
-            Target = spot;
-            spot.Occupied = true;
-            Note($"back to {spot.Room.RoomId}/{spot.ActivityId}");
-            Machine.ChangeState<MoveState>();
-            return;
-        }
-        Machine.ChangeState<ThinkState>();
+        if ((!WantsToSleep && spot == startingBed) || !TryResumeActivity(spot))
+            Machine.ChangeState<ThinkState>();
     }
 
-    private bool BuildThreatPath(Vector3 position)
+    private bool TryResumeActivity(ActivitySpot spot)
     {
+        if (spot == null || spot.Occupied || !BuildPath(spot.transform.position)) return false;
+
+        Target = spot;
+        spot.Occupied = true;
+        Note($"back to {spot.Room.RoomId}/{spot.ActivityId}");
+        Machine.ChangeState<MoveState>();
+        return true;
+    }
+
+    // A squirrel under a table sits on an island of NavMesh (or none): walk to the closest reachable floor around
+    // it instead, close enough to reach in.
+    private bool BuildEdgePath(Vector3 position)
+    {
+        if (edgePath == null) edgePath = new NavMeshPath();
+        Vector3 best = default;
+        float bestLength = float.PositiveInfinity;
+        foreach (float radius in new[] { 0.9f, 1.3f, 1.7f })
+        {
+            for (int i = 0; i < 12; i++)
+            {
+                float a = i * Mathf.PI / 6f;
+                var probe = position + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * radius;
+                if (!NavMesh.SamplePosition(probe, out var hit, 0.35f, NavMesh.AllAreas) ||
+                    Mathf.Abs(hit.position.y - position.y) > 0.4f) continue;
+                if (!NavMesh.CalculatePath(transform.position, hit.position, NavMesh.AllAreas, edgePath) ||
+                    edgePath.status != NavMeshPathStatus.PathComplete) continue;
+                float length = 0f;
+                var c = edgePath.corners;
+                for (int k = 1; k < c.Length; k++) length += Vector3.Distance(c[k - 1], c[k]);
+                if (length < bestLength) { bestLength = length; best = hit.position; }
+            }
+            if (!float.IsPositiveInfinity(bestLength)) break; // prefer the closest ring
+        }
+        return !float.IsPositiveInfinity(bestLength) && BuildPath(best);
+    }
+
+    private NavMeshPath edgePath;
+
+    private bool BuildThreatPath(Vector3 position, bool allowHiddenEdge = true)
+    {
+        if (allowHiddenEdge && SquirrelHidden && OccupiedUtilityBox == null && BuildEdgePath(position)) return true;
         if (NavMesh.SamplePosition(position, out var destination, 0.8f, NavMesh.AllAreas) &&
             Mathf.Abs(destination.position.y - position.y) <= 0.7f)
             return BuildPath(destination.position);
@@ -313,6 +377,7 @@ public sealed partial class NpcBrain
 
     private bool FollowThreatPath(float dt, float speed, int resume)
     {
+        if (resume != 1 && resume != CarryDoorResume && PathStale && !BuildThreatPath(pathGoal)) return true;
         if (cornerIndex >= corners.Count) return true;
         var from = cornerIndex > 0 ? corners[cornerIndex - 1] : transform.position;
         var door = House.DoorNear(from, corners[cornerIndex]);
@@ -325,24 +390,43 @@ public sealed partial class NpcBrain
             Machine.ChangeState<DoorState>();
             return false;
         }
+        if (SkipPassedCorner()) return cornerIndex >= corners.Count;
         if (StepTowards(corners[cornerIndex], dt, 0.01f, speed)) cornerIndex++;
         return cornerIndex >= corners.Count;
     }
 
     private void BeginSearch()
     {
-        searchUntil = simTime + searchDuration;
-        searchRepathAt = 0f;
-        searchPoint = 0;
         doorResume = 2;
         Machine.ChangeState<SearchState>();
     }
 
-    private void ReleaseCaughtPlayer()
+    // ---- Grab feedback hooks (GrabFeedback turns these into hit-stop, shake, slow motion, warnings).
+    public enum GrabMoment { Windup, Caught, Thrown, NearMiss, Missed }
+
+    // npc, moment, world point (grab target / squirrel)
+    public static event System.Action<NpcBrain, GrabMoment, Vector3> GrabMomentRaised;
+
+    public float GrabWindupTime => ReachGrabWindup;
+
+    [SerializeField, Min(0f), Tooltip("A hidden squirrel that moves this close to him is noticed anyway.")]
+    private float hiddenRevealDistance = 1f;
+    private bool sawSquirrelHide;
+    // The squirrel is inside a HidingSpot; SawSquirrelHide = he saw it go in (so it is not hidden from him).
+    public bool SquirrelHidden { get; private set; }
+    public bool SawSquirrelHide => sawSquirrelHide;
+
+    private void RaiseGrabMoment(GrabMoment moment, Vector3 point) => GrabMomentRaised?.Invoke(this, moment, point);
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetGrabEvents() => GrabMomentRaised = null;
+
+    private void ReleaseCaughtPlayer(Vector3? direction = null, bool expelled = false)
     {
         if (capture != null && capture.Captor == this)
         {
-            capture.Throw(transform.forward);
+            RaiseGrabMoment(GrabMoment.Thrown, SquirrelPosition);
+            capture.Throw(direction ?? transform.forward, expelled);
             // Dealt with it: give the player a real chance to get away before he reacts again.
             calmUntil = simTime + postCatchCalm;
             visibility = 0f;
@@ -352,6 +436,15 @@ public sealed partial class NpcBrain
     private sealed class ChaseState : NpcState
     {
         private float repath;
+        private float reachTimer;
+        private float blockedTime;
+        private Vector3 excludedGoal;
+        private Vector3 blockedTarget;
+        private bool hasExcludedGoal;
+        private Vector3 plannedTarget;
+        private bool hasPlan;
+        private bool bypassing;
+        private int bypassAttempts;
         public ChaseState(NpcBrain owner) : base(owner) { }
         public override string Name => "Chase";
         public override void Enter(State<NpcBrain> previous)
@@ -359,6 +452,11 @@ public sealed partial class NpcBrain
             Owner.ReleaseActivity(); // also covers a chase that started mid-door (target was kept until then)
             Owner.SetAnimation("Run", NpcPosture.Stand);
             repath = 0f;
+            reachTimer = 0f;
+            blockedTime = 0f;
+            hasExcludedGoal = false;
+            hasPlan = bypassing = false;
+            bypassAttempts = 0;
         }
         public override void Tick(float dt)
         {
@@ -369,152 +467,193 @@ public sealed partial class NpcBrain
                 return;
             }
             if (o.simTime - o.lastSeenAt >= o.lostSightDelay) { o.BeginSearch(); return; }
-            // Snatch early: aim where the squirrel is heading, on the ground or in the air.
-            if (o.seesSquirrel && o.simTime >= o.nextAttackAt &&
-                (o.CanReachNow(o.SquirrelPosition) ||
-                 (o.InGrabWindow(o.PredictedSquirrel(o.leadTime), o.attackRange) &&
-                  o.CanReachNow(o.PredictedSquirrel(o.leadTime)))))
+            if (reachTimer > 0f)
             {
-                o.Machine.ChangeState<AttackState>();
+                o.FacePoint(o.SquirrelPosition, dt);
+                reachTimer -= dt;
+                if (reachTimer > 0f) return;
+                if (o.IsKnownReachTarget() && o.CanReachGrab(o.transform.position, o.SquirrelPosition) && o.CompleteCatch()) return;
+                o.RaiseGrabMoment(GrabMoment.Missed, o.SquirrelPosition);
+                repath = 0f;
+                hasPlan = bypassing = false;
                 return;
             }
-            if ((repath -= dt) <= 0f)
+            if (o.CanCatchSquirrel() && o.IsKnownReachTarget() && o.CanReachGrab(o.transform.position, o.SquirrelPosition))
+            {
+                if (!o.FaceDirection(o.SquirrelPosition - o.transform.position, dt, 30f))
+                {
+                    o.SetAnimation("Idle", NpcPosture.Stand);
+                    return;
+                }
+                o.SetAnimation("Attack", NpcPosture.Stand);
+                o.RaiseGrabMoment(GrabMoment.Windup, o.SquirrelPosition);
+                reachTimer = o.GrabWindupTime;
+                return;
+            }
+
+            var target = o.seesSquirrel ? o.SquirrelPosition : o.lastSeenPosition + (o.SquirrelPosition - o.squirrel.transform.position);
+            repath -= dt;
+            bool navChanged = o.PathStale;
+            if (navChanged || hasPlan && repath <= 0f && (target - plannedTarget).sqrMagnitude > 0.28f * 0.28f)
+            {
+                hasPlan = bypassing = false;
+                bypassAttempts = 0;
+                blockedTime = 0f;
+                repath = 0f;
+                if (navChanged) hasExcludedGoal = false;
+            }
+            if (hasExcludedGoal && (target - blockedTarget).sqrMagnitude > 0.55f * 0.55f) hasExcludedGoal = false;
+            bool stalled = blockedTime >= 0.55f;
+            if (stalled)
+            {
+                if (o.corners.Count != 0)
+                {
+                    excludedGoal = o.corners[o.corners.Count - 1];
+                    blockedTarget = target;
+                    hasExcludedGoal = true;
+                }
+                blockedTime = 0f;
+                repath = 0f;
+                hasPlan = bypassing = false;
+                if (bypassAttempts < 2 && o.BuildLocalBypass(target))
+                {
+                    plannedTarget = target;
+                    bypassAttempts++;
+                    hasPlan = bypassing = true;
+                }
+            }
+            o.SetAnimation("Run", NpcPosture.Stand);
+            if (!hasPlan && repath <= 0f)
             {
                 repath = 0.35f;
-                o.BuildThreatPath(o.lastSeenPosition);
+                plannedTarget = target;
+                hasPlan = o.BuildPursuitPath(target, hasExcludedGoal ? excludedGoal : (Vector3?)null);
+                if (!hasPlan && stalled)
+                {
+                    o.BeginSearch();
+                    return;
+                }
             }
-            o.FollowThreatPath(dt, o.chaseSpeed, 1);
+            bool arrived = o.FollowThreatPath(dt, o.chaseSpeed, 1);
+            if (!(Machine.Current is ChaseState)) return;
+            if (arrived && bypassing)
+            {
+                hasPlan = bypassing = false;
+                repath = blockedTime = 0f;
+                return;
+            }
+            if (arrived || o.Speed < 0.1f) blockedTime += dt;
+            else blockedTime = 0f;
+            if (arrived) o.SetAnimation("LookAround", NpcPosture.Stand);
         }
     }
 
     private sealed class SearchState : NpcState
     {
+        private readonly Vector3[] checkedSpots = new Vector3[2];
+        private Vector3 destination;
+        private float until;
         private float lookTime;
+        private int checkedCount;
+        private bool goingToSighting;
+        private bool travelling;
         public SearchState(NpcBrain owner) : base(owner) { }
         public override string Name => "Search";
         public override void Enter(State<NpcBrain> previous)
         {
-            Owner.SetAnimation("Walk", NpcPosture.Stand);
+            var o = Owner;
+            if (!(previous is DoorState))
+            {
+                checkedCount = 0;
+                goingToSighting = true;
+                until = o.simTime + o.searchApproachTime;
+                destination = o.lastSeenPosition;
+            }
+            travelling = o.BuildThreatPath(destination);
+            if (travelling) o.SetAnimation("Walk", NpcPosture.Stand);
+            else Arrive();
+        }
+        public override void Tick(float dt)
+        {
+            var o = Owner;
+            if (o.simTime >= until)
+            {
+                if (goingToSighting) Arrive();
+                else { o.ResumeDailyLife(); return; }
+            }
+            if (travelling)
+            {
+                if (o.FollowThreatPath(dt, goingToSighting ? o.chaseSpeed : o.walkSpeed, 2)) Arrive();
+                return;
+            }
+
+            lookTime += dt;
+            Vector3 direction = destination - o.transform.position;
+            if (direction.sqrMagnitude < 0.25f) direction = o.lastSeenDirection;
+            o.LookAround(lookTime, 65f, 2f, direction, dt);
+            if (lookTime < 0.7f || checkedCount == checkedSpots.Length) return;
+            if (!TryPlanCheck(out var next))
+            {
+                checkedCount = checkedSpots.Length;
+                return;
+            }
+            checkedSpots[checkedCount++] = next;
+            destination = next;
+            travelling = o.BuildThreatPath(destination);
+            if (travelling) o.SetAnimation("Walk", NpcPosture.Stand);
+            else Arrive();
+        }
+
+        private void Arrive()
+        {
+            var o = Owner;
+            if (goingToSighting)
+            {
+                goingToSighting = false;
+                until = o.simTime + o.searchDuration;
+            }
+            travelling = false;
             lookTime = 0f;
-            Owner.hasLookBase = false;
+            o.hasLookBase = false;
+            o.SetAnimation("LookAround", NpcPosture.Stand);
         }
-        public override void Tick(float dt)
+
+        private bool TryPlanCheck(out Vector3 next)
         {
             var o = Owner;
-            if (o.simTime >= o.searchUntil)
+            var sighting = o.lastSeenPosition;
+            var room = o.House.RoomAt(sighting + Vector3.up * 0.1f);
+            Vector3 best = default;
+            float bestScore = float.PositiveInfinity;
+            foreach (var door in o.House.Doors)
             {
-                o.ResumeDailyLife();
-                return;
+                bool positive = door.IsPositiveSide(sighting);
+                if (room != null && room != door.PositiveRoom && room != door.NegativeRoom) continue;
+                Consider(door.EndPoint(positive), -0.4f);
+                Consider(door.EndPoint(!positive), 0f);
             }
-            // One short walk to where the squirrel was last seen (if near), then just look around there.
-            if (o.searchPoint == 0 && o.simTime >= o.searchRepathAt)
+            foreach (var spot in o.House.Spots)
+                if (spot.Room == room) Consider(spot.transform.position, 0.5f);
+            if (o.House.TryGetStairRoute(sighting, sighting + Vector3.up * 3f, out var up, out _)) Consider(up, -0.2f);
+            if (o.House.TryGetStairRoute(sighting, sighting - Vector3.up * 3f, out var down, out _)) Consider(down, -0.2f);
+            next = best;
+            return !float.IsPositiveInfinity(bestScore);
+
+            void Consider(Vector3 point, float bias)
             {
-                o.searchPoint = 1;
-                var flat = Vector3.ProjectOnPlane(o.lastSeenPosition - o.transform.position, Vector3.up);
-                if (flat.magnitude > o.searchWalkRange || !o.BuildThreatPath(o.lastSeenPosition))
-                {
-                    o.corners.Clear();
-                    o.cornerIndex = 0;
-                }
+                var delta = point - sighting;
+                if (Mathf.Abs(delta.y) > 0.8f || delta.sqrMagnitude > o.searchWalkRange * o.searchWalkRange ||
+                    delta.sqrMagnitude < 0.64f || (point - o.transform.position).sqrMagnitude < 0.36f) return;
+                for (int i = 0; i < checkedCount; i++)
+                    if ((checkedSpots[i] - point).sqrMagnitude < 0.64f) return;
+                float distance = o.PathLength(o.transform.position, point, out _);
+                if (distance < 0f || distance > o.searchWalkRange * 1.6f) return;
+                float score = distance + bias - Vector3.Dot(delta.normalized, o.lastSeenDirection) * 0.8f;
+                if (score >= bestScore) return;
+                best = point;
+                bestScore = score;
             }
-            if (o.FollowThreatPath(dt, o.walkSpeed, 2))
-            {
-                o.SetAnimation("LookAround", NpcPosture.Stand);
-                lookTime += dt;
-                o.LookAround(lookTime, 80f, 1.6f, o.lastSeenPosition - o.transform.position, dt);
-            }
-            else o.SetAnimation("Walk", NpcPosture.Stand);
         }
-    }
-
-    // Titan-style snatch: a short wind-up turning onto where the squirrel is going, then a lunge with the arm
-    // thrown at it. The grab zone follows the squirrel's height (floor, mid-jump, shelf) so jumping is no escape
-    // unless it is out of reach; ends in a short recovery before he can try again.
-    private sealed class AttackState : NpcState
-    {
-        private float elapsed;
-        public AttackState(NpcBrain owner) : base(owner) { }
-        public override string Name => "Attack";
-        public override void Enter(State<NpcBrain> previous)
-        {
-            elapsed = 0f;
-            Owner.AttackProgress = 0f;
-            Owner.GrabReach = 0f;
-            Owner.GrabTarget = Owner.PredictedSquirrel(Owner.leadTime);
-            Owner.SetAnimation("Attack", NpcPosture.Stand);
-        }
-
-        public override void Exit(State<NpcBrain> next)
-        {
-            Owner.GrabReach = 0f;
-        }
-
-        public override void Tick(float dt)
-        {
-            var o = Owner;
-            elapsed += dt;
-            o.AttackProgress = Mathf.Clamp01(elapsed / o.attackDuration);
-            float strikeEnd = o.grabWindup + o.grabStrike;
-            // Keep re-aiming at where it will be by the time the hand gets there.
-            float timeToHand = Mathf.Max(0f, strikeEnd * 0.6f - elapsed);
-            o.GrabTarget = o.PredictedSquirrel(Mathf.Min(o.leadTime, timeToHand + 0.1f));
-
-            if (elapsed < o.grabWindup)
-            {
-                o.GrabReach = 0.35f * (elapsed / o.grabWindup);
-                o.FacePointFast(o.GrabTarget, dt, 2.5f);
-                return;
-            }
-
-            if (elapsed < strikeEnd)
-            {
-                float s = (elapsed - o.grabWindup) / o.grabStrike;
-                o.GrabReach = Mathf.Lerp(0.35f, 1f, Mathf.Clamp01(s * 2.2f));
-                o.FacePointFast(o.GrabTarget, dt, 2.5f);
-                // Lunge toward it, stopping a little short so the arm (not the body) does the catching.
-                var flat = o.GrabTarget - o.transform.position;
-                flat.y = 0f;
-                if (flat.magnitude > 0.55f)
-                    o.StepTowards(o.transform.position + flat.normalized * Mathf.Min(flat.magnitude - 0.5f, 1f), dt, 0.01f, o.lungeSpeed);
-                if (o.TryGrabNow())
-                {
-                    Machine.ChangeState<HoldState>();
-                    return;
-                }
-                return;
-            }
-
-            o.GrabReach = Mathf.MoveTowards(o.GrabReach, 0f, dt / Mathf.Max(0.05f, o.attackDuration - strikeEnd));
-            if (elapsed < o.attackDuration) return;
-            o.nextAttackAt = o.simTime + o.attackCooldown;
-            Machine.ChangeState<ChaseState>();
-        }
-    }
-
-    private bool TryGrabNow()
-    {
-        if (capture == null || !capture.CanBeCaught) return false;
-        var body = SquirrelPosition;
-        if (!InGrabWindow(body, attackRange)) return false;
-        // Either the reaching hand gets it, or it is inside the zone the arm sweeps in front of him at its height.
-        var sweep = transform.position + transform.forward * 0.6f;
-        sweep.y = Mathf.Clamp(body.y, transform.position.y + 0.05f, transform.position.y + grabMaxHeight);
-        bool touch = Vector3.Distance(CatchHandPosition, body) <= grabRadius ||
-                     Vector3.Distance(sweep, body) <= grabRadius + 0.1f;
-        if (!touch) return false;
-        if (!ClearReach(body)) return false; // not through a wall / sofa back / table top
-        if (!capture.TryCatch(this)) return false;
-        RaiseCaught();
-        return true;
-    }
-
-    private void FacePointFast(Vector3 point, float dt, float multiplier)
-    {
-        var dir = point - transform.position;
-        dir.y = 0f;
-        if (dir.sqrMagnitude < 0.0001f) return;
-        transform.rotation = Quaternion.RotateTowards(transform.rotation,
-            Quaternion.LookRotation(dir, Vector3.up), turnSpeed * multiplier * dt);
     }
 
     private sealed class HoldState : NpcState
@@ -534,6 +673,15 @@ public sealed partial class NpcBrain
             elapsed += dt;
             if (!thrown && elapsed >= 0.85f)
             {
+                if (Owner.IsCarryingDefeatedPlayer)
+                {
+                    var extraction = FindFirstObjectByType<RaidExtraction>();
+                    if (extraction != null && extraction.HasFrontDoor)
+                    {
+                        Machine.ChangeState<CarryOutState>();
+                        return;
+                    }
+                }
                 Owner.SetAnimation("ThrowSquirrel", NpcPosture.Stand);
                 Owner.ReleaseCaughtPlayer();
                 thrown = true;
@@ -542,7 +690,97 @@ public sealed partial class NpcBrain
         }
         public override void Exit(State<NpcBrain> next)
         {
-            if (!thrown) Owner.ReleaseCaughtPlayer();
+            if (!thrown && next is not CarryOutState) Owner.ReleaseCaughtPlayer();
+        }
+    }
+
+    private sealed class CarryOutState : NpcState
+    {
+        private RaidExtraction exit;
+        private float deadline;
+        private bool hasPath;
+        private bool insideReached;
+        private bool released;
+        private float releaseTime;
+
+        public CarryOutState(NpcBrain owner) : base(owner) { }
+        public override string Name => "CarryOut";
+
+        public override void Enter(State<NpcBrain> previous)
+        {
+            var o = Owner;
+            exit = FindFirstObjectByType<RaidExtraction>();
+            if (previous is not DoorState) deadline = Time.time + 30f;
+            insideReached = false;
+            released = false;
+            hasPath = exit != null && o.BuildThreatPath(exit.InsideApproach, allowHiddenEdge: false);
+            o.SetAnimation("HoldSquirrel", NpcPosture.Stand);
+        }
+
+        public override void Tick(float dt)
+        {
+            var o = Owner;
+            if (released)
+            {
+                if (Time.time - releaseTime >= 0.42f) Machine.ChangeState<RecoverState>();
+                return;
+            }
+            if (exit == null || !o.IsCarryingDefeatedPlayer || Time.time >= deadline)
+            {
+                Finish(o.transform.forward);
+                return;
+            }
+            if (!insideReached)
+            {
+                if (!hasPath || o.PathStale)
+                {
+                    hasPath = o.BuildThreatPath(exit.InsideApproach, allowHiddenEdge: false);
+                    if (!hasPath) return;
+                }
+                o.SetAnimation("Walk", NpcPosture.Stand);
+                if (!o.FollowThreatPath(dt, o.walkSpeed, CarryDoorResume)) return;
+                insideReached = true;
+            }
+
+            if (!exit.IsDoorOpen)
+            {
+                if (!o.FaceDirection(exit.Outward, dt, 8f)) return;
+                o.SetAnimation("OpenDoor", NpcPosture.Stand);
+                exit.OpenDoor(o.transform.position);
+                return;
+            }
+
+            o.SetAnimation("Walk", NpcPosture.Stand);
+            Vector3 position = o.transform.position;
+            Vector3 remaining = exit.OutsideThrowPoint - position;
+            remaining.y = 0f;
+            float length = remaining.magnitude;
+            if (length > 0.05f)
+            {
+                if (!o.FaceDirection(remaining, dt, 12f)) return;
+                Vector3 movement = remaining / length * Mathf.Min(length, o.walkSpeed * dt);
+                float step = movement.magnitude;
+                if (step <= 0f) return;
+                float allowed = o.SweepAllowed(position, movement, step, out _);
+                o.transform.position = position + movement * (allowed / step);
+                o.Speed = allowed / dt;
+                return;
+            }
+
+            if (o.FaceDirection(exit.Outward, dt, 8f)) Finish(exit.Outward, expelled: true);
+        }
+
+        private void Finish(Vector3 direction, bool expelled = false)
+        {
+            released = true;
+            releaseTime = Time.time;
+            Owner.SetAnimation("ThrowSquirrel", NpcPosture.Stand);
+            Owner.ReleaseCaughtPlayer(direction, expelled);
+        }
+
+        public override void Exit(State<NpcBrain> next)
+        {
+            if (!released && next is not DoorState) Owner.ReleaseCaughtPlayer();
         }
     }
 

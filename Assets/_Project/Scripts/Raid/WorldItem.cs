@@ -4,8 +4,29 @@ using UnityEngine;
 public sealed class WorldItem : MonoBehaviour
 {
     [SerializeField] private ItemData item;
+    private Vector3? localPickupPoint;
 
     public ItemData Item => item;
+
+    internal Vector3 PickupPoint
+    {
+        get
+        {
+            if (!localPickupPoint.HasValue)
+            {
+                if (TryGetModelBounds(gameObject, Vector3.one, out var bounds))
+                    localPickupPoint = bounds.center;
+                else
+                {
+                    var collider = GetComponentInChildren<Collider>();
+                    localPickupPoint = collider != null
+                        ? transform.InverseTransformPoint(collider.bounds.center)
+                        : Vector3.zero;
+                }
+            }
+            return transform.TransformPoint(localPickupPoint.Value);
+        }
+    }
 
     public void RemoveFromWorld()
     {
@@ -13,4 +34,28 @@ public sealed class WorldItem : MonoBehaviour
         gameObject.SetActive(false);
         Destroy(gameObject);
     }
+
+    // Shared with raid placement so the previewed bounds and the actual pickup use the same center.
+    internal static bool TryGetModelBounds(GameObject model, Vector3 scale, out Bounds bounds)
+    {
+        bounds = default;
+        bool found = false;
+        Matrix4x4 toItem = Matrix4x4.Scale(scale) * model.transform.worldToLocalMatrix;
+        foreach (var renderer in model.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            if (!renderer.enabled) continue;
+            var matrix = toItem * renderer.transform.localToWorldMatrix;
+            var local = renderer.localBounds;
+            var extents = Abs(matrix.MultiplyVector(Vector3.right * local.extents.x)) +
+                          Abs(matrix.MultiplyVector(Vector3.up * local.extents.y)) +
+                          Abs(matrix.MultiplyVector(Vector3.forward * local.extents.z));
+            var piece = new Bounds(matrix.MultiplyPoint3x4(local.center), 2f * extents);
+            if (found) bounds.Encapsulate(piece);
+            else bounds = piece;
+            found = true;
+        }
+        return found;
+    }
+
+    private static Vector3 Abs(Vector3 v) => new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
 }

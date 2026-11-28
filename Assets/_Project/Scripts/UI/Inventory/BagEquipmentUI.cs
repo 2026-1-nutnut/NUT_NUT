@@ -12,7 +12,30 @@ public sealed class BagEquipmentUI : MonoBehaviour
     [SerializeField] private Button unequip;
     private PlayerInventory inventory;
     private bool bound;
+    [SerializeField] private bool designCard;
+    private Sprite emptySlotIcon;
+    private Color equippedIconColor;
     public PlayerInventory Inventory => inventory;
+
+    private void Awake()
+    {
+        equippedIconColor = equippedIcon.color;
+        emptySlotIcon = equippedIcon.sprite;
+        if (emptySlotIcon == null && definitions != null)
+        {
+            foreach (var bag in definitions)
+            {
+                if (bag == null || bag.icon == null) continue;
+                emptySlotIcon = bag.icon;
+                break;
+            }
+        }
+
+        var colors = unequip.colors;
+        colors.disabledColor = colors.normalColor;
+        unequip.colors = colors;
+    }
+
     private void OnEnable()
     {
         if (!bound) { unequip.onClick.AddListener(Unequip); bound = true; }
@@ -48,8 +71,9 @@ public sealed class BagEquipmentUI : MonoBehaviour
     }
     public bool Contains(Vector2 point, Camera camera) => isActiveAndEnabled && dropArea != null &&
         RectTransformUtility.RectangleContainsScreenPoint(dropArea, point, camera);
-    public bool CanEquip(ItemData item, long sourcePlacementId) =>
-        inventory != null && inventory.CanEquipBag(Definition(item), sourcePlacementId);
+    public bool CanEquip(ItemData item, long placementId) =>
+        inventory != null && inventory.CanEquipBag(Definition(item), placementId);
+
     public string DropMessage(ItemData item, bool canEquip)
     {
         var bag = Definition(item);
@@ -57,8 +81,13 @@ public sealed class BagEquipmentUI : MonoBehaviour
         if (inventory == null || !inventory.OwnsBag(bag)) return "가지고 있는 가방만 착용할 수 있어요";
         return canEquip ? "놓으면 가방을 착용해요" : "가방을 교체할 공간이 부족해요";
     }
-    public bool EquipItem(ItemData item, long sourcePlacementId) =>
-        inventory != null && inventory.TryEquipBag(Definition(item), sourcePlacementId);
+    public bool EquipItem(ItemData item, long placementId)
+    {
+        bool success = inventory != null && inventory.TryEquipBag(Definition(item), placementId);
+        Refresh();
+        if (status != null) status.text = success ? "가방을 착용했어요" : DropMessage(item, false);
+        return success;
+    }
     private void Unequip()
     {
         bool success = inventory != null && inventory.TryUnequipBag();
@@ -69,6 +98,7 @@ public sealed class BagEquipmentUI : MonoBehaviour
     {
         if (dropArea == null) return;
         var surface = dropArea.GetComponent<Image>();
+        if (designCard) return;
         InventoryTheme.ApplyBorder(surface);
         if (surface != null) surface.color = hover ?
             (valid ? InventoryTheme.ValidFill : InventoryTheme.InvalidFill) : InventoryTheme.Bag;
@@ -76,12 +106,19 @@ public sealed class BagEquipmentUI : MonoBehaviour
     public void Refresh()
     {
         var bag = inventory != null ? inventory.CurrentBag : null;
-        equippedIcon.sprite = bag != null ? bag.icon : null;
+        equippedIcon.sprite = bag != null ? bag.icon : emptySlotIcon;
         equippedIcon.enabled = equippedIcon.sprite != null;
+        var iconColor = equippedIconColor;
+        if (bag == null) iconColor.a *= 0.35f;
+        equippedIcon.color = iconColor;
         equippedName.text = bag != null ? bag.displayName : "미착용";
         capacity.text = inventory != null ? $"{inventory.BagWidth} × {inventory.BagHeight} · {inventory.BagWidth * inventory.BagHeight}칸" : "";
         unequip.interactable = bag != null;
-        if (unequip.targetGraphic != null) unequip.targetGraphic.color =
-            unequip.interactable ? InventoryTheme.Button : InventoryTheme.Card;
+        if (designCard)
+        {
+            capacity.text = inventory == null ? "" : $"{inventory.BagWidth}×{inventory.BagHeight}·{inventory.BagWidth * inventory.BagHeight}";
+            return;
+        }
+        if (unequip.targetGraphic != null) unequip.targetGraphic.color = InventoryTheme.Button;
     }
 }
