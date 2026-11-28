@@ -48,6 +48,7 @@ public sealed class ThreatHud : MonoBehaviour
     private RectTransform canvasRect;
     private Font font;
     private Sprite arrowSprite;
+    private AudioClip residentAlertClip;
 
     public static int ShownCount { get; private set; } // for tests / debug
     public static int ArrowCount { get; private set; }
@@ -75,6 +76,7 @@ public sealed class ThreatHud : MonoBehaviour
     {
         if (instance != null && instance != this) { Destroy(gameObject); return; }
         instance = this;
+        residentAlertClip = Resources.Load<AudioClip>("RaidSfx/resident_alert");
         Build();
     }
 
@@ -177,7 +179,12 @@ public sealed class ThreatHud : MonoBehaviour
                 continue;
             }
             var level = w.Source.ThreatActive ? w.Source.ThreatLevel : ThreatLevel.None;
-            if (level == ThreatLevel.Alert && w.Shown != ThreatLevel.Alert) w.PopAt = Time.unscaledTime;
+            if (level == ThreatLevel.Alert && w.Shown != ThreatLevel.Alert)
+            {
+                w.PopAt = Time.unscaledTime;
+                if (w.Source is NpcBrain && residentAlertClip != null && SoundManager.Instance != null)
+                    SoundManager.Instance.PlaySfx(residentAlertClip);
+            }
             w.Shown = level;
             if (level == ThreatLevel.None || camera == null)
             {
