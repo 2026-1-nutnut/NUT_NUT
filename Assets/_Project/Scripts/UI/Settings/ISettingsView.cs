@@ -6,6 +6,7 @@ public interface ISettingsView
     event Action<float> MasterVolumeChanged;
     event Action<float> BgmVolumeChanged;
     event Action<float> SfxVolumeChanged;
+    event Action<float> AlertVolumeChanged;
     event Action<float> MouseSensitivityChanged;
     event Action<FullScreenMode> ScreenModeChanged;
     event Action<Vector2Int> ResolutionChanged;
@@ -27,6 +28,6 @@ public interface ISettingsView
     void Refresh(float master, float bgm, float sfx, float sensitivity, FullScreenMode mode, Vector2Int resolution);
     void RefreshGraphics(int preset, float renderScale, float shadowDistance, int antiAliasing, int textureQuality,
         bool vSync, int frameRateLimit);
-    void RefreshSound(bool muted);
+    void RefreshSound(bool muted, float alertVolume);
     void RefreshActions(bool canApply, bool canSave, string status);
 }

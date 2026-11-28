@@ -213,10 +213,10 @@ public sealed class ThreatHud : MonoBehaviour
 
     private System.Collections.IEnumerator PlayResidentWarning()
     {
-        residentAlertSource.PlayOneShot(residentAlertClip, 0.25f);
+        residentAlertSource.PlayOneShot(residentAlertClip, 0.25f * GameSettings.AlertVolume);
         yield return new WaitForSecondsRealtime(residentAlertClip.length / residentAlertSource.pitch);
         if (residentAlertSource != null && residentAlertClip != null)
-            residentAlertSource.PlayOneShot(residentAlertClip, 0.25f);
+            residentAlertSource.PlayOneShot(residentAlertClip, 0.25f * GameSettings.AlertVolume);
     }
 
     // Returns true when the head icon is used, false when the edge arrow is.
