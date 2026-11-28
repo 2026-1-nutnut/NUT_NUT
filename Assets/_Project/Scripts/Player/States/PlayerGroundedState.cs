@@ -8,6 +8,7 @@ public class PlayerGroundedState : State<PlayerController>
 
     public override void Enter(State<PlayerController> previous)
     {
+        if (previous is PlayerAirborneState) JumpSounds.Land();
         Owner.VerticalVelocity = Owner.GroundStickVelocity;
         // Push and climb drive their own motion; start from rest when handing back to free movement.
         if (previous is PlayerPushState || previous is PlayerClimbState)

@@ -147,6 +147,7 @@ public class PlayerController : MonoBehaviour
     {
         AirborneSpeed = GroundedSpeed;
         VerticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
+        if (VerticalVelocity > 0f) JumpSounds.StartJump();
         jumpBufferTimer = 0f;
         coyoteAvailable = false;
         jumpCutAvailable = true;

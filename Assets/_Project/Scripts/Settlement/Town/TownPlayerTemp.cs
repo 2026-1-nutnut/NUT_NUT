@@ -101,6 +101,7 @@ public class TownPlayerTemp : MonoBehaviour
         if (jumpBufferTimer > 0f && canJump)
         {
             verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
+            if (verticalVelocity > 0f) JumpSounds.StartJump();
             jumpBufferTimer = 0f;
             coyoteAvailable = false;
             jumpCutAvailable = true;
@@ -153,6 +154,7 @@ public class TownPlayerTemp : MonoBehaviour
         velocity.y = verticalVelocity;
         Vector3 before = transform.position;
         controller.Move(velocity * dt);
+        if (!grounded && controller.isGrounded && verticalVelocity < 0f) JumpSounds.Land();
         if (activeEquipment != null)
             activeEquipment.RecordMovement(Vector3.ProjectOnPlane(transform.position - before, Vector3.up).magnitude);
 
