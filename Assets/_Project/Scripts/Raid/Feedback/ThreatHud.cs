@@ -81,6 +81,7 @@ public sealed class ThreatHud : MonoBehaviour
         residentAlertSource = gameObject.AddComponent<AudioSource>();
         residentAlertSource.playOnAwake = false;
         residentAlertSource.spatialBlend = 0f;
+        residentAlertSource.pitch = 1.2f;
         SettingsAudioGain.Bind(residentAlertSource, SettingsAudioChannel.Sfx);
         Build();
     }
@@ -206,7 +207,7 @@ public sealed class ThreatHud : MonoBehaviour
     private System.Collections.IEnumerator PlayResidentWarning()
     {
         residentAlertSource.PlayOneShot(residentAlertClip, 0.25f);
-        yield return new WaitForSecondsRealtime(residentAlertClip.length);
+        yield return new WaitForSecondsRealtime(residentAlertClip.length / residentAlertSource.pitch);
         if (residentAlertSource != null && residentAlertClip != null)
             residentAlertSource.PlayOneShot(residentAlertClip, 0.25f);
     }
