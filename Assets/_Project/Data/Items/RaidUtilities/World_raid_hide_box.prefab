@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 2351763776403892677}
   - component: {fileID: 3510775779525872692}
   - component: {fileID: 4724391717447553418}
+  - component: {fileID: 7276286061901552895}
   m_Layer: 0
   m_Name: World_raid_hide_box
   m_TagString: Untagged
@@ -68,6 +69,20 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::WorldItem
   item: {fileID: 11400000, guid: 5206015b303db284986d9dd53f644bb3, type: 2}
+--- !u!114 &7276286061901552895
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1885979515793672857}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 27ecf547e65934e48bbda556f892e7fb, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::ItemWorldLabel_TEMP
+  font: {fileID: 12800000, guid: 2c20cab67a6ac584b9e2c1e77f4b2fc1, type: 3}
+  offset: {x: 0, y: 0.68, z: 0}
 --- !u!1001 &3206723159706288600
 PrefabInstance:
   m_ObjectHideFlags: 0

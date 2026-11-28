@@ -20,9 +20,57 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     private GraphicRaycaster floatingRaycaster;
     private Text stackLabel;
     private RectTransform stackBadge;
+    private InventoryCooldownRing cooldownRing;
+    private Material regularIconMaterial;
+    private bool showingCooldown;
+    private static Material grayscaleIconMaterial;
     [SerializeField] private Sprite designBagIcon;
     public Sprite DisplayIcon => itemIcon != null ? itemIcon.sprite : null;
     public int DisplayedStackCount { get; private set; } = 1;
+
+    private void Update()
+    {
+        if (PlacementId <= 0 || owner == null || Item is not RaidUtilityItemData
+                { kind: RaidUtilityItemData.UtilityKind.HideBox } box || box.reuseCooldown <= 0f)
+            return;
+
+        float remaining = owner.HideBoxCooldownRemaining;
+        SetCooldownVisible(remaining > 0f);
+        if (showingCooldown) cooldownRing.SetProgress(remaining / box.reuseCooldown);
+    }
+
+    private void SetCooldownVisible(bool visible)
+    {
+        if (visible == showingCooldown || itemIcon == null) return;
+        showingCooldown = visible;
+        if (visible)
+        {
+            regularIconMaterial = itemIcon.material;
+            if (grayscaleIconMaterial == null)
+            {
+                var shader = Resources.Load<Shader>("NutNutInventoryGrayscale");
+                if (shader != null) grayscaleIconMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+            }
+            if (grayscaleIconMaterial != null) itemIcon.material = grayscaleIconMaterial;
+            if (cooldownRing == null)
+            {
+                var ring = new GameObject("Box cooldown", typeof(RectTransform), typeof(InventoryCooldownRing));
+                ring.transform.SetParent(transform, false);
+                cooldownRing = ring.GetComponent<InventoryCooldownRing>();
+                cooldownRing.raycastTarget = false;
+                var rect = cooldownRing.rectTransform;
+                rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, .5f);
+                rect.anchoredPosition = Vector2.zero;
+                rect.sizeDelta = new Vector2(54f, 54f);
+            }
+        }
+        else
+        {
+            itemIcon.material = regularIconMaterial;
+        }
+        cooldownRing.gameObject.SetActive(visible);
+    }
+
     public void OnPointerEnter(PointerEventData pointer)
     {
         if (owner == null) return;
@@ -75,6 +123,7 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
 
     public void Show(ItemData item)
     {
+        SetCooldownVisible(false);
         Item = item;
         SetHover(false);
         if (cellFrame != null) cellFrame.SetActive(false);

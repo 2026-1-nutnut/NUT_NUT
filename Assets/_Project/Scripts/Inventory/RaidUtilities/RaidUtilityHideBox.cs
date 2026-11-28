@@ -9,6 +9,7 @@ public sealed class RaidUtilityHideBox : MonoBehaviour
     private PlayerController player;
     private CharacterController body;
     private PlayerCaptureResponse capture;
+    private ThirdPersonCamera raidCamera;
     private NpcBrain[] residents;
     private Transform lid;
     private HidingSpot hiding;
@@ -16,19 +17,17 @@ public sealed class RaidUtilityHideBox : MonoBehaviour
     private Vector3 entryPoint;
 
     internal bool OpenedByResident { get; private set; }
-    internal bool ContainsPlayer => entered && body != null && hiding.Contains(PlayerPoint);
+    internal bool ContainsPlayer => entered && body != null && body.enabled && hiding.Contains(PlayerPoint);
     internal bool IsOpenForGrab => OpenedByResident && (lid == null || Quaternion.Angle(lid.localRotation, LidOpen) < 1f);
     internal bool WasSeenEnteringBy(NpcBrain resident) => witnesses.Contains(resident);
-    internal Vector3 InteractionPoint => transform.TransformPoint(Vector3.up * .45f);
-    internal bool CanEnter => !entered && body != null &&
-        !RaidUtilityItems.BlockedBetween(PlayerPoint, InteractionPoint, player.transform);
-
+    private Vector3 InteractionPoint => transform.TransformPoint(Vector3.up * .45f);
     private Vector3 PlayerPoint => capture != null ? capture.BodyPosition : body.bounds.center;
 
-    internal void Initialize(PlayerController controller, CharacterController character, NpcBrain[] knownResidents)
+    internal void Initialize(PlayerController controller, CharacterController character, ThirdPersonCamera camera, NpcBrain[] knownResidents)
     {
         player = controller;
         body = character;
+        raidCamera = camera;
         capture = player.GetComponent<PlayerCaptureResponse>();
         residents = knownResidents;
         lid = transform.Find("Lid");
@@ -43,20 +42,22 @@ public sealed class RaidUtilityHideBox : MonoBehaviour
         hiding.enabled = false;
     }
 
-    internal void TogglePlayer()
+    internal void TryExit()
     {
-        if (ContainsPlayer)
+        if (!ContainsPlayer) return;
+        if (Physics.Raycast(entryPoint + Vector3.up * .55f, Vector3.down, out var hit, 1.2f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
+            hit.normal.y >= .65f && !RaidUtilityItems.BlockedBetween(PlayerPoint, entryPoint + Vector3.up * .45f, player.transform))
         {
-            if (Physics.Raycast(entryPoint + Vector3.up * .55f, Vector3.down, out var hit, 1.2f,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
-                hit.normal.y >= .65f && !RaidUtilityItems.BlockedBetween(PlayerPoint, entryPoint + Vector3.up * .45f, player.transform))
-            {
-                MovePlayer(hit.point);
-                LeaveBox();
-            }
-            return;
+            MovePlayer(hit.point);
+            LeaveBox();
         }
-        if (!CanEnter) return;
+    }
+
+    internal bool TryEnter()
+    {
+        if (entered || body == null || !body.enabled ||
+            RaidUtilityItems.BlockedBetween(PlayerPoint, InteractionPoint, player.transform)) return false;
         // Record who saw the squirrel at the entrance, before the box hides it or moves it.
         witnesses.Clear();
         foreach (var resident in residents)
@@ -68,6 +69,8 @@ public sealed class RaidUtilityHideBox : MonoBehaviour
         OpenedByResident = false;
         if (lid != null) lid.localRotation = Quaternion.identity;
         hiding.enabled = true;
+        if (raidCamera != null) raidCamera.SetHideBoxView(true);
+        return true;
     }
 
     private void MovePlayer(Vector3 floor)
@@ -82,7 +85,11 @@ public sealed class RaidUtilityHideBox : MonoBehaviour
     private void LateUpdate()
     {
         if (body == null || hiding == null) return;
-        if (entered && !ContainsPlayer) LeaveBox();
+        if (entered && !ContainsPlayer)
+        {
+            LeaveBox();
+            return;
+        }
         if (entered && !OpenedByResident)
         {
             foreach (var resident in witnesses)
@@ -105,13 +112,21 @@ public sealed class RaidUtilityHideBox : MonoBehaviour
 
     private void LeaveBox()
     {
+        ClearOccupant();
+        Destroy(gameObject);
+    }
+
+    private void OnDisable() => ClearOccupant();
+
+    private void ClearOccupant()
+    {
+        if (!entered) return;
         entered = false;
         hiding.enabled = false;
         witnesses.Clear();
         RestoreResidentCollisions();
+        if (raidCamera != null) raidCamera.SetHideBoxView(false);
     }
-
-    private void OnDisable() => RestoreResidentCollisions();
 
     private void IgnoreResidentCollisions()
     {

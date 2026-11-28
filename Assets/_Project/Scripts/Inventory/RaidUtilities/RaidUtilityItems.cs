@@ -1,6 +1,5 @@
 using System;
 using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.SceneManagement;
@@ -8,9 +7,9 @@ using UnityEngine.SceneManagement;
 public sealed class RaidUtilityItems : MonoBehaviour
 {
     internal static RaidUtilityItems Current { get; private set; }
+    internal string LastUseFailure => message;
     private static bool firstScene;
-    private readonly List<RaidUtilityHideBox> boxes = new();
-    private readonly List<Transform> practiceBoxes = new(3);
+    private RaidUtilityHideBox activeBox;
     private bool practiceLayout;
     private PlayerController player;
     private CharacterController body;
@@ -19,8 +18,7 @@ public sealed class RaidUtilityItems : MonoBehaviour
     private RaidExtraction extraction;
     private NpcBrain[] residents;
     private GUIStyle promptStyle;
-    private GUIStyle practiceLabelStyle;
-    private Font practiceLabelFont;
+    private ThirdPersonCamera raidCamera;
     private string message;
     private float showMessageUntil;
     private int useFrame = -1;
@@ -62,6 +60,7 @@ public sealed class RaidUtilityItems : MonoBehaviour
         interactor = player.GetComponent<PlayerInteractor>();
         inventoryToggle = FindFirstObjectByType<InventoryToggle>();
         extraction = FindFirstObjectByType<RaidExtraction>();
+        raidCamera = Camera.main != null ? Camera.main.GetComponent<ThirdPersonCamera>() : null;
         residents = FindObjectsByType<NpcBrain>(FindObjectsSortMode.None);
         PlaceAvailableSupplies();
         if (practiceLayout && residents.Length > 0) StartCoroutine(PlacePracticeResident(residents[0]));
@@ -78,10 +77,13 @@ public sealed class RaidUtilityItems : MonoBehaviour
             player.Machine?.Current is PlayerCapturedState or PlayerDoorHangState ||
             !ReferenceEquals(inventory, InventoryProvider.Current) || placement.Count != 1)
             return Fail("지금은 아이템을 사용할 수 없어요.");
-        if (item.model == null || !inventory.CanDiscardPlacement(placement.Id))
+        bool hideBox = item.kind == RaidUtilityItemData.UtilityKind.HideBox;
+        if (item.model == null || (!hideBox && !inventory.CanDiscardPlacement(placement.Id)))
             return Fail("아이템을 사용할 수 없어요.");
-        if (FindOccupiedBox() != null)
+        if (GetOccupiedBox(player) != null)
             return Fail("상자 밖에서 사용해 주세요.");
+        if (hideBox && inventory.HideBoxCooldownRemaining > 0f)
+            return Fail($"상자는 {Mathf.CeilToInt(inventory.HideBoxCooldownRemaining)}초 뒤에 사용할 수 있어요.");
 
         Vector3 forward = GetDirection();
         Quaternion rotation = Quaternion.LookRotation(forward);
@@ -100,15 +102,25 @@ public sealed class RaidUtilityItems : MonoBehaviour
 
         GameObject device = Instantiate(item.model, position, rotation, transform);
         device.name = item.displayName;
-        if (!inventory.TryDiscardPlacement(placement.Id, out _))
+        if (hideBox)
         {
-            Destroy(device);
-            return Fail("아이템을 사용할 수 없어요.");
+            var box = device.AddComponent<RaidUtilityHideBox>();
+            box.Initialize(player, body, raidCamera, residents);
+            if (!box.TryEnter())
+            {
+                Destroy(device);
+                return Fail("상자에 들어갈 수 없어요.");
+            }
+            activeBox = box;
+            inventory.StartHideBoxCooldown(item.reuseCooldown);
         }
-
-        if (item.kind == RaidUtilityItemData.UtilityKind.HideBox) RegisterBox(device);
         else
         {
+            if (!inventory.TryDiscardPlacement(placement.Id, out _))
+            {
+                Destroy(device);
+                return Fail("아이템을 사용할 수 없어요.");
+            }
             device.AddComponent<RaidUtilityDecoy>().Initialize(item, forward, player.transform, residents);
         }
 
@@ -130,15 +142,15 @@ public sealed class RaidUtilityItems : MonoBehaviour
         if (requester != interactor) return false;
         if (useFrame == Time.frameCount) return true;
         if (!CanInteract()) return false;
-        var box = FindOccupiedBox() ?? FindNearbyBox(target);
+        var box = GetOccupiedBox(player);
         if (box == null) return target == null && extraction != null && extraction.TryExtract();
-        box.TogglePlayer();
+        box.TryExit();
         return true;
     }
 
     internal bool HasOtherInteraction()
     {
-        return CanInteract() && (FindOccupiedBox() != null || interactor?.Target != null || FindNearbyBox(null) != null);
+        return CanInteract() && (GetOccupiedBox(player) != null || interactor?.Target != null);
     }
 
     private bool CanInteract() => player != null && body != null && !SettingsController.IsOpen &&
@@ -146,34 +158,8 @@ public sealed class RaidUtilityItems : MonoBehaviour
         player.Machine?.Current is not (PlayerCapturedState or PlayerDoorHangState) &&
         (inventoryToggle == null || !inventoryToggle.IsVisible);
 
-    private RaidUtilityHideBox FindOccupiedBox()
-    {
-        foreach (var box in boxes)
-            if (box != null && box.ContainsPlayer) return box;
-        return null;
-    }
-
     internal RaidUtilityHideBox GetOccupiedBox(PlayerController occupant) =>
-        occupant == player && player != null ? FindOccupiedBox() : null;
-
-    private RaidUtilityHideBox FindNearbyBox(WorldItem target)
-    {
-        RaidUtilityHideBox nearest = null;
-        float nearestSquared = 1.45f * 1.45f;
-        foreach (var box in boxes)
-        {
-            if (box == null) continue;
-            float distance = (box.transform.position - player.transform.position).sqrMagnitude;
-            if (distance >= nearestSquared || !box.CanEnter) continue;
-            nearestSquared = distance;
-            nearest = box;
-        }
-        if (nearest != null && target != null &&
-            (target.PickupPoint - body.bounds.center).sqrMagnitude <
-            (nearest.InteractionPoint - body.bounds.center).sqrMagnitude)
-            return null;
-        return nearest;
-    }
+        occupant != null && occupant == player && activeBox != null && activeBox.ContainsPlayer ? activeBox : null;
 
     private Vector3 GetDirection()
     {
@@ -194,38 +180,25 @@ public sealed class RaidUtilityItems : MonoBehaviour
         for (int i = 0; i < supplies.Length; i++)
         {
             var item = supplies[i];
-            if (practiceLayout && item.kind == RaidUtilityItemData.UtilityKind.HideBox && item.model != null)
-            {
-                PlacePracticeBoxes(item);
-                continue;
-            }
             if (item.pickup == null) continue;
+            bool hideBox = item.kind == RaidUtilityItemData.UtilityKind.HideBox;
+            Vector3 half = item.placementHalfSize * (hideBox ? .56f : 1f);
+            if (practiceLayout && hideBox)
+            {
+                int placed = 0;
+                foreach (var anchor in PracticeBoxPositions)
+                {
+                    if (!TryGround(anchor, anchor.y, Quaternion.identity, half, out var position)) continue;
+                    Instantiate(item.pickup, position, Quaternion.identity, transform).name = item.displayName;
+                    placed++;
+                }
+                if (placed > 0) continue;
+            }
             Vector3 offset = forward * (.85f + i * .31f) + right * ((i - 1) * .55f);
-            Vector3 half = item.placementHalfSize * (item.kind == RaidUtilityItemData.UtilityKind.HideBox ? .56f : 1f);
             if (TryGround(feet + offset, feet.y, rotation, half, out var point) ||
                 TryPlaceNear(feet + right * (i - 1) * .45f, forward, rotation, half, out point))
                 Instantiate(item.pickup, point, rotation, transform).name = item.displayName + " · 획득";
         }
-    }
-
-    private void PlacePracticeBoxes(RaidUtilityItemData item)
-    {
-        practiceLabelFont = item.worldLabelFont;
-        foreach (var anchor in PracticeBoxPositions)
-        {
-            if (!TryGround(anchor, anchor.y, Quaternion.identity, item.placementHalfSize, out var position)) continue;
-            var device = Instantiate(item.model, position, Quaternion.identity, transform);
-            device.name = item.displayName;
-            RegisterBox(device);
-            practiceBoxes.Add(device.transform);
-        }
-    }
-
-    private void RegisterBox(GameObject device)
-    {
-        var box = device.AddComponent<RaidUtilityHideBox>();
-        box.Initialize(player, body, residents);
-        boxes.Add(box);
     }
 
     private static IEnumerator PlacePracticeResident(NpcBrain resident)
@@ -263,8 +236,6 @@ public sealed class RaidUtilityItems : MonoBehaviour
             Mathf.Abs(ground.point.y - feetY) > .48f)
             return false;
         position = ground.point + Vector3.up * .035f;
-        foreach (var box in boxes)
-            if (box != null && (box.transform.position - position).sqrMagnitude < 1.1f * 1.1f) return false;
         foreach (var overlap in Physics.OverlapBox(position + Vector3.up * (half.y + .022f), half,
                      rotation, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
             if (!overlap.isTrigger || overlap.GetComponentInParent<WorldItem>() != null) return false;
@@ -292,22 +263,11 @@ public sealed class RaidUtilityItems : MonoBehaviour
     private void OnGUI()
     {
         if (Event.current.type != EventType.Repaint) return;
-        if (practiceBoxes.Count > 0 && !TitleMenu_TEMP.IsVisible && !SettingsController.IsOpen &&
-            (inventoryToggle == null || !inventoryToggle.IsVisible))
-        {
-            var camera = Camera.main;
-            if (camera != null)
-                foreach (var box in practiceBoxes)
-                    if (box != null)
-                        ItemWorldLabel_TEMP.Draw(camera, box.TransformPoint(Vector3.up * 1.65f),
-                            box.name, practiceLabelFont, ref practiceLabelStyle);
-        }
         string text = Time.unscaledTime < showMessageUntil ? message : null;
         if (string.IsNullOrEmpty(text) && CanInteract())
         {
-            var occupied = FindOccupiedBox();
+            var occupied = GetOccupiedBox(player);
             if (occupied != null) text = occupied.OpenedByResident ? "들켰어요 · [E] 상자에서 나오기" : "[E] 상자에서 나오기";
-            else if (FindNearbyBox(interactor != null ? interactor.Target : null) != null) text = "[E] 상자에 숨기";
         }
         if (string.IsNullOrEmpty(text)) return;
         if (promptStyle == null)

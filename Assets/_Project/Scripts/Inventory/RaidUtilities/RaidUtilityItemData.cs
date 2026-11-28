@@ -9,7 +9,7 @@ public sealed class RaidUtilityItemData : ItemData
     public WorldItem pickup;
     public GameObject model;
     public Vector3 placementHalfSize = Vector3.one * .2f;
-    public Font worldLabelFont;
+    [Min(0f)] public float reuseCooldown;
     public AudioClip fuse;
     public AudioClip report;
     public Material sparkMaterial;

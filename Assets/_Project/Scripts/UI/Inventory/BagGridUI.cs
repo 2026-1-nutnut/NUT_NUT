@@ -26,12 +26,14 @@ public sealed class BagGridUI : MonoBehaviour
     [SerializeField, Range(.05f, .5f)] private float magnetRadius = .38f;
     private readonly List<BagSlotUI> slots = new List<BagSlotUI>();
     private readonly List<BagSlotUI> itemViews = new List<BagSlotUI>();
+    private readonly List<RaycastResult> activationHits = new List<RaycastResult>();
 
     public int Columns { get; private set; }
     public int Rows { get; private set; }
     public int SlotCount => slots.Count;
     public int ItemViewCount { get; private set; }
     public bool IsDragging => draggedView != null;
+    internal float HideBoxCooldownRemaining => inventory != null ? inventory.HideBoxCooldownRemaining : 0f;
     private PlayerInventory inventory;
     private BagSlotUI draggedView;
     private InventoryPlacement dragOrigin;
@@ -56,26 +58,57 @@ public sealed class BagGridUI : MonoBehaviour
     private Scrollbar verticalScrollbar;
     [SerializeField] private InventoryItemPopup itemPopup;
     private bool placingFromMenu;
-    private BagSlotUI hoveredUtility;
-
     public void HoverItem(BagSlotUI source)
     {
-        hoveredUtility = source.Item is RaidUtilityItemData ? source : null;
-        if (itemPopup != null && !IsDragging) itemPopup.Open(this, source);
+        if (itemPopup == null || IsDragging || source.Item == null) return;
+        var item = source.Item;
+        string hint = null;
+        if (RaidUtilityItems.Current != null && item is RaidUtilityItemData)
+            hint = "[F] 사용";
+        else if (NestInteriorPlacement.CanStartHere && item.category == ItemCategory.Interior)
+            hint = "[F] 배치";
+        itemPopup.Open(source, hint);
     }
 
     internal void UnhoverItem(BagSlotUI source)
     {
-        if (hoveredUtility == source) hoveredUtility = null;
+        if (itemPopup != null) itemPopup.Close(source);
     }
 
-    private void UseRaidUtility(BagSlotUI source)
+    private void UseItemAtPointer()
     {
-        if (IsDragging || inventory == null || RaidUtilityItems.Current == null ||
-            !inventory.TryGetPlacement(source.PlacementId, out var placement) ||
-            placement.Item is not RaidUtilityItemData item)
+        var eventSystem = EventSystem.current;
+        var mouse = Mouse.current;
+        if (inventory == null || eventSystem == null || mouse == null) return;
+
+        var pointer = new PointerEventData(eventSystem) { position = mouse.position.ReadValue() };
+        eventSystem.RaycastAll(pointer, activationHits);
+        if (activationHits.Count == 0) return;
+        var source = activationHits[0].gameObject.GetComponentInParent<BagSlotUI>();
+        activationHits.Clear();
+        if (source == null || !itemViews.Contains(source) ||
+            !inventory.TryGetPlacement(source.PlacementId, out var placement)) return;
+
+        var raid = RaidUtilityItems.Current;
+        if (raid != null)
+        {
+            if (placement.Item is RaidUtilityItemData utility && !raid.TryUse(inventory, placement, utility) && itemPopup != null)
+                itemPopup.ShowFeedback(source, raid.LastUseFailure);
             return;
-        RaidUtilityItems.Current.TryUse(inventory, placement, item);
+        }
+
+        if (placement.Item.category == ItemCategory.Interior)
+        {
+            string reason = BeginInteriorPlacement(placement);
+            if (itemPopup != null) itemPopup.ShowFeedback(source, reason);
+        }
+    }
+
+    private string BeginInteriorPlacement(InventoryPlacement placement)
+    {
+        if (worldDropper == null || !worldDropper.TryFindPrefab(placement.Item, out var prefab))
+            return "배치 모델을 찾을 수 없어요.";
+        return NestInteriorPlacement.StartPlacement(inventory, placement, prefab);
     }
 
     public string UsePopupAction(BagSlotUI source, InventoryItemPopup.Action action)
@@ -91,6 +124,8 @@ public sealed class BagGridUI : MonoBehaviour
                 if (footwearEquipment.CanEquip(item.Item) && footwearEquipment.TryEquip(item.Item)) return null;
                 return "지금은 이 아이템을 착용할 수 없어요.";
             case InventoryItemPopup.Action.BeginPlacement:
+                if (item.Item.category == ItemCategory.Interior)
+                    return BeginInteriorPlacement(item);
                 if (Mouse.current == null) return "마우스로 놓을 위치를 선택해 주세요.";
                 var pointer = new PointerEventData(EventSystem.current);
                 pointer.position = Mouse.current.position.ReadValue();
@@ -110,27 +145,32 @@ public sealed class BagGridUI : MonoBehaviour
 
     private void Update()
     {
-        if (!IsDragging && hoveredUtility != null && DebugPanel_TEMP.BlocksEscape == false &&
-            Keyboard.current?.eKey.wasPressedThisFrame == true)
-            UseRaidUtility(hoveredUtility);
-        if (!IsDragging || Keyboard.current == null) return;
+        var keyboard = Keyboard.current;
+        if (keyboard == null) return;
+        if (!IsDragging)
+        {
+            if (keyboard.fKey.wasPressedThisFrame && !keyboard.iKey.wasPressedThisFrame &&
+                !keyboard.escapeKey.wasPressedThisFrame && !SettingsController.IsOpen && !DebugPanel_TEMP.BlocksEscape)
+                UseItemAtPointer();
+            return;
+        }
         if (placingFromMenu && Mouse.current != null)
         {
             var pointer = new PointerEventData(EventSystem.current) { position = Mouse.current.position.ReadValue() };
             if (Mouse.current.leftButton.wasPressedThisFrame) { EndItemDrag(pointer); return; }
             DragItem(pointer);
         }
-        if (Keyboard.current.escapeKey.wasPressedThisFrame)
+        if (keyboard.escapeKey.wasPressedThisFrame)
         {
             if (!DebugPanel_TEMP.BlocksEscape) CancelDrag();
             return;
         }
-        if (Keyboard.current.rKey.wasPressedThisFrame) RotateDrag();
+        if (keyboard.rKey.wasPressedThisFrame) RotateDrag();
     }
 
     private void OnDisable()
     {
-        hoveredUtility = null;
+        if (itemPopup != null) itemPopup.Close();
         if (!IsDragging) return;
         draggedView = null;
         ResetDragVisuals();
@@ -386,7 +426,6 @@ public sealed class BagGridUI : MonoBehaviour
 
     public void Refresh(PlayerInventory inventory)
     {
-        hoveredUtility = null;
         // Any external inventory change invalidates the current preview. Stable
         // placement IDs prevent accidentally moving another identical copy.
         draggedView = null;

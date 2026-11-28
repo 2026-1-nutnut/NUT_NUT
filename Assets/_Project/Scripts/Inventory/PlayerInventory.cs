@@ -11,10 +11,14 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
     private GridInventory inventory;
     private BagData currentBag;
     private InventoryPlacement? equippedBagPlacement;
+    private double hideBoxReadyAt;
 
     internal bool IsSessionInventory => sessionInventory;
+    internal float HideBoxCooldownRemaining => Mathf.Max(0f, (float)(hideBoxReadyAt - Time.timeAsDouble));
     internal ItemData EquippedFootwear { get; private set; }
     internal event Action OnFootwearChanged;
+
+    internal void StartHideBoxCooldown(float seconds) => hideBoxReadyAt = Time.timeAsDouble + seconds;
 
     // Lazy creation also supports another component subscribing before our Awake.
     private GridInventory Inventory
