@@ -17,8 +17,7 @@ public sealed class ItemEquipment : MonoBehaviour
     private GameObject footwear;
     private float travelled;
 
-    private PlayerInventory SessionInventory =>
-        inventory is PlayerInventory playerInventory && playerInventory.IsSessionInventory ? playerInventory : null;
+    private PlayerInventory PlayerBag => inventory as PlayerInventory;
 
     public ItemEquipmentProfile Equipped { get; private set; }
     public IReadOnlyList<ItemEquipmentProfile> Profiles => profiles ?? Array.Empty<ItemEquipmentProfile>();
@@ -58,14 +57,14 @@ public sealed class ItemEquipment : MonoBehaviour
 
     private void BindInventory(IInventory current)
     {
-        var previousSession = SessionInventory;
+        var previousSession = PlayerBag;
         if (previousSession != null)
             previousSession.OnFootwearChanged -= RefreshSessionFootwear;
         else if (inventory != null)
             inventory.OnInventoryChanged -= ValidateEquipment;
 
         inventory = current;
-        var session = SessionInventory;
+        var session = PlayerBag;
         if (session != null)
         {
             session.OnFootwearChanged += RefreshSessionFootwear;
@@ -74,13 +73,13 @@ public sealed class ItemEquipment : MonoBehaviour
         }
 
         if (inventory != null) inventory.OnInventoryChanged += ValidateEquipment;
-        if (previousSession != null) Unequip();
+        if (previousSession != null) SetEquipment(null);
         else ValidateEquipment();
     }
 
     private void RefreshSessionFootwear()
     {
-        TrySelectProfile(SessionInventory?.EquippedFootwear, out ItemEquipmentProfile profile);
+        TrySelectProfile(PlayerBag?.EquippedFootwear, out ItemEquipmentProfile profile);
         if (Equipped != profile) SetEquipment(profile);
     }
 
@@ -98,13 +97,14 @@ public sealed class ItemEquipment : MonoBehaviour
         if (Equipped != null && !Owns(Equipped.item)) Unequip();
     }
 
-    public bool CanEquip(ItemData item) => TrySelectProfile(item, out _);
+    public bool CanEquip(ItemData item) => TrySelectProfile(item, out _) &&
+        (PlayerBag != null ? PlayerBag.CanChangeFootwear(item, null) : Owns(item));
+    public bool CanUnequip => Equipped != null && (PlayerBag == null || PlayerBag.CanChangeFootwear(null, null));
 
     private bool TrySelectProfile(ItemData item, out ItemEquipmentProfile selected)
     {
         selected = null;
-        if (!isActiveAndEnabled || item == null || item.category != ItemCategory.Gear ||
-            !Owns(item) || profiles == null) return false;
+        if (!isActiveAndEnabled || item == null || item.category != ItemCategory.Gear || profiles == null) return false;
         ItemEquipmentProfile candidate = null;
         foreach (var profile in profiles)
         {
@@ -119,22 +119,21 @@ public sealed class ItemEquipment : MonoBehaviour
         return true;
     }
 
-    public bool TryEquip(ItemData item)
+    public bool TryEquip(ItemData item, long? placementId = null)
     {
         if (!TrySelectProfile(item, out ItemEquipmentProfile selected)) return false;
-        var session = SessionInventory;
-        if (session != null)
-            session.SetEquippedFootwear(item);
-        else if (Equipped != selected)
+        if (PlayerBag != null) return PlayerBag.TryChangeFootwear(item, placementId);
+        if (!Owns(item)) return false;
+        if (Equipped != selected)
             SetEquipment(selected);
         return true;
     }
 
     public void Unequip()
     {
-        var session = SessionInventory;
+        var session = PlayerBag;
         if (session != null)
-            session.SetEquippedFootwear(null);
+            session.TryChangeFootwear(null, null);
         else if (Equipped != null || footwear != null)
             SetEquipment(null);
     }

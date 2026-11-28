@@ -1,0 +1,199 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+public sealed class RaidUtilityDecoy : MonoBehaviour
+{
+    private const float TimerDelay = 20f;
+    private const float AlarmDuration = 3f;
+    private const float FireworkDelay = 3f;
+    private const float PriorityDuration = 1f;
+    private const float TravelSpeed = 5.5f;
+    private static readonly List<RaidUtilityDecoy> PriorityDecoys = new();
+    private readonly RaycastHit[] travelHits = new RaycastHit[16];
+    private RaidUtilityItemData data;
+    private NpcBrain[] residents;
+    private Transform user;
+    private Vector3 direction;
+    private Transform hand;
+    private AudioSource sound;
+    private ParticleSystem sparks;
+    private float elapsed;
+    private float nextPulse;
+    private float firedAt;
+    private Vector3 burstPosition;
+    private bool fired;
+
+    internal bool HasFired => fired;
+    private bool IsFirework => data.kind == RaidUtilityItemData.UtilityKind.Firework;
+    private float Delay => IsFirework ? FireworkDelay : TimerDelay;
+
+    internal void Initialize(RaidUtilityItemData item, Vector3 forward, Transform originator, NpcBrain[] knownResidents)
+    {
+        data = item;
+        user = originator;
+        residents = knownResidents;
+        direction = forward;
+        hand = transform.Find("Hand");
+        sound = gameObject.AddComponent<AudioSource>();
+        sound.spatialBlend = 1f;
+        sound.minDistance = 1.6f;
+        sound.maxDistance = 24f;
+        sound.playOnAwake = false;
+        SettingsAudioGain.Bind(sound, SettingsAudioChannel.Sfx);
+        if (IsFirework)
+        {
+            CreateSparks();
+            if (data.fuse != null) sound.PlayOneShot(data.fuse);
+        }
+    }
+
+    private void Update()
+    {
+        if (data == null || Time.deltaTime <= 0f) return;
+        float previous = elapsed;
+        elapsed += Time.deltaTime;
+        if (!fired)
+        {
+            if (IsFirework)
+            {
+                Move(Mathf.Min(Time.deltaTime, Delay - previous));
+                if (elapsed < Delay && elapsed >= nextPulse)
+                {
+                    Emit(8f, .4f, "FireworkFuse");
+                    nextPulse = elapsed + .35f;
+                }
+            }
+            else if (hand != null)
+            {
+                hand.localRotation = Quaternion.Euler(0f, 0f, -360f * Mathf.Clamp01(elapsed / Delay));
+            }
+            if (elapsed >= Delay) Fire();
+        }
+        else
+        {
+            float sinceFire = Time.time - firedAt;
+            if (sinceFire >= PriorityDuration) PriorityDecoys.Remove(this);
+            if (!IsFirework && sinceFire >= AlarmDuration && sound.isPlaying) sound.Stop();
+            if (elapsed >= nextPulse && sinceFire < (IsFirework ? .7f : AlarmDuration))
+            {
+                Emit(IsFirework ? 18f : 22f, .5f, IsFirework ? "FireworkBurst" : "TimerAlarm");
+                nextPulse = elapsed + .55f;
+            }
+        }
+    }
+
+    private void Move(float dt)
+    {
+        if (dt <= 0f || direction == Vector3.zero) return;
+        float step = TravelSpeed * dt;
+        int count = Physics.SphereCastNonAlloc(transform.position, .075f, direction, travelHits, step,
+            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        float clearDistance = step;
+        for (int i = 0; i < count; i++)
+        {
+            var hit = travelHits[i];
+            if (hit.collider.transform.IsChildOf(transform) || (user != null && hit.collider.transform.IsChildOf(user)))
+                continue;
+            clearDistance = Mathf.Min(clearDistance, Mathf.Max(0f, hit.distance - .025f));
+        }
+        transform.position += direction * clearDistance;
+        if (clearDistance < step) direction = Vector3.zero;
+    }
+
+    private void Fire()
+    {
+        fired = true;
+        firedAt = Time.time;
+        burstPosition = transform.position;
+        PriorityDecoys.Add(this);
+        if (data.report != null)
+        {
+            if (IsFirework) sound.PlayOneShot(data.report);
+            else
+            {
+                sound.clip = data.report;
+                sound.loop = true;
+                sound.Play();
+            }
+        }
+        if (IsFirework)
+        {
+            foreach (var mesh in GetComponentsInChildren<MeshRenderer>()) mesh.enabled = false;
+            var emission = sparks.emission;
+            emission.enabled = false;
+            var main = sparks.main;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(.33f, .8f);
+            main.startSize = new ParticleSystem.MinMaxCurve(.065f, .135f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(2f, 5f);
+            sparks.Emit(54);
+        }
+        else
+        {
+            CreateSparks();
+            var emission = sparks.emission;
+            emission.rateOverTime = 8f;
+            sparks.Emit(18);
+        }
+        Emit(IsFirework ? 26f : 22f, .7f, IsFirework ? "FireworkBurst" : "TimerAlarm");
+        // Repeat after a simulation tick so a resident who just woke can investigate.
+        nextPulse = elapsed + .18f;
+        Destroy(gameObject, IsFirework ? 1.25f : AlarmDuration + .15f);
+    }
+
+    internal static bool TryGetPriorityDistraction(NpcBrain resident, out Vector3 position)
+    {
+        for (int i = PriorityDecoys.Count - 1; i >= 0; i--)
+        {
+            var decoy = PriorityDecoys[i];
+            if (decoy == null || Time.time - decoy.firedAt >= PriorityDuration ||
+                System.Array.IndexOf(decoy.residents, resident) < 0) continue;
+            position = decoy.burstPosition;
+            return true;
+        }
+        position = default;
+        return false;
+    }
+
+    private void OnDisable() => PriorityDecoys.Remove(this);
+
+    private void Emit(float loudness, float duration, string kind)
+    {
+        Vector3 position = transform.position + Vector3.up * .16f;
+        foreach (var resident in residents)
+        {
+            if (resident == null || !resident.isActiveAndEnabled || !resident.IsSleeping) continue;
+            Vector3 ear = resident.transform.position + Vector3.up * .9f;
+            float intensity = loudness * Mathf.Clamp01(1f - Vector3.Distance(position, ear) / resident.CurrentHearingRange);
+            if (RaidUtilityItems.BlockedBetween(position, ear, transform, resident.transform)) intensity *= .3f;
+            if (intensity >= Mathf.Max(6f, resident.HearingThreshold)) resident.SetAlertLevel(NpcAlertLevel.Awake);
+        }
+        NoiseBus.Emit(position, loudness, duration, gameObject, kind);
+    }
+
+    private void CreateSparks()
+    {
+        var emitter = new GameObject(IsFirework ? "Firework Sparks" : "Alarm Sparks");
+        emitter.SetActive(false);
+        emitter.transform.SetParent(transform, false);
+        emitter.transform.localPosition = Vector3.up * (IsFirework ? .06f : .3f);
+        sparks = emitter.AddComponent<ParticleSystem>();
+        var main = sparks.main;
+        main.loop = true;
+        main.playOnAwake = false;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(.2f, .5f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(.15f, .75f);
+        main.startSize = new ParticleSystem.MinMaxCurve(.035f, .075f);
+        main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, .34f, .08f), new Color(1f, .94f, .34f));
+        main.gravityModifier = .14f;
+        main.maxParticles = 140;
+        var shape = sparks.shape;
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+        shape.radius = .04f;
+        var emission = sparks.emission;
+        emission.rateOverTime = IsFirework ? 31f : 0f;
+        sparks.GetComponent<ParticleSystemRenderer>().sharedMaterial = data.sparkMaterial;
+        emitter.SetActive(true);
+        sparks.Play();
+    }
+}

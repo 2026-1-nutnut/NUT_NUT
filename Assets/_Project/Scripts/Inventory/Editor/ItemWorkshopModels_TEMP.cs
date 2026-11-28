@@ -249,14 +249,39 @@ public static class ItemWorkshopModels_TEMP
     private static void PictureFrame()
     {
         RoundedBox("Frame backing", new Vector3(0, 0.69f, 0.06f), new Vector3(1.2f, 1.05f, 0.15f), 0.08f, walnut);
-        RoundedBox("Picture sky", new Vector3(0, 0.7f, -0.035f), new Vector3(1.02f, 0.86f, 0.025f), 0.025f, teal);
+        RoundedBox("Picture mat", new Vector3(0, 0.7f, -0.035f), new Vector3(1.02f, 0.86f, 0.025f), 0.025f, ink);
         RoundedBox("Bottom frame rail", new Vector3(0, 0.19f, -0.08f), new Vector3(1.3f, 0.15f, 0.2f), 0.045f, brass);
         RoundedBox("Top frame rail", new Vector3(0, 1.2f, -0.08f), new Vector3(1.3f, 0.15f, 0.2f), 0.045f, brass);
         for (int side = -1; side <= 1; side += 2)
             RoundedBox("Side frame rail", new Vector3(side * 0.58f, 0.7f, -0.08f), new Vector3(0.15f, 1.08f, 0.2f), 0.045f, brass);
-        Blob("Painted sun", new Vector3(0.27f, 0.94f, -0.056f), new Vector3(0.22f, 0.22f, 0.018f), ivory);
-        Blob("Painted hill", new Vector3(0, 0.44f, -0.059f), new Vector3(1.02f, 0.45f, 0.02f), sage);
+        AddMonaLisaCanvas(parent);
         Rod("Easel foot", new Vector3(0, 0.06f, 0.35f), new Vector3(0, 0.8f, 0.11f), 0.05f, walnut);
+    }
+
+    internal static void AddMonaLisaCanvas(Transform model)
+    {
+        const string texturePath = Root + "/Materials/Mona Lisa.jpg";
+        const string materialPath = Root + "/Materials/Mona Lisa Canvas.mat";
+        var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath);
+        if (texture == null) throw new FileNotFoundException("Missing Mona Lisa artwork.", texturePath);
+        var material = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+        if (material == null)
+        {
+            material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            material.SetFloat("_Smoothness", .12f);
+            AssetDatabase.CreateAsset(material, materialPath);
+        }
+        material.mainTexture = texture;
+        EditorUtility.SetDirty(material);
+
+        var picture = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        picture.name = "Mona Lisa canvas";
+        picture.transform.SetParent(model, false);
+        picture.transform.localPosition = new Vector3(0f, .7f, -.053f);
+        const float height = .81f;
+        picture.transform.localScale = new Vector3(height * texture.width / texture.height, height, 1f);
+        Object.DestroyImmediate(picture.GetComponent<Collider>());
+        picture.GetComponent<MeshRenderer>().sharedMaterial = material;
     }
 
     private static void Jukebox()
@@ -288,12 +313,28 @@ public static class ItemWorkshopModels_TEMP
         Cylinder("Vinyl record", new Vector3(-0.17f, 0.486f, 0), 0.36f, 0.018f, ink, 24);
         for (int i = 0; i < 3; i++) Torus("Record groove", new Vector3(-0.17f, 0.498f, 0), 0.21f + i * 0.05f, 0.004f, steel, Quaternion.identity);
         Cylinder("Paper record label", new Vector3(-0.17f, 0.51f, 0), 0.11f, 0.012f, coral, 16);
+        AddTurntableLabelMarks(parent);
         Cylinder("Spindle", new Vector3(-0.17f, 0.53f, 0), 0.025f, 0.045f, steel, 8);
         Cylinder("Arm pivot", new Vector3(0.43f, 0.49f, 0.25f), 0.09f, 0.12f, brass, 10);
         Rod("Tone arm", new Vector3(0.43f, 0.56f, 0.25f), new Vector3(0.31f, 0.56f, -0.2f), 0.025f, steel);
         Rod("Bent tone arm", new Vector3(0.31f, 0.56f, -0.2f), new Vector3(0.15f, 0.56f, -0.24f), 0.025f, steel);
         RoundedBox("Pickup cartridge", new Vector3(0.12f, 0.53f, -0.24f), new Vector3(0.13f, 0.07f, 0.09f), 0.02f, coral);
         Cylinder("Speed selector", new Vector3(0.47f, 0.46f, -0.28f), 0.045f, 0.045f, brass, 8);
+    }
+
+    internal static void AddTurntableLabelMarks(Transform model)
+    {
+        var material = AssetDatabase.LoadAssetAtPath<Material>(Root + "/Materials/Ivory.mat");
+        for (int i = 0; i < 2; i++)
+        {
+            var mark = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            mark.name = "Record label print";
+            mark.transform.SetParent(model, false);
+            mark.transform.localPosition = new Vector3(-.17f, .518f, .043f + i * .021f);
+            mark.transform.localScale = new Vector3(i == 0 ? .078f : .05f, .002f, .01f);
+            Object.DestroyImmediate(mark.GetComponent<Collider>());
+            mark.GetComponent<MeshRenderer>().sharedMaterial = material;
+        }
     }
 
     private static void MirrorBall()
