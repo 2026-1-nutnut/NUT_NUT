@@ -31,8 +31,9 @@ internal sealed class HeartbeatSfx : MonoBehaviour
     {
         float age = time - onset;
         if (age < 0f || age > 0.2f) return 0f;
-        float envelope = Mathf.Min(1f, age / 0.008f) * Mathf.Exp(-age * 24f);
-        return strength * 0.65f * envelope * Mathf.Sin(2f * Mathf.PI * (65f * age - 85f * age * age));
+        float envelope = Mathf.Min(1f, age / 0.008f) * Mathf.Exp(-age * 17f);
+        float phase = 2f * Mathf.PI * (95f * age - 70f * age * age);
+        return strength * envelope * (0.65f * Mathf.Sin(phase) + 0.25f * Mathf.Sin(phase * 2f));
     }
 
     internal void SetThreatened(bool value) => threatened = value;
@@ -40,7 +41,7 @@ internal sealed class HeartbeatSfx : MonoBehaviour
     private void Update()
     {
         bool active = threatened && Time.timeScale > 0f;
-        level = Mathf.MoveTowards(level, active ? 0.3f : 0f, Time.unscaledDeltaTime * 0.8f);
+        level = Mathf.MoveTowards(level, active ? 0.7f : 0f, Time.unscaledDeltaTime * 1.4f);
         source.volume = level * GameSettings.SfxVolume;
         if (level > 0f && !source.isPlaying) source.Play();
         else if (level <= 0f && source.isPlaying) source.Stop();
