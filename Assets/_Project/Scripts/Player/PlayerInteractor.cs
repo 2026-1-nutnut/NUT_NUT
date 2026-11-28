@@ -254,6 +254,7 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     internal bool CanReachPickup(Vector3 origin, Vector3 point, WorldItem item = null)
     {
+        if (item != null && !item.HasPickupSupport(character, player)) return false;
         Vector3 offset = point - origin;
         float distanceSquared = offset.sqrMagnitude;
         if (distanceSquared > pickupReach * pickupReach) return false;

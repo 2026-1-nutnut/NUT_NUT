@@ -11,8 +11,10 @@ public class Pushable : MonoBehaviour
     [SerializeField] private BoxCollider box;
     [SerializeField] private LayerMask obstacleMask;
     private readonly RaycastHit[] obstacleHits = new RaycastHit[16];
+    private BoxCollider[] sweepShapes;
     private float currentSpeed = 0f;
     public float CurrentSpeed => currentSpeed;
+    internal BoxCollider StepShape => box != null ? box : GetComponent<BoxCollider>();
     internal bool CanPush => isActiveAndEnabled && box != null && box.enabled && rb != null && rb.isKinematic;
     private float pushTime;
     private void Awake(){
@@ -22,6 +24,7 @@ public class Pushable : MonoBehaviour
         if(box == null){
             box = GetComponent<BoxCollider>();
         }
+        sweepShapes = GetComponentsInChildren<BoxCollider>();
         // The pushing CharacterController runs in Update. Keep this swept,
         // kinematic body on that same clock instead of rendering a delayed pose.
         if (rb != null && rb.isKinematic)
@@ -61,24 +64,26 @@ public class Pushable : MonoBehaviour
 
     private float GetAllowedDistance(Vector3 direction, float requestedDistance) // Pushable의 미는 경로에서 뒤에 장애물이 있는지 확인하고, 장애물과 pushable 사이가 clearance(간격) 보다 작아지지 않도록 allowedData를 반환
     {
-        Vector3 center = box.transform.TransformPoint(box.center);
-        Vector3 scale = box.transform.lossyScale;
-        Vector3 halfExtents = Vector3.Scale(box.size,
-            new Vector3(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z))) * 0.5f;
-
-        // Keep the sweep off the ground so a box resting on the floor can move sideways.
-        halfExtents.y = Mathf.Max(0.001f, halfExtents.y - 0.01f);
-        int count = Physics.BoxCastNonAlloc(center, halfExtents, direction, obstacleHits,
-            box.transform.rotation, requestedDistance + clearance, obstacleMask, QueryTriggerInteraction.Ignore);
-        if (count == obstacleHits.Length)
-            return 0f;
-
         float allowed = requestedDistance;
-        for (int i = 0; i < count; i++)
+        // A chair needs a low seat plus a separate back, rather than a solid
+        // full-height box that the squirrel cannot jump onto.
+        foreach (var shape in sweepShapes)
         {
-            var hit = obstacleHits[i];
-            if (hit.collider != null && hit.rigidbody != rb)
-                allowed = Mathf.Min(allowed, Mathf.Max(0f, hit.distance - clearance));
+            if (!shape.enabled || shape.isTrigger || shape.attachedRigidbody != rb) continue;
+            Vector3 center = shape.transform.TransformPoint(shape.center);
+            Vector3 scale = shape.transform.lossyScale;
+            Vector3 halfExtents = Vector3.Scale(shape.size,
+                new Vector3(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z))) * 0.5f;
+            halfExtents.y = Mathf.Max(0.001f, halfExtents.y - 0.01f);
+            int count = Physics.BoxCastNonAlloc(center, halfExtents, direction, obstacleHits,
+                shape.transform.rotation, requestedDistance + clearance, obstacleMask, QueryTriggerInteraction.Ignore);
+            if (count == obstacleHits.Length) return 0f;
+            for (int i = 0; i < count; i++)
+            {
+                var hit = obstacleHits[i];
+                if (hit.collider != null && hit.rigidbody != rb)
+                    allowed = Mathf.Min(allowed, Mathf.Max(0f, hit.distance - clearance));
+            }
         }
         return allowed;
     }

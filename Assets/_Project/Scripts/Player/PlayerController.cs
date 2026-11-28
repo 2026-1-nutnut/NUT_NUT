@@ -58,6 +58,25 @@ public class PlayerController : MonoBehaviour
     public float GroundedSpeed => CurrentInput.SneakHeld ? sneakSpeed : moveSpeed;
     public float GroundStickVelocity => groundStickVelocity;
     internal float JumpHeight => jumpHeight;
+    internal float JumpHorizontalRange(float rise)
+        => moveSpeed * JumpFlightTime(rise);
+
+    internal float JumpFlightTime(float rise)
+    {
+        if (rise > jumpHeight || gravity >= 0f) return 0f;
+        float upTime = Mathf.Sqrt(2f * jumpHeight / -gravity);
+        float downTime = Mathf.Sqrt(2f * Mathf.Max(0f, jumpHeight - rise) /
+            (-gravity * Mathf.Max(1f, fallGravityMultiplier)));
+        return upTime + downTime;
+    }
+    internal float JumpRiseAt(float elapsed)
+    {
+        float upTime = Mathf.Sqrt(2f * jumpHeight / -gravity);
+        if (elapsed <= upTime)
+            return Mathf.Sqrt(-2f * gravity * jumpHeight) * elapsed + gravity * elapsed * elapsed * 0.5f;
+        float descent = elapsed - upTime;
+        return jumpHeight + gravity * fallGravityMultiplier * descent * descent * 0.5f;
+    }
     public float VerticalVelocity { get; internal set; }
     public float AirborneSpeed { get; internal set; }
     // Planar velocity carried between frames (before the equipment speed multiplier).

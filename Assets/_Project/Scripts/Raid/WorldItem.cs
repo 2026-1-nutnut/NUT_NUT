@@ -5,8 +5,16 @@ public sealed class WorldItem : MonoBehaviour
 {
     [SerializeField] private ItemData item;
     private Vector3? localPickupPoint;
+    private float minimumPickupFeetY = float.NegativeInfinity;
 
     public ItemData Item => item;
+    internal float MinimumPickupFeetY => minimumPickupFeetY;
+    internal void RequireStandingHeight(float feetY) => minimumPickupFeetY = feetY;
+
+    internal bool HasPickupSupport(CharacterController body, PlayerController player) =>
+        float.IsNegativeInfinity(minimumPickupFeetY) ||
+        (body != null && player != null && player.IsGrounded &&
+         body.bounds.min.y >= minimumPickupFeetY - 0.025f);
 
     internal Vector3 PickupPoint
     {
