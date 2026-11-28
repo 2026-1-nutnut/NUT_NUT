@@ -27,6 +27,7 @@ public class ShopController : MonoBehaviour
 
     private IShopView shopView;
     private ShopTransactions transactions;
+    private AudioClip transactionSound;
     private IInventory subscribedInventory;
     private bool isOpen;
     private bool holdsLock;
@@ -98,6 +99,7 @@ public class ShopController : MonoBehaviour
 
     private void Awake()
     {
+        transactionSound = Resources.Load<AudioClip>("ShopTransaction");
         shopView = view as IShopView;
         if (view != null && shopView == null)
         {
@@ -268,6 +270,7 @@ public class ShopController : MonoBehaviour
         switch (outcome.Result)
         {
             case ShopResult.Sold:
+                PlayTransactionSound();
                 Say(dialogue.GetSellSituation(outcome.Item), outcome.Item);
                 break;
             case ShopResult.NotSellable:
@@ -290,6 +293,7 @@ public class ShopController : MonoBehaviour
         switch (outcome.Result)
         {
             case ShopResult.Bought:
+                PlayTransactionSound();
                 Say(ShopSituation.Buy, outcome.Item);
                 break;
             case ShopResult.OutOfStock:
@@ -306,6 +310,12 @@ public class ShopController : MonoBehaviour
 
         Debug.Log($"[Shop] Buy {ItemName(outcome.Item)}: {outcome.Result}, price {outcome.Price}");
         RefreshAll();
+    }
+
+    private void PlayTransactionSound()
+    {
+        if (transactionSound != null && SoundManager.Instance != null)
+            SoundManager.Instance.PlaySfx(transactionSound);
     }
 
     private void HandleDayDelta(int delta)
