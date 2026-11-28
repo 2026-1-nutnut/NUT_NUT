@@ -10,6 +10,8 @@ public sealed class HouseNavigation : MonoBehaviour
 {
     [SerializeField, Tooltip("Roots whose colliders make up the walkable house.")]
     private Transform[] houseRoots = new Transform[0];
+    [SerializeField, Tooltip("Solid geometry outside the house roots that must cut the walkable surface.")]
+    private Transform[] obstacleRoots = new Transform[0];
     [SerializeField] private float agentRadius = 0.25f;
     [SerializeField] private float agentHeight = 1.75f;
     [SerializeField] private float agentClimb = 0.35f;
@@ -22,7 +24,21 @@ public sealed class HouseNavigation : MonoBehaviour
     private readonly List<RoomZone> rooms = new List<RoomZone>();
     private readonly List<DoorPassage> doors = new List<DoorPassage>();
     private readonly List<ActivitySpot> spots = new List<ActivitySpot>();
+    private readonly List<BoxCollider> stairs = new List<BoxCollider>();
+    private readonly List<TrackedProp> movableProps = new List<TrackedProp>();
     private NavMeshData builtData;
+    private float nextPropCheck;
+    private float firstPropChange = -1f;
+    private float lastPropChange;
+    private readonly RaycastHit[] doorwayHits = new RaycastHit[24];
+
+    private sealed class TrackedProp
+    {
+        internal Pushable Prop;
+        internal Vector3 Position;
+        internal Quaternion Rotation;
+        internal bool Active;
+    }
 
     public static HouseNavigation Current { get; private set; }
     public bool IsBuilt { get; private set; }
@@ -33,6 +49,7 @@ public sealed class HouseNavigation : MonoBehaviour
     public string BuildReport { get; private set; } = "";
     public float AgentRadius => agentRadius;
     public float AgentHeight => agentHeight;
+    internal int Revision { get; private set; }
 
     private void Awake()
     {
@@ -44,6 +61,34 @@ public sealed class HouseNavigation : MonoBehaviour
     {
         Clear();
         if (Current == this) Current = null;
+    }
+
+    private void Update()
+    {
+        if (!IsBuilt || Time.time < nextPropCheck) return;
+        nextPropCheck = Time.time + 0.10f;
+        foreach (var tracked in movableProps)
+        {
+            var prop = tracked.Prop;
+            bool active = prop != null && prop.gameObject.activeInHierarchy;
+            bool changed = tracked.Active != active || active &&
+                ((prop.transform.position - tracked.Position).sqrMagnitude > 0.04f * 0.04f ||
+                 Quaternion.Angle(tracked.Rotation, prop.transform.rotation) > 2f);
+            if (!changed) continue;
+            ReadPropPose(tracked);
+            if (firstPropChange < 0f) firstPropChange = Time.time;
+            lastPropChange = Time.time;
+        }
+        if (firstPropChange >= 0f && (Time.time - lastPropChange >= 0.20f || Time.time - firstPropChange >= 0.65f))
+            Refresh();
+    }
+
+    private static void ReadPropPose(TrackedProp tracked)
+    {
+        tracked.Active = tracked.Prop != null && tracked.Prop.gameObject.activeInHierarchy;
+        if (!tracked.Active) return;
+        tracked.Position = tracked.Prop.transform.position;
+        tracked.Rotation = tracked.Prop.transform.rotation;
     }
 
     public void Configure(Transform[] roots) => houseRoots = roots;
@@ -64,8 +109,7 @@ public sealed class HouseNavigation : MonoBehaviour
 
     public void Build() => BuildInternal(false);
 
-    // After a door opens or closes: update only the NavMesh tiles whose colliders changed (a few ms) instead of
-    // rebuilding the whole house (~50 ms hitch per door), then re-place the door links.
+    // Doors and moved props update only the affected NavMesh tiles, then refresh the door links.
     public void Refresh()
     {
         if (builtData == null || !dataInstance.valid) { BuildInternal(false); return; }
@@ -83,13 +127,28 @@ public sealed class HouseNavigation : MonoBehaviour
         }
         else Clear();
         Current = this;
-        rooms.Clear(); doors.Clear(); spots.Clear();
+        rooms.Clear(); doors.Clear(); spots.Clear(); stairs.Clear();
         GetComponentsInChildren(true, rooms);
         foreach (var r in rooms) r.Collect();
         foreach (var r in rooms) spots.AddRange(r.Spots);
         foreach (var root in houseRoots)
-            if (root != null) doors.AddRange(root.GetComponentsInChildren<DoorPassage>(true));
+        {
+            if (root == null) continue;
+            doors.AddRange(root.GetComponentsInChildren<DoorPassage>(true));
+            foreach (var ramp in root.GetComponentsInChildren<BoxCollider>(true))
+                if (ramp.name == "Stair Walk Surface") stairs.Add(ramp);
+        }
         doors.AddRange(GetComponentsInChildren<DoorPassage>(true));
+
+        movableProps.Clear();
+        foreach (var prop in FindObjectsByType<Pushable>(FindObjectsInactive.Include, FindObjectsSortMode.InstanceID))
+        {
+            if (prop.gameObject.scene != gameObject.scene) continue;
+            var tracked = new TrackedProp { Prop = prop };
+            ReadPropPose(tracked);
+            movableProps.Add(tracked);
+        }
+        firstPropChange = -1f;
 
         // Human-sized build settings based on the default agent type (id 0); nothing is saved to the project.
         var settings = NavMesh.GetSettingsByID(0);
@@ -125,7 +184,13 @@ public sealed class HouseNavigation : MonoBehaviour
         // Drop trigger volumes, the NPC itself, and thin floor decor (rugs, mats): they are walkable anyway and
         // their edges split the floor into disconnected islands.
         sources.RemoveAll(s => s.component is Collider col &&
-                               (col.isTrigger || col.GetComponentInParent<NpcBrain>() != null || IsThinDecor(col)));
+                               (col.isTrigger || col.GetComponentInParent<NpcBrain>() != null ||
+                                col.GetComponentInParent<Pushable>() != null || IsInObstacleRoots(col.transform) || IsThinDecor(col)));
+        int obstacleArea = NavMesh.GetAreaFromName("Not Walkable");
+        foreach (var root in obstacleRoots)
+            if (root != null) CollectObstacleSources(root, obstacleArea, markups, sources);
+        foreach (var tracked in movableProps)
+            if (tracked.Active) CollectObstacleSources(tracked.Prop.transform, obstacleArea, markups, sources);
         bounds.Expand(1f);
 
         if (incremental)
@@ -168,6 +233,8 @@ public sealed class HouseNavigation : MonoBehaviour
                     if (length < Vector3.Distance(a.position, b.position) + 2f) continue;
                 }
             }
+            // Links are shortcuts across door leaves, so the surface alone cannot veto a moved prop there.
+            if (ObstacleBlocksLink(a.position, b.position)) continue;
             var link = new NavMeshLinkData
             {
                 startPosition = a.position, endPosition = b.position, width = 0.6f, costModifier = -1f,
@@ -179,7 +246,42 @@ public sealed class HouseNavigation : MonoBehaviour
 
         var tri = NavMesh.CalculateTriangulation();
         IsBuilt = true;
-        BuildReport = $"navmesh {tri.indices.Length / 3} tris, sources {sources.Count}, rooms {rooms.Count}, spots {spots.Count}, doors {doors.Count} (linked {linked})";
+        Revision++;
+        BuildReport = $"navmesh {tri.indices.Length / 3} tris, sources {sources.Count}, rooms {rooms.Count}, spots {spots.Count}, doors {doors.Count} (linked {linked}), movable props {movableProps.Count}";
+    }
+
+    private static void CollectObstacleSources(Transform root, int area, List<NavMeshBuildMarkup> markups,
+        List<NavMeshBuildSource> destination)
+    {
+        var found = new List<NavMeshBuildSource>();
+        NavMeshBuilder.CollectSources(root, ~0, NavMeshCollectGeometry.PhysicsColliders, area, markups, found);
+        foreach (var source in found)
+            if (source.component is Collider col && !col.isTrigger) destination.Add(source);
+    }
+
+    private bool IsInObstacleRoots(Transform item)
+    {
+        foreach (var root in obstacleRoots)
+            if (root != null && item.IsChildOf(root)) return true;
+        return false;
+    }
+
+    private bool ObstacleBlocksLink(Vector3 start, Vector3 end)
+    {
+        var delta = end - start;
+        float length = delta.magnitude;
+        if (length <= 0.001f) return false;
+        float radius = Mathf.Max(0.1f, agentRadius - 0.025f);
+        int count = Physics.CapsuleCastNonAlloc(start + Vector3.up * (radius + 0.36f),
+            start + Vector3.up * (agentHeight - radius), radius, delta / length, doorwayHits, length,
+            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        if (count == doorwayHits.Length) return true;
+        for (int i = 0; i < count; i++)
+        {
+            var collider = doorwayHits[i].collider;
+            if (collider.GetComponentInParent<Pushable>() != null || IsInObstacleRoots(collider.transform)) return true;
+        }
+        return false;
     }
 
     private static readonly string[] StructuralGroups = { "Floor", "Struct", "Shell", "Ceilings", "Stair", "Stairwell Enclosure" };
@@ -192,6 +294,7 @@ public sealed class HouseNavigation : MonoBehaviour
     // walkable anyway and the clutter would otherwise cut rooms off from their doors.
     private bool IsThinDecor(Collider col)
     {
+        if (IsInObstacleRoots(col.transform) || col.GetComponentInParent<Pushable>() != null) return false;
         for (var t = col.transform; t != null; t = t.parent)
             if (System.Array.IndexOf(StructuralGroups, t.name) >= 0) return false;
         if (col.GetComponentInParent<RaidDoor>() != null || col.GetComponentInParent<ClimbableSurface>() != null) return false;
@@ -268,33 +371,28 @@ public sealed class HouseNavigation : MonoBehaviour
     internal bool TryGetStairRoute(Vector3 from, Vector3 to, out Vector3 entry, out Vector3 exit)
     {
         entry = exit = default;
-        foreach (var root in houseRoots)
+        foreach (var ramp in stairs)
         {
-            if (root == null) continue;
-            foreach (var ramp in root.GetComponentsInChildren<BoxCollider>())
-            {
-                if (ramp.name != "Stair Walk Surface" || !ramp.enabled) continue;
-                bool fromOn = OnStairs(ramp, from);
-                bool toOn = OnStairs(ramp, to);
-                float rise = Mathf.Abs(from.y - to.y);
-                if (fromOn && toOn) return false;
-                if (rise < ((fromOn || toOn) ? 0.4f : 1.3f)) return false;
-                var half = ramp.size * 0.5f;
-                var lower = ramp.transform.TransformPoint(ramp.center + new Vector3(0, half.y, -half.z));
-                var upper = ramp.transform.TransformPoint(ramp.center + new Vector3(0, half.y, half.z));
-                var forward = Vector3.ProjectOnPlane(upper - lower, Vector3.up).normalized;
-                lower -= forward * 0.5f;
-                upper += forward * 0.6f;
-                if (!NavMesh.SamplePosition(lower, out var a, 0.4f, NavMesh.AllAreas) ||
-                    !NavMesh.SamplePosition(upper, out var b, 0.4f, NavMesh.AllAreas)) continue;
-                bool ascending = from.y < to.y;
-                entry = fromOn ? from : (ascending ? a.position : b.position);
-                // Already at the landing (a repath right at the top/bottom of the flight): start from here instead
-                // of turning back to the landing point he just walked over.
-                if (!fromOn && Flat(entry - from) < 1f && Mathf.Abs(entry.y - from.y) < 0.4f) entry = from;
-                exit = toOn ? to : (ascending ? b.position : a.position);
-                return true;
-            }
+            if (ramp == null || !ramp.enabled || !ramp.gameObject.activeInHierarchy) continue;
+            bool fromOn = OnStairs(ramp, from);
+            bool toOn = OnStairs(ramp, to);
+            float rise = Mathf.Abs(from.y - to.y);
+            if (fromOn && toOn) return false;
+            if (rise < ((fromOn || toOn) ? 0.4f : 1.3f)) return false;
+            var half = ramp.size * 0.5f;
+            var lower = ramp.transform.TransformPoint(ramp.center + new Vector3(0, half.y, -half.z));
+            var upper = ramp.transform.TransformPoint(ramp.center + new Vector3(0, half.y, half.z));
+            var forward = Vector3.ProjectOnPlane(upper - lower, Vector3.up).normalized;
+            lower -= forward * 0.5f;
+            upper += forward * 0.6f;
+            if (!NavMesh.SamplePosition(lower, out var a, 0.4f, NavMesh.AllAreas) ||
+                !NavMesh.SamplePosition(upper, out var b, 0.4f, NavMesh.AllAreas)) continue;
+            bool ascending = from.y < to.y;
+            entry = fromOn ? from : (ascending ? a.position : b.position);
+            // Already at the landing: start from here instead of returning to the point just crossed.
+            if (!fromOn && Flat(entry - from) < 1f && Mathf.Abs(entry.y - from.y) < 0.4f) entry = from;
+            exit = toOn ? to : (ascending ? b.position : a.position);
+            return true;
         }
         return false;
     }

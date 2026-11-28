@@ -81,6 +81,18 @@ public sealed partial class NpcBrain : MonoBehaviour
     public int DoorsOpened, DoorsClosed, DoorsLeftOpen, DoorCloseSkipped, StuckCount, FloorChanges;
 
     public event System.Action<string> OnAnimationKeyChanged;
+    internal event System.Action<ActivitySpot, bool> OnActivityPresentationEnded;
+    internal ActivitySpot PresentationActivity =>
+        isActiveAndEnabled && (Machine?.Current is PerformState || IsSleeping) ? Target : null;
+    internal float ActivitySecondsRemaining => Machine?.Current is PerformState activity ? activity.SecondsRemaining : 0f;
+    internal bool ActivityCoversMovementNoise => AlertLevel < NpcAlertLevel.Searching &&
+        ThreatLevel == ThreatLevel.None && !IsPausingForAttention &&
+        PresentationActivity is { IsPresenting: true, CanCoverMovementNoise: true };
+
+    private void EndActivityPresentation(ActivitySpot spot, bool completed)
+    {
+        if (spot != null) OnActivityPresentationEnded?.Invoke(spot, completed);
+    }
 
     internal bool AlignActivityHips => (IsSleeping || Machine?.Current is PerformState) && Target != null &&
         Target.HasAnimationSpot && (Posture == NpcPosture.Sit || Posture == NpcPosture.Lie);
@@ -210,6 +222,7 @@ public sealed partial class NpcBrain : MonoBehaviour
         if (House.DoorNear(corner, next) != null || House.DoorNear(pos, next) != null ||
             House.DoorOnSegment(pos, next) != null) return false;
         if (NavMesh.Raycast(pos, next, out _, NavMesh.AllAreas)) return false; // not a straight walk
+        if (!ClearBodySegment(pos, next)) return false;
         cornerIndex++;
         return true;
     }
@@ -281,11 +294,12 @@ public sealed partial class NpcBrain : MonoBehaviour
                 float slideAllowed = SweepAllowed(pos, slide, slideLength, out _);
                 var slid = pos + slide * (slideAllowed / slideLength);
                 if (NavMesh.SamplePosition(slid, out var slideHit, 0.12f, NavMesh.AllAreas) &&
-                    Mathf.Abs(slideHit.position.y - pos.y) < 0.25f)
+                    Mathf.Abs(slideHit.position.y - pos.y) < 0.25f &&
+                    (slideHit.position - slid).sqrMagnitude <= 0.035f * 0.035f &&
+                    ClearBodySegment(pos, slideHit.position))
                 {
-                    slid.y = slideHit.position.y;
-                    transform.position = slid;
-                    Speed = Vector3.Distance(pos, slid) / dt;
+                    transform.position = slideHit.position;
+                    Speed = Vector3.Distance(pos, slideHit.position) / dt;
                     return false;
                 }
             }
@@ -324,6 +338,13 @@ public sealed partial class NpcBrain : MonoBehaviour
     }
 
     private readonly Collider[] overlapHits = new Collider[32];
+
+    private bool ClearBodySegment(Vector3 from, Vector3 to)
+    {
+        var delta = to - from;
+        float distance = delta.magnitude;
+        return distance < 0.001f || SweepAllowed(from, delta, distance, out _) >= distance - 0.002f;
+    }
 
     private bool BodyOverlapsObstacle(Vector3 feet)
     {
@@ -380,10 +401,16 @@ public sealed partial class NpcBrain : MonoBehaviour
         return len;
     }
 
+    private Vector3 pathGoal;
+    private int pathRevision;
+    private bool PathStale => pathRevision != House.Revision;
+
     private bool BuildPath(Vector3 to)
     {
         corners.Clear();
         cornerIndex = 0;
+        pathGoal = to;
+        pathRevision = House.Revision;
         var from = transform.position;
         to = SpotGoal(to);
         if (House.TryGetStairRoute(from, to, out var entry, out var exit))
@@ -525,6 +552,11 @@ public sealed partial class NpcBrain : MonoBehaviour
         public override void Tick(float dt)
         {
             var o = Owner;
+            if (o.PathStale && (o.Target == null || !o.BuildPath(o.Target.transform.position)))
+            {
+                o.AbortMovement();
+                return;
+            }
             if (o.cornerIndex >= o.corners.Count) { Machine.ChangeState<ArriveState>(); return; }
             // Door ahead? (current corner = link start, next corner = link end)
             if (o.cornerIndex < o.corners.Count)
@@ -777,12 +809,17 @@ public sealed partial class NpcBrain : MonoBehaviour
         private float remaining;
         private Vector3 arrivalPosition;
         private bool hasPosePlacement;
+        private ActivitySpot performedSpot;
+        private bool completed;
         public PerformState(NpcBrain o) : base(o) { }
         public override string Name => "Perform";
+        internal float SecondsRemaining => remaining;
 
         public override void Enter(State<NpcBrain> previous)
         {
             var o = Owner; var spot = o.Target;
+            performedSpot = spot;
+            completed = false;
             arrivalPosition = o.transform.position;
             hasPosePlacement = spot.HasAnimationSpot;
             if (hasPosePlacement)
@@ -797,6 +834,8 @@ public sealed partial class NpcBrain : MonoBehaviour
 
         public override void Exit(State<NpcBrain> next)
         {
+            Owner.EndActivityPresentation(performedSpot, completed);
+            performedSpot = null;
             // Return to walkable ground even when sight or noise interrupts the pose.
             if (hasPosePlacement)
                 Owner.transform.position = arrivalPosition;
@@ -809,6 +848,7 @@ public sealed partial class NpcBrain : MonoBehaviour
             foreach (var e in spot.Effects) o.needs.Restore(e.need, e.perSecond * dt);
             remaining -= dt;
             if (remaining > 0f) return;
+            completed = true;
             spot.Occupied = false;
             spot.MarkUsed(o.simTime);
             o.Remember(spot.Room);
@@ -954,6 +994,7 @@ public sealed partial class NpcBrain : MonoBehaviour
 
     private void OnDisable()
     {
+        EndActivityPresentation(Target, false);
         OnDisableHearing();
         if (Target != null) Target.Occupied = false;
         ReleaseCaughtPlayer();

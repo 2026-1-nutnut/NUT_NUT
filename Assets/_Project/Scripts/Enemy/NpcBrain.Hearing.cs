@@ -103,6 +103,10 @@ public sealed partial class NpcBrain
         float straight = Falloff(distance, range) * Occlusion(ear, e.Position + Vector3.up * 0.15f);
         float around = AroundLoudness(e.Position, range);
         float perceived = e.Loudness * Mathf.Max(straight, around);
+        // A steady appliance covers movement, but jumps, pickups and the dog's bark can still cut through.
+        if (ActivityCoversMovementNoise && e.Kind is ("Footstep" or "Climb") &&
+            e.Source != null && e.Source.TryGetComponent<PlayerNoiseEmitter>(out _))
+            perceived *= 0.5f;
         LastPerceived = perceived;
         if (perceived < hearingThreshold * 0.5f) return;
         if (perceived < hearingThreshold)

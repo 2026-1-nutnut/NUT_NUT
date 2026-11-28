@@ -56,7 +56,10 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         body.isKinematic = true;
         body.useGravity = false;
         body.mass = 0.35f;
-        body.interpolation = RigidbodyInterpolation.Interpolate;
+        // CharacterController owns the normal Update pose. Physics interpolation
+        // would overwrite it with an older pose, making the player lag behind a
+        // pushed object and repeatedly leave/re-enter the push state.
+        body.interpolation = RigidbodyInterpolation.None;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
         body.linearDamping = 0.25f;
         body.angularDamping = 1.2f;
@@ -99,6 +102,7 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         ragdollShape.enabled = true;
         body.useGravity = true;
         body.isKinematic = false;
+        body.interpolation = RigidbodyInterpolation.Interpolate;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
         body.linearVelocity = Vector3.ProjectOnPlane(forward, Vector3.up).normalized * throwSpeed
             + Vector3.down * 2f;
@@ -151,6 +155,7 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         body.linearVelocity = Vector3.zero;
         body.angularVelocity = Vector3.zero;
         body.isKinematic = true;
+        body.interpolation = RigidbodyInterpolation.None;
         body.useGravity = false;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
         ragdollShape.enabled = false;
@@ -190,6 +195,7 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         if (!activeCapture || player == null) return;
         Captor = null;
         body.isKinematic = true;
+        body.interpolation = RigidbodyInterpolation.None;
         body.useGravity = false;
         ragdollShape.enabled = false;
         activeCapture = false;

@@ -153,6 +153,7 @@ public sealed partial class NpcBrain
 
         public override void Exit(State<NpcBrain> next)
         {
+            Owner.EndActivityPresentation(bed, false);
             Owner.transform.position = bedside;
             if (bed != null) bed.Occupied = false;
             if (Owner.Target == bed) Owner.Target = null;
