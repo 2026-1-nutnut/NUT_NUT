@@ -12,6 +12,8 @@ public partial class PlayerController : MonoBehaviour
     [SerializeField] private Transform movementReference;
     [SerializeField, Tooltip("Face the camera's horizontal direction during free movement, including while idle.")]
     private bool faceCameraDirection = true;
+    [SerializeField, Min(0f), Tooltip("Maximum automatic step height in world meters. Keep this small so furniture requires a jump.")]
+    private float maxAutomaticStepHeight = 0.015f;
 
     [Header("Acceleration")]
     [SerializeField, Min(0.01f), Tooltip("m/s² towards the input speed on the ground.")]
@@ -130,6 +132,7 @@ public partial class PlayerController : MonoBehaviour
     private void Awake()
     {
         character = GetComponent<CharacterController>();
+        character.stepOffset = Mathf.Min(character.stepOffset, maxAutomaticStepHeight);
         inputReader = GetComponent<PlayerInputReader>();
         playerPusher = GetComponent<PlayerPusher>();
         playerClimber = GetComponent<PlayerClimber>();

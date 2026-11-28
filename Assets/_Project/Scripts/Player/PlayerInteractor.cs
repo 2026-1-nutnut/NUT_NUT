@@ -6,11 +6,11 @@ using UnityEngine.InputSystem;
 public sealed class PlayerInteractor : MonoBehaviour
 {
     private const float DefaultPickupWeightScale = 1f;
-    private const float DefaultPickupReach = 0.025f;
+    private const float DefaultPickupReach = 0.075f;
 
     [SerializeField, Min(0.01f), Tooltip("Radius for finding nearby item colliders.")]
     private float interactRadius = 1.5f;
-    [SerializeField, Min(0.01f), Tooltip("Contact gap between the body and an item. Capped at 2.5 cm, including legacy scene overrides.")]
+    [SerializeField, Range(0.01f, DefaultPickupReach), Tooltip("Maximum gap between the body and an item in world meters.")]
     private float pickupReach = DefaultPickupReach;
     [SerializeField] private LayerMask itemMask = ~0;
     [SerializeField, Min(0.01f), Tooltip("Weight at the 2.75-second midpoint. Duration starts at 0.5 seconds and approaches 5 seconds as weight increases.")]
