@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "status": "prepared_assets_not_connected_to_activity_lifecycle",
+  "scopeScene": "Assets/_Project/Scenes/02_HouseRaid.unity",
+  "spriteSheet": "Sprites/UtilityActivityVfx.png",
+  "material": "Materials/UtilityActivityParticles.mat",
+  "reusedSprites": {
+    "Kitchen": ["OilSpark", "Bubble"],
+    "Bedroom": ["DustPuff"],
+    "Bathroom": ["SoapSudsPatch"]
+  },
+  "attachment": {
+    "HeadAnchor": "Place above the NPC head for surprise, pencil or question indicators.",
+    "HandAnchor": "Place near the keyboard or held papers.",
+    "FaceAnchor": "Place on the monitor side of the NPC face and adjust the point-light offset.",
+    "SpotAnchor": "Place at the workbench impact origin.",
+    "MachineVibrationAnchor": "Place at the washing-machine origin. Its small X/Z animation moves only objects parented beneath it.",
+    "DrumWindowAnchor": "Adjust to the washer door/window. Optional swirl is aligned to local XY, with local Z as its front.",
+    "stop": "Deactivate the entire activity prefab on end, cancellation or NPC alert, including the monitor light and washer animation."
+  },
+  "activities": [
+    {
+      "animationKey": "Sit_Computer",
+      "prefab": "Prefabs/Utility_Sit_Computer.prefab",
+      "sprites": ["ComputerSurpriseBadge", "KeyboardTapLines"],
+      "animation": "Animations/MonitorFaceLightLoop.anim",
+      "models": ["Assets/LowPolyInteriors/Prefabs/17_Electronics/SM_LPI_Tech_Monitor_01.prefab", "Assets/LowPolyInteriors/Prefabs/17_Electronics/SM_LPI_Tech_Keyboard_01.prefab", "Assets/LowPolyInteriors/Prefabs/17_Electronics/SM_LPI_Tech_PcTower_01.prefab"],
+      "houseRaidSpotCount": 2,
+      "audioNeeded": "Typing/keyboard clip; dedicated clip not found by filename search."
+    },
+    {
+      "animationKey": "Stand_Papers",
+      "prefab": "Prefabs/Utility_Stand_Papers.prefab",
+      "sprites": ["LoosePaper", "PencilBadge"],
+      "optionalDisabledSprite": "AngerMark",
+      "models": ["Assets/LowPolyInteriors/Prefabs/19_Office/SM_LPI_Office_PaperStack_01.prefab"],
+      "houseRaidSpotCount": 1,
+      "audioNeeded": "Paper rustle clip; dedicated clip not found by filename search."
+    },
+    {
+      "animationKey": "Stand_Tools",
+      "prefab": "Prefabs/Utility_Stand_Tools.prefab",
+      "sprites": ["OilSpark", "DustPuff", "ToolImpactLines"],
+      "models": ["Assets/LowPolyInteriors/Prefabs/20_Utility/SM_LPI_Util_Workbench_01.prefab", "Assets/LowPolyInteriors/Prefabs/20_Utility/SM_LPI_Util_Toolbox_01.prefab"],
+      "houseRaidSpotCount": 1,
+      "modelLimitation": "Workbench and toolbox models exist. Independent handheld hammer/drill/wrench meshes were not found by filename search; add such a model if the NPC must visibly grip a tool. The VFX itself needs no additional model.",
+      "audioNeeded": "Tool impact clip; dedicated clip not found by filename search."
+    },
+    {
+      "animationKey": "Stand_Laundry",
+      "prefab": "Prefabs/Utility_Stand_Laundry.prefab",
+      "sprites": ["SoapSudsPatch", "Bubble"],
+      "optionalDisabledSprites": ["LaundrySwirl", "LaundryBadge"],
+      "animation": "Animations/LaundryVibrationLoop.anim",
+      "models": ["Assets/LowPolyInteriors/Prefabs/09_Appliances/SM_LPI_Appl_Washer_01.prefab"],
+      "houseRaidSpotCount": 1,
+      "optionalVisual": "Optional_WasherVisual is a nested instance of the existing washer prefab and is disabled by default. Enable it only when using this rig as a replacement for the static washer, or parent the intended model under MachineVibrationAnchor at integration time. Do not duplicate the existing scene washer.",
+      "audioNeeded": "Washer hum loop; dedicated clip not found by filename search."
+    },
+    {
+      "animationKey": "Stand_CheckDoor",
+      "prefab": "Prefabs/Utility_Stand_CheckDoor.prefab",
+      "sprites": ["DoorQuestion"],
+      "models": ["Assets/LowPolyInteriors/Prefabs/02_Openings/SM_LPI_Open_DoorLeaf_01.prefab"],
+      "houseRaidSpotCount": 1,
+      "audioNeeded": null
+    }
+  ],
+  "integrationPending": [
+    "ActivitySpot start/end and NPC alert cancellation",
+    "Head/hand/face following and prop-relative offsets",
+    "Attaching or replacing the intended washer visual so the machine itself vibrates",
+    "Final machine window swirl size and orientation",
+    "Audio clips and mixer routing",
+    "Noise masking and other hearing rules; existing gameplay is unchanged",
+    "Actual Play-mode visuals and standalone build verification"
+  ]
+}

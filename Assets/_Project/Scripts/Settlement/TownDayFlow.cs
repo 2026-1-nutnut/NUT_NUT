@@ -1,10 +1,12 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 // 마을(03_Settlement)과 GameManager 하루 흐름의 연결.
 //   이정표 [출발](RaidSignpostController.OnRaidZoneSelected) → GameManager.StartRaid(zoneId)
 //   침대 [자기](NestSleepController.OnSleepRequested) → GameManager.RequestSleep()
 //   GameManager.OnDayChanged → SettlementShop.SetDay, 씬이 열릴 때 SetDay(CurrentDay)
 //   씬이 열릴 때 단계에 맞는 스폰 지점으로 플레이어를 옮긴다(EveningSort → BridgeSpawn, 그 밖 → PlazaSpawn).
+//   단, 이 씬에서 바로 Play하면 씬에 놓인 플레이어 위치에서 시작한다(keepScenePlacementOnDirectPlay).
 // GameManager는 상시 서비스(Services)에 있으므로 인스펙터로 참조하지 않고 GameManager.Instance로만 접근한다.
 // 잘못된 단계의 호출은 GameManager가 거부하고 경고를 남긴다(단계별 안내 UI는 아직 없다).
 public class TownDayFlow : MonoBehaviour
@@ -24,8 +26,21 @@ public class TownDayFlow : MonoBehaviour
     [SerializeField] private Transform bridgeSpawn;
     [Tooltip("지점(바닥) 위로 플레이어 중심을 올리는 높이. NestRoomController.standHeight와 같은 값.")]
     [SerializeField] private float standHeight = 1.05f;
+    [Tooltip("켜져 있으면 이 씬에서 바로 Play했을 때 스폰 지점으로 옮기지 않고 씬에 놓인 플레이어 위치에서 시작한다. 다른 씬에서 넘어온 경우는 그대로 스폰 지점을 쓴다.")]
+    [SerializeField] private bool keepScenePlacementOnDirectPlay = true;
+
+    // Play를 시작한 첫 씬. 이 씬이 그 씬이면 '직접 재생'으로 본다.
+    private static int startSceneHandle = -1;
 
     private GameManager subscribedManager;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void RecordStartScene()
+    {
+        startSceneHandle = SceneManager.GetActiveScene().handle;
+    }
+
+    private bool IsDirectPlay => gameObject.scene.handle == startSceneHandle;
 
     private void OnEnable()
     {
@@ -51,14 +66,30 @@ public class TownDayFlow : MonoBehaviour
         if (manager == null)
         {
             Debug.LogWarning("[TownDayFlow] GameManager.Instance가 없습니다. 날짜 동기화를 건너뛰고 광장에서 시작합니다.", this);
-            PlaceAt(plazaSpawn);
+            PlaceOnEnter(plazaSpawn);
             return;
         }
 
         // SettlementShop은 Awake에서 초기화되므로 여기서 GameManager의 날짜로 맞춘다.
         // 같은 날이면 SetDay가 재고를 리필하지 않는다.
         SyncShopDay(manager.CurrentDay);
-        PlaceAt(manager.CurrentPhase == DayPhase.EveningSort ? bridgeSpawn : plazaSpawn);
+        PlaceOnEnter(manager.CurrentPhase == DayPhase.EveningSort ? bridgeSpawn : plazaSpawn);
+    }
+
+    private void PlaceOnEnter(Transform point)
+    {
+        if (keepScenePlacementOnDirectPlay && IsDirectPlay)
+        {
+            if (townCamera != null)
+            {
+                townCamera.Snap();
+            }
+
+            Debug.Log($"[TownDayFlow] 직접 재생: 씬에 놓인 위치에서 시작 {(player != null ? player.transform.position.ToString() : "-")}", this);
+            return;
+        }
+
+        PlaceAt(point);
     }
 
     private void OnDisable()

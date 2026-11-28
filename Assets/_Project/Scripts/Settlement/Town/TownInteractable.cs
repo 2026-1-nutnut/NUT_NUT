@@ -15,6 +15,8 @@ public class TownInteractable : MonoBehaviour
     [SerializeField] private string label = "Interact";
     [Tooltip("0 이하이면 같은 오브젝트의 SphereCollider 반지름을 쓰고, 없으면 1.5를 쓴다.")]
     [SerializeField] private float interactRadius = 0f;
+    [Tooltip("0보다 크면 플레이어 발 높이와 이 지점 높이의 차이가 이 값 이하일 때만 닿는다(문처럼 높이가 중요한 지점용). 0이면 높이를 보지 않는다.")]
+    [SerializeField] private float verticalRange = 0f;
     [Tooltip("인스펙터에서 연결하는 상호작용 이벤트.")]
     [SerializeField] private UnityEvent onInteract = new UnityEvent();
 
@@ -23,6 +25,9 @@ public class TownInteractable : MonoBehaviour
     public event Action<TownInteractable> OnInteracted;
 
     public string Label => label;
+
+    // 0 이하이면 높이를 보지 않는다(기존 동작).
+    public float VerticalRange => verticalRange;
 
     public float Radius
     {

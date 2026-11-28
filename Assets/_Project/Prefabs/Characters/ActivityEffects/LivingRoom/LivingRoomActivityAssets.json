@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "status": "prepared_assets_not_connected_to_activity_lifecycle",
+  "scopeScene": "Assets/_Project/Scenes/02_HouseRaid.unity",
+  "scopeRule": "Only animationKey values serialized in ActivitySpot components in 02_HouseRaid are supported in this set.",
+  "spriteSheet": "Sprites/LivingRoomActivityVfx.png",
+  "material": "Materials/LivingRoomActivityParticles.mat",
+  "attachment": {
+    "HeadAnchor": "Place above the NPC head for intermittent laughter or thought indicators.",
+    "HandAnchor": "Place near the held book. Page-turn frames are 2D VFX rather than deformation of the book mesh.",
+    "FaceAnchor": "Place near the NPC face on the television side. Adjust the point-light offset, range and intensity during integration.",
+    "stop": "Deactivate the complete prefab when the activity ends, cancels or becomes alert; this also stops the TV light animation."
+  },
+  "activities": [
+    {
+      "animationKey": "Sit_TV",
+      "prefab": "Prefabs/LivingRoom_Sit_TV.prefab",
+      "sprites": ["LaughBadge"],
+      "lightAnimation": "Animations/TVFaceLightLoop.anim",
+      "models": ["Assets/LowPolyInteriors/Prefabs/17_Electronics/SM_LPI_Tech_TvWall_01.prefab", "Assets/LowPolyInteriors/Prefabs/04_Seating/SM_LPI_Seat_Sofa_01.prefab"],
+      "houseRaidSpotCount": 1,
+      "audioNeeded": "TV programme or laughter clip; dedicated clip not found by filename search."
+    },
+    {
+      "animationKey": "Sit_Read",
+      "prefab": "Prefabs/LivingRoom_Sit_Read.prefab",
+      "sprites": ["PageTurnStart", "PageTurnMiddle", "PageTurnEnd", "ThoughtBubble"],
+      "optionalDisabledSprite": "ReadBadge",
+      "models": ["Assets/LowPolyInteriors/Prefabs/14_Decor/SM_LPI_Decor_Book_01.prefab", "Assets/LowPolyInteriors/Prefabs/04_Seating/SM_LPI_Seat_Sofa_01.prefab"],
+      "houseRaidSpotCount": 1,
+      "modelLimitation": "The five inspected Book_01..05 prefabs are single objects with no separately animated page transforms. A separate page mesh/rig is needed if physical mesh page-turning is required; this set supplies a 2D three-frame page effect.",
+      "audioNeeded": "Page turn clip; dedicated clip not found by filename search."
+    }
+  ],
+  "integrationPending": [
+    "ActivitySpot start/end/alert binding",
+    "NPC head/hand/face following and final offsets",
+    "TV light falloff and actual illumination on the NPC face",
+    "Synchronizing the page-turn VFX to the NPC animation",
+    "Sound clips and routing",
+    "Noise masking gameplay rules; hearing is unchanged",
+    "Actual Play-mode visual quality and standalone build verification"
+  ]
+}

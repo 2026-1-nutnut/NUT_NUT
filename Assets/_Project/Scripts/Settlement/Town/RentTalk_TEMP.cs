@@ -1,0 +1,224 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+
+// TEMP: 청설모(InteractPoint_Talk)와 대화하면 대사 중 하나를 무작위로 골라 화면 아래 대화창에 띄운다.
+// 대화 중에는 TownInputLock을 걸어 이동과 [E] 안내를 막고, E 또는 Space를 다시 누르면 닫는다.
+// 월세 기능이 생기기 전까지 쓰는 임시 대사 표시이며, 대화창 UI는 실행 시 직접 만든다.
+[RequireComponent(typeof(TownInteractable))]
+public class RentTalk_TEMP : MonoBehaviour
+{
+    [Tooltip("대화할 때 이 중 하나를 무작위로 보여준다.")]
+    [SerializeField] private string[] lines =
+    {
+        "왔어? 월세는 잊지 않았지?",
+        "이 나무에 사는 건 내 덕이야. 알지?"
+    };
+    [SerializeField, Min(8)] private int fontSize = 66;
+    [Tooltip("대화창 높이(1920x1080 기준).")]
+    [SerializeField, Min(80f)] private float boxHeight = 230f;
+    [SerializeField] private Font font;
+    [Tooltip("대화가 끝난 뒤 점프를 막는 시간(초). Space로 닫자마자 점프하지 않게 한다.")]
+    [SerializeField, Min(0f)] private float jumpBlockAfterClose = 0.5f;
+
+    private TownInteractable interactable;
+    private GameObject canvasObject;
+    private Text bodyText;
+    private Text nextMark;
+    private bool isOpen;
+    private bool holdsLock;
+    private int openedFrame = -1;
+    private int closedFrame = -1;
+
+    private void Awake()
+    {
+        interactable = GetComponent<TownInteractable>();
+    }
+
+    private void OnEnable()
+    {
+        interactable.OnInteracted += HandleInteracted;
+    }
+
+    private void OnDisable()
+    {
+        interactable.OnInteracted -= HandleInteracted;
+        Close();
+    }
+
+    private void OnDestroy()
+    {
+        if (canvasObject != null)
+        {
+            Destroy(canvasObject);
+        }
+    }
+
+    private void Update()
+    {
+        if (!isOpen)
+        {
+            return;
+        }
+
+        if (nextMark != null)
+        {
+            // 다음 입력을 기다리는 ▼ 깜빡임.
+            nextMark.enabled = Mathf.Repeat(Time.unscaledTime, 1f) < 0.6f;
+        }
+
+        // 대화를 연 E 입력과 같은 프레임에는 닫지 않는다.
+        if (Time.frameCount == openedFrame)
+        {
+            return;
+        }
+
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard != null && (keyboard.eKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame))
+        {
+            Close();
+        }
+    }
+
+    private void HandleInteracted(TownInteractable _)
+    {
+        // 닫은 E 입력으로 같은 프레임에 다시 열리지 않게 한다(TownInteractor와의 Update 순서와 무관하게).
+        if (isOpen || Time.frameCount == closedFrame)
+        {
+            return;
+        }
+
+        string line = PickLine();
+        if (string.IsNullOrEmpty(line))
+        {
+            return;
+        }
+
+        EnsureUi();
+        bodyText.text = line;
+        canvasObject.SetActive(true);
+        isOpen = true;
+        openedFrame = Time.frameCount;
+
+        if (!holdsLock)
+        {
+            holdsLock = true;
+            TownInputLock.Lock();
+        }
+    }
+
+    private void Close()
+    {
+        if (!isOpen)
+        {
+            return;
+        }
+
+        isOpen = false;
+        closedFrame = Time.frameCount;
+        if (canvasObject != null)
+        {
+            canvasObject.SetActive(false);
+        }
+
+        if (holdsLock)
+        {
+            holdsLock = false;
+            TownInputLock.Unlock();
+        }
+
+        TownPlayerTemp.BlockJump(jumpBlockAfterClose);
+    }
+
+    private string PickLine()
+    {
+        if (lines == null || lines.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        // 대사 연출용 무작위.
+        return lines[Random.Range(0, lines.Length)] ?? string.Empty;
+    }
+
+    private void EnsureUi()
+    {
+        if (canvasObject != null)
+        {
+            return;
+        }
+
+        if (font == null)
+        {
+            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        }
+
+        canvasObject = new GameObject("RentTalkCanvas_TEMP", typeof(Canvas), typeof(CanvasScaler));
+        var canvas = canvasObject.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 50;
+        var scaler = canvasObject.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
+
+        // 바깥 흰 테두리 → 안쪽 검정 박스.
+        RectTransform frame = CreateImage("Frame", canvasObject.transform, Color.white);
+        frame.anchorMin = new Vector2(0f, 0f);
+        frame.anchorMax = new Vector2(1f, 0f);
+        frame.pivot = new Vector2(0.5f, 0f);
+        frame.offsetMin = new Vector2(40f, 30f);
+        frame.offsetMax = new Vector2(-40f, 30f + boxHeight);
+
+        RectTransform box = CreateImage("Box", frame, new Color(0.05f, 0.05f, 0.05f, 0.95f));
+        Stretch(box, 6f);
+
+        bodyText = CreateText("Text", box, fontSize, TextAnchor.UpperLeft);
+        Stretch((RectTransform)bodyText.transform, 0f);
+        RectTransform bodyRect = (RectTransform)bodyText.transform;
+        bodyRect.offsetMin = new Vector2(48f, 36f);
+        bodyRect.offsetMax = new Vector2(-48f, -32f);
+        bodyText.horizontalOverflow = HorizontalWrapMode.Wrap;
+        bodyText.lineSpacing = 1.2f;
+
+        nextMark = CreateText("Next", box, Mathf.RoundToInt(fontSize * 0.6f), TextAnchor.LowerRight);
+        nextMark.text = "▼";
+        RectTransform markRect = (RectTransform)nextMark.transform;
+        markRect.anchorMin = markRect.anchorMax = markRect.pivot = new Vector2(1f, 0f);
+        markRect.sizeDelta = new Vector2(60f, 60f);
+        markRect.anchoredPosition = new Vector2(-28f, 18f);
+
+        canvasObject.SetActive(false);
+    }
+
+    private static RectTransform CreateImage(string name, Transform parent, Color color)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+        go.transform.SetParent(parent, false);
+        var image = go.GetComponent<Image>();
+        image.color = color;
+        image.raycastTarget = false;
+        return (RectTransform)go.transform;
+    }
+
+    private Text CreateText(string name, Transform parent, int size, TextAnchor anchor)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(Text));
+        go.transform.SetParent(parent, false);
+        var text = go.GetComponent<Text>();
+        text.font = font;
+        text.fontSize = size;
+        text.color = Color.white;
+        text.alignment = anchor;
+        text.raycastTarget = false;
+        return text;
+    }
+
+    private static void Stretch(RectTransform rect, float inset)
+    {
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = new Vector2(inset, inset);
+        rect.offsetMax = new Vector2(-inset, -inset);
+    }
+}
