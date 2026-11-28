@@ -32,6 +32,8 @@ public sealed class ItemEquipment : MonoBehaviour
     private void Awake()
     {
         audioSource = GetComponent<AudioSource>();
+        // Player footsteps should stay audible regardless of camera distance.
+        audioSource.spatialBlend = 0f;
         SettingsAudioGain.Bind(audioSource, SettingsAudioChannel.Sfx);
         tileSteps = new AudioClip[8];
         grassSteps = new AudioClip[8];
