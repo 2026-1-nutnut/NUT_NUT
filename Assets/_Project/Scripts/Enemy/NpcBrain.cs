@@ -81,6 +81,14 @@ public sealed partial class NpcBrain : MonoBehaviour
     public int DoorsOpened, DoorsClosed, DoorsLeftOpen, DoorCloseSkipped, StuckCount, FloorChanges;
 
     public event System.Action<string> OnAnimationKeyChanged;
+    internal event System.Action<ActivitySpot, bool> OnActivityPresentationEnded;
+    internal ActivitySpot PresentationActivity =>
+        isActiveAndEnabled && (Machine?.Current is PerformState || IsSleeping) ? Target : null;
+
+    private void EndActivityPresentation(ActivitySpot spot, bool completed)
+    {
+        if (spot != null) OnActivityPresentationEnded?.Invoke(spot, completed);
+    }
 
     internal bool AlignActivityHips => (IsSleeping || Machine?.Current is PerformState) && Target != null &&
         Target.HasAnimationSpot && (Posture == NpcPosture.Sit || Posture == NpcPosture.Lie);
@@ -768,12 +776,16 @@ public sealed partial class NpcBrain : MonoBehaviour
         private float remaining;
         private Vector3 arrivalPosition;
         private bool hasPosePlacement;
+        private ActivitySpot performedSpot;
+        private bool completed;
         public PerformState(NpcBrain o) : base(o) { }
         public override string Name => "Perform";
 
         public override void Enter(State<NpcBrain> previous)
         {
             var o = Owner; var spot = o.Target;
+            performedSpot = spot;
+            completed = false;
             arrivalPosition = o.transform.position;
             hasPosePlacement = spot.HasAnimationSpot;
             if (hasPosePlacement)
@@ -788,6 +800,8 @@ public sealed partial class NpcBrain : MonoBehaviour
 
         public override void Exit(State<NpcBrain> next)
         {
+            Owner.EndActivityPresentation(performedSpot, completed);
+            performedSpot = null;
             // Return to walkable ground even when sight or noise interrupts the pose.
             if (hasPosePlacement)
                 Owner.transform.position = arrivalPosition;
@@ -800,6 +814,7 @@ public sealed partial class NpcBrain : MonoBehaviour
             foreach (var e in spot.Effects) o.needs.Restore(e.need, e.perSecond * dt);
             remaining -= dt;
             if (remaining > 0f) return;
+            completed = true;
             spot.Occupied = false;
             spot.MarkUsed(o.simTime);
             o.Remember(spot.Room);
@@ -944,6 +959,7 @@ public sealed partial class NpcBrain : MonoBehaviour
 
     private void OnDisable()
     {
+        EndActivityPresentation(Target, false);
         OnDisableHearing();
         if (Target != null) Target.Occupied = false;
         ReleaseCaughtPlayer();
