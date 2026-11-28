@@ -48,6 +48,9 @@ public sealed class ThreatHud : MonoBehaviour
     private RectTransform canvasRect;
     private Font font;
     private Sprite arrowSprite;
+    private AudioClip residentAlertClip;
+    private AudioSource residentAlertSource;
+    private HeartbeatSfx heartbeat;
 
     public static int ShownCount { get; private set; } // for tests / debug
     public static int ArrowCount { get; private set; }
@@ -75,6 +78,15 @@ public sealed class ThreatHud : MonoBehaviour
     {
         if (instance != null && instance != this) { Destroy(gameObject); return; }
         instance = this;
+        residentAlertClip = Resources.Load<AudioClip>("RaidSfx/sfx_warning");
+        residentAlertSource = gameObject.AddComponent<AudioSource>();
+        residentAlertSource.playOnAwake = false;
+        residentAlertSource.spatialBlend = 0f;
+        residentAlertSource.pitch = 1.2f;
+        SettingsAudioGain.Bind(residentAlertSource, SettingsAudioChannel.Sfx);
+        var heartbeatObject = new GameObject("Heartbeat SFX");
+        heartbeatObject.transform.SetParent(transform, false);
+        heartbeat = heartbeatObject.AddComponent<HeartbeatSfx>();
         Build();
     }
 
@@ -166,6 +178,7 @@ public sealed class ThreatHud : MonoBehaviour
     {
         var camera = Camera.main;
         int shown = 0, arrows = 0;
+        bool residentAlerted = false;
         for (int i = widgets.Count - 1; i >= 0; i--)
         {
             var w = widgets[i];
@@ -177,7 +190,13 @@ public sealed class ThreatHud : MonoBehaviour
                 continue;
             }
             var level = w.Source.ThreatActive ? w.Source.ThreatLevel : ThreatLevel.None;
-            if (level == ThreatLevel.Alert && w.Shown != ThreatLevel.Alert) w.PopAt = Time.unscaledTime;
+            if (level == ThreatLevel.Alert && w.Source is NpcBrain) residentAlerted = true;
+            if (level == ThreatLevel.Alert && w.Shown != ThreatLevel.Alert)
+            {
+                w.PopAt = Time.unscaledTime;
+                if (w.Source is NpcBrain && residentAlertClip != null)
+                    StartCoroutine(PlayResidentWarning());
+            }
             w.Shown = level;
             if (level == ThreatLevel.None || camera == null)
             {
@@ -189,6 +208,15 @@ public sealed class ThreatHud : MonoBehaviour
         }
         ShownCount = shown;
         ArrowCount = arrows;
+        heartbeat.SetThreatened(residentAlerted);
+    }
+
+    private System.Collections.IEnumerator PlayResidentWarning()
+    {
+        residentAlertSource.PlayOneShot(residentAlertClip, 0.25f * GameSettings.AlertVolume);
+        yield return new WaitForSecondsRealtime(residentAlertClip.length / residentAlertSource.pitch);
+        if (residentAlertSource != null && residentAlertClip != null)
+            residentAlertSource.PlayOneShot(residentAlertClip, 0.25f * GameSettings.AlertVolume);
     }
 
     // Returns true when the head icon is used, false when the edge arrow is.

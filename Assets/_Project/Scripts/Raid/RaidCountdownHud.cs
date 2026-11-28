@@ -13,6 +13,7 @@ public sealed class RaidCountdownHud : MonoBehaviour
     private RectTransform panel;
     private double deadline;
     private bool running;
+    private bool warningPlayed;
     private int displayedSeconds = -1;
     private float topInset = -1f;
 
@@ -62,6 +63,7 @@ public sealed class RaidCountdownHud : MonoBehaviour
         if (!running)
         {
             running = true;
+            warningPlayed = false;
             deadline = now + DurationSeconds;
             canvas.enabled = true;
         }
@@ -78,6 +80,11 @@ public sealed class RaidCountdownHud : MonoBehaviour
         }
 
         int remaining = (int)System.Math.Ceiling(System.Math.Max(0d, deadline - now));
+        if (!warningPlayed && remaining <= WarningSeconds)
+        {
+            warningPlayed = true;
+            RaidSfx.PlayWarning();
+        }
         if (remaining == displayedSeconds) return;
 
         displayedSeconds = remaining;
