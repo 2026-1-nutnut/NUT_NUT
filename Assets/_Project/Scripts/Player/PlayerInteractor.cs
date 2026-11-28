@@ -109,7 +109,7 @@ public sealed class PlayerInteractor : MonoBehaviour
     {
         if (externalInput) return;
         if (player?.Machine?.Current is PlayerDoorHangState ||
-            player?.Machine?.Current is PlayerCapturedState || IsInventoryOpen())
+            player?.Machine?.Current is PlayerCapturedState || IsInteractionBlocked())
         {
             heldPushTarget = null;
             ResetPickup();
@@ -147,14 +147,16 @@ public sealed class PlayerInteractor : MonoBehaviour
             BeginPickup();
     }
 
-    private bool IsTownPickupBlocked() => IsInventoryOpen() || TownInputLock.IsLocked || SettingsController.IsOpen;
+    private bool IsInteractionBlocked() => SettingsController.IsOpen || IsInventoryOpen();
+
+    private bool IsTownPickupBlocked() => TownInputLock.IsLocked || IsInteractionBlocked();
 
     internal bool TryGetHeldPush(out Pushable target, out Vector3 direction)
     {
         target = heldPushTarget;
         direction = heldPushDirection;
         return target != null && target.CanPush && interactAction != null && interactAction.IsPressed() &&
-               !IsInventoryOpen();
+               !IsInteractionBlocked();
     }
 
     private void LateUpdate()
@@ -166,7 +168,7 @@ public sealed class PlayerInteractor : MonoBehaviour
             ResetPickup();
             return;
         }
-        if (IsInventoryOpen())
+        if (IsInteractionBlocked())
         {
             ResetPickup();
             SetTarget(null);
@@ -350,7 +352,7 @@ public sealed class PlayerInteractor : MonoBehaviour
         WorldItem worldItem = pickingTarget;
         ItemData item = pickingItem;
         IsPicking = false;
-        if (IsInventoryOpen() || worldItem == null || !worldItem.isActiveAndEnabled || worldItem.Item != item ||
+        if (IsInteractionBlocked() || worldItem == null || !worldItem.isActiveAndEnabled || worldItem.Item != item ||
             !ReferenceEquals(worldItem, Target) || !ReferenceEquals(worldItem, FindNearestTarget()))
         {
             ResetPickup();
