@@ -5,7 +5,8 @@ using UnityEngine.SceneManagement;
 
 public sealed class PlayerInventory : MonoBehaviour, IInventory
 {
-    [SerializeField, Min(1)] private int bagHeight = 3;
+    private const int MaxUnequippedBagHeight = 2;
+    [SerializeField, Range(1, MaxUnequippedBagHeight)] private int bagHeight = MaxUnequippedBagHeight;
     [SerializeField] private BagData startingBag;
     [SerializeField] private bool sessionInventory;
     private GridInventory inventory;
@@ -16,6 +17,9 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
     internal ItemData EquippedFootwear { get; private set; }
     internal event Action OnFootwearChanged;
 
+    // Older scenes and prefabs serialized a three-row fallback.
+    private int UnequippedBagHeight => Mathf.Clamp(bagHeight, 1, MaxUnequippedBagHeight);
+
     // Lazy creation also supports another component subscribing before our Awake.
     private GridInventory Inventory
     {
@@ -25,7 +29,7 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
             {
                 currentBag = startingBag;
                 inventory = new GridInventory(BagData.ColumnCount,
-                    startingBag != null ? startingBag.height : bagHeight);
+                    startingBag != null ? startingBag.height : UnequippedBagHeight);
                 if (sessionInventory)
                     inventory.OnInventoryChanged += ValidateFootwear;
                 if (startingBag != null && startingBag.item != null)
@@ -75,7 +79,7 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
     public bool TryEquipBag(BagData bag) => TryEquipBagFrom(bag, FindBagSource(bag));
     public bool TryEquipBag(BagData bag, long sourcePlacementId) => TryEquipBagFrom(bag, sourcePlacementId);
 
-    public bool CanUnequipBag => Inventory.CanExchangeBagItem(null, equippedBagPlacement, BagData.ColumnCount, bagHeight);
+    public bool CanUnequipBag => Inventory.CanExchangeBagItem(null, equippedBagPlacement, BagData.ColumnCount, UnequippedBagHeight);
 
     public bool TryUnequipBag()
     {
@@ -121,7 +125,7 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
         var previousPlacement = equippedBagPlacement;
         bool retainEquipped = nextBag == previousBag && !source.HasValue;
         int width = nextBag != null ? nextBag.width : BagData.ColumnCount;
-        int height = nextBag != null ? nextBag.height : bagHeight;
+        int height = nextBag != null ? nextBag.height : UnequippedBagHeight;
 
         // The grid publishes one change after committing its new dimensions and items.
         // Set both equipment fields first so observers see the complete exchange.
