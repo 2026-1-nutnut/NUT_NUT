@@ -139,17 +139,24 @@ public sealed partial class NpcBrain : MonoBehaviour
         simTime += dt;
         needs.Decay(dt);
         Speed = 0f;
-        UpdateAwareness(dt);
-        UpdateHearing();
-        if (startingBed != null && Target == startingBed && AlertLevel >= NpcAlertLevel.Awake &&
-            (Machine.Current is MoveState || Machine.Current is ArriveState))
+        if (IsCarryingDefeatedPlayer || Machine.Current is CarryOutState)
         {
-            startingBed.Occupied = false;
-            Target = null;
-            Machine.ChangeState<ThinkState>();
+            Machine.Tick(dt);
         }
-        if (!TryCatchOnContact() && !PauseForAttention(dt)) Machine.Tick(dt);
-        TryCatchOnContact(); // Include contact made by this frame's movement.
+        else if (!TickPriorityDistraction(dt))
+        {
+            UpdateAwareness(dt);
+            UpdateHearing();
+            if (startingBed != null && Target == startingBed && AlertLevel >= NpcAlertLevel.Awake &&
+                (Machine.Current is MoveState || Machine.Current is ArriveState))
+            {
+                startingBed.Occupied = false;
+                Target = null;
+                Machine.ChangeState<ThinkState>();
+            }
+            if (!TryCatchOnContact() && !PauseForAttention(dt)) Machine.Tick(dt);
+            TryCatchOnContact(); // Include contact made by this frame's movement.
+        }
         var room = House.RoomAt(transform.position);
         if (room != null && room != CurrentRoom)
         {
@@ -235,6 +242,7 @@ public sealed partial class NpcBrain : MonoBehaviour
                 if (Machine.Current is ChaseState) doorResume = 1;
                 else if (Machine.Current is SearchState) doorResume = 2;
                 else if (Machine.Current is InvestigateState) doorResume = 3;
+                else if (Machine.Current is CarryOutState) doorResume = CarryDoorResume;
                 Machine.ChangeState<DoorState>();
                 return false;
             }
@@ -749,6 +757,7 @@ public sealed partial class NpcBrain : MonoBehaviour
                     if (o.doorResume == 1) Machine.ChangeState<ChaseState>();
                     else if (o.doorResume == 2) Machine.ChangeState<SearchState>();
                     else if (o.doorResume == 3) Machine.ChangeState<InvestigateState>();
+                    else if (o.doorResume == CarryDoorResume) Machine.ChangeState<CarryOutState>();
                     else Machine.ChangeState<MoveState>();
                     break;
             }
@@ -979,6 +988,7 @@ public sealed partial class NpcBrain : MonoBehaviour
         if (doorResume == 1) Machine.ChangeState<ChaseState>();
         else if (doorResume == 2) Machine.ChangeState<SearchState>();
         else if (doorResume == 3) Machine.ChangeState<InvestigateState>();
+        else if (doorResume == CarryDoorResume) Machine.ChangeState<CarryOutState>();
         else Machine.ChangeState<ThinkState>();
     }
 

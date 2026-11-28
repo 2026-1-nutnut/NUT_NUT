@@ -6,7 +6,7 @@ using UnityEngine.UI;
 // 단계 넘기기: MorningNest → StartRaid("debug") 후 바로 EndRaid(Extracted)로 약탈 후 마을(EveningSort, 다리 위치),
 // 그 밖은 GameManager.Instance.AdvancePhase()(EveningSort에서는 취침 연출 없이 바로 다음 날).
 // 인벤토리는 InventoryProvider.Current(IInventory)로만 접근한다(PlayerInventory/GridInventory 직접 참조 금지).
-// 고정 UI는 DebugCanvas_TEMP(에디터 메뉴 NutNut > Town > Setup Debug Panel (TEMP))이고 아이템 행만 실행 중에 만든다.
+// 기본 UI는 DebugCanvas_TEMP(에디터 메뉴 NutNut > Town > Setup Debug Panel (TEMP))에 있다.
 // 릴리스 빌드에서는 Awake에서 스스로 꺼진다. 테스트가 끝나면 DebugCanvas_TEMP와 함께 지운다.
 public class DebugPanel_TEMP : MonoBehaviour
 {
@@ -124,7 +124,39 @@ public class DebugPanel_TEMP : MonoBehaviour
         Bind(zeroButton, ZeroAcorns);
         Bind(advancePhaseButton, AdvancePhase);
         Bind(closeButton, Close);
+#if UNITY_EDITOR
+        AddItemRoomButton();
+#endif
     }
+
+#if UNITY_EDITOR
+    private void AddItemRoomButton()
+    {
+        if (closeButton == null) return;
+
+        const float width = 248f;
+        const float gap = 16f;
+        var button = Instantiate(closeButton, closeButton.transform.parent);
+        button.name = "GoToItemRoomButton";
+        var closeRect = (RectTransform)closeButton.transform;
+        var rect = (RectTransform)button.transform;
+        rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+        rect.anchoredPosition = closeRect.anchoredPosition - Vector2.right * ((closeRect.rect.width + width) * .5f + gap);
+        button.GetComponentInChildren<Text>(true).text = "아이템 방으로 가기";
+        button.onClick = new Button.ButtonClickedEvent();
+        Bind(button, GoToItemRoom);
+    }
+
+    private void GoToItemRoom()
+    {
+        if (!isOpen) return;
+        var manager = GameManager.Instance;
+        if (manager != null && manager.TryEnterDebugItemRoom())
+            Close();
+        else
+            SetStatus("지금은 아이템 방으로 이동할 수 없어요.");
+    }
+#endif
 
     private void OnEnable()
     {

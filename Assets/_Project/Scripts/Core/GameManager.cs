@@ -13,6 +13,9 @@ public class GameManager : MonoBehaviour
     public const string DefaultSettlementSceneName = "03_Settlement";
     public const string BootstrapSceneName = "00_Bootstrap";
     public const string DebugRaidZoneId = "debug";
+#if UNITY_EDITOR
+    internal const string DebugItemRoomScenePath = "Assets/_Project/Scenes/Sandbox/Sandbox_Items.unity";
+#endif
 
     public static GameManager Instance { get; private set; }
 
@@ -101,6 +104,18 @@ public class GameManager : MonoBehaviour
         Begin(DayPhase.MorningNest, BootstrapSceneName);
         return true;
     }
+
+#if UNITY_EDITOR
+    internal bool TryEnterDebugItemRoom()
+    {
+        if (Instance != this || !isActiveAndEnabled || !hasStarted ||
+            SceneManager.GetActiveScene().name != settlementSceneName)
+            return false;
+
+        RequestSceneTransition(DebugItemRoomScenePath);
+        return true;
+    }
+#endif
 
     private void Begin(DayPhase initialPhase, string activeSceneName)
     {

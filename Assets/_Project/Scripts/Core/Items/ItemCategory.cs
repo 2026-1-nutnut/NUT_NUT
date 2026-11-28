@@ -4,5 +4,6 @@ public enum ItemCategory
     Material,
     Luxury,
     Fun,
-    Gear
+    Gear,
+    Interior
 }
