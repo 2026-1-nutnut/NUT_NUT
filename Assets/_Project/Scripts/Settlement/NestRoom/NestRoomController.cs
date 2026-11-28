@@ -41,6 +41,7 @@ public class NestRoomController : MonoBehaviour
         if (MoveTo(townReturnPoint))
         {
             insideNest = false;
+
             Debug.Log("[NestRoom] Exit nest", this);
         }
     }
