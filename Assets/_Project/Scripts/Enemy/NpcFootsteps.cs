@@ -53,7 +53,7 @@ public sealed class NpcFootsteps : MonoBehaviour
         if (distanceToStep > 0f) return;
         distanceToStep += strideLength;
         bool running = brain.Speed >= runSpeed;
-        Play(stepClips, 2f * (running ? runVolume : walkVolume), running ? 1.06f : 1f);
+        Play(stepClips, 4f * (running ? runVolume : walkVolume), running ? 1.06f : 1f);
         StepsPlayed++;
         Stepped?.Invoke(position, running ? 1f : 0.6f);
     }
