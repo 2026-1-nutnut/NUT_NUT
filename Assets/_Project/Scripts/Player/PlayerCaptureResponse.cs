@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -191,7 +192,11 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         yield return null;
 
         var manager = GameManager.Instance;
-        if (manager != null && manager.EndRaid(RaidEndReason.Caught)) yield break;
+        if (manager != null && manager.CurrentPhase == DayPhase.NightRaid)
+        {
+            DiscardBagContents();
+            if (manager.EndRaid(RaidEndReason.Caught)) yield break;
+        }
 
         // Keep the player recoverable if the scene has no active raid manager.
         Debug.LogWarning("[PlayerCaptureResponse] Could not end the raid after losing all lives.", this);
@@ -200,6 +205,17 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         capturesTaken = Mathf.Max(0, startingLives - 1);
         returnRoutine = null;
         Throw(transform.forward);
+    }
+
+    private static void DiscardBagContents()
+    {
+        var inventory = InventoryProvider.Current;
+        if (inventory == null) return;
+
+        // Snapshot each unit before removing: GetItems is a live bag-only view,
+        // and repeated references represent multiple items in a stack.
+        var items = new List<ItemData>(inventory.GetItems());
+        foreach (var item in items) inventory.Remove(item);
     }
 
     private void OnDisable()
