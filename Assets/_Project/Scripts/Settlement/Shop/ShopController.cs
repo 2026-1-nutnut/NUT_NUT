@@ -28,6 +28,7 @@ public class ShopController : MonoBehaviour
     private IShopView shopView;
     private ShopTransactions transactions;
     private AudioClip transactionSound;
+    private AudioClip beaverSound;
     private IInventory subscribedInventory;
     private bool isOpen;
     private bool holdsLock;
@@ -100,6 +101,7 @@ public class ShopController : MonoBehaviour
     private void Awake()
     {
         transactionSound = Resources.Load<AudioClip>("ShopTransaction");
+        beaverSound = Resources.Load<AudioClip>("sfx_beaver");
         shopView = view as IShopView;
         if (view != null && shopView == null)
         {
@@ -211,7 +213,10 @@ public class ShopController : MonoBehaviour
 
     private void HandleInteracted(TownInteractable _)
     {
+        bool wasOpen = isOpen;
         Open();
+        if (!wasOpen && isOpen && beaverSound != null && SoundManager.Instance != null)
+            SoundManager.Instance.PlaySfx(beaverSound);
     }
 
     private void HandleCategorySelected(ShopCategory newCategory)
