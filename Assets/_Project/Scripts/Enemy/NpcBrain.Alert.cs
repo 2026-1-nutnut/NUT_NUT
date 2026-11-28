@@ -97,6 +97,8 @@ public sealed partial class NpcBrain
             return false;
 
         if (squirrel != intruder || capture == null) BindSquirrel(intruder);
+        RememberHiddenNoise(noise, Occlusion(transform.position + Vector3.up * 1.6f,
+            noise.Position + Vector3.up * 0.15f));
         lastSeenPosition = noise.Position;
         lastSeenDirection = Vector3.zero;
         lastSeenAt = simTime;
