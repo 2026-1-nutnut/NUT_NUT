@@ -59,6 +59,9 @@ public class TownPlayerTemp : MonoBehaviour
         jumpBlockedUntil = Mathf.Max(jumpBlockedUntil, Time.time + Mathf.Max(0f, seconds));
     }
 
+    // 지금 점프가 막혀 있는지. 재웅 PlayerController로 움직일 때 TownPlayerControllerLink_TEMP가 쓴다.
+    public static bool IsJumpBlocked => Time.time < jumpBlockedUntil;
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetJumpBlock()
     {

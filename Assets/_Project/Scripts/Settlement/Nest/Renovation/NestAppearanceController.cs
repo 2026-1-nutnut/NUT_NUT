@@ -35,6 +35,10 @@ public class NestAppearanceController : MonoBehaviour
     [Tooltip("창고 연기 상자가 창고보다 넓은 여유(m).")]
     [SerializeField, Min(0f)] private float storageSmokePadding = 0.4f;
 
+    [Header("배치 방식")]
+    [Tooltip("켜면 침대·창고·작업대를 원형 공식으로 다시 두지 않고 씬에 놓인 위치·방향을 쓴다(실제 둥지 모델용). 지붕 수리로 집이 커지면 둥지 중심 기준 위치만 같은 배율로 넓힌다.")]
+    [SerializeField] private bool keepScenePlacement;
+
     [Header("기본 상태(레벨 0) 값 — 셋업 메뉴가 씬에서 읽어 채운다")]
     [SerializeField] private float baseInnerRadius = 6f;        // 벽 안쪽 면 반지름
     [SerializeField] private float baseRoofHideRadius = 6.5f;
@@ -61,6 +65,10 @@ public class NestAppearanceController : MonoBehaviour
     private bool pendingHouseSmoke;
     private bool pendingStorageSmoke;
     private bool holdsLock;
+    private bool baseCaptured;
+    private Vector3 bedBasePosition;
+    private Vector3 storageBasePosition;
+    private Vector3 workbenchBasePosition;
 
     public float HouseScale { get; private set; } = 1f;
     public float StorageScale { get; private set; } = 1f;
@@ -238,6 +246,14 @@ public class NestAppearanceController : MonoBehaviour
             storageVisuals.localScale = Vector3.one * StorageScale;
         }
 
+        if (keepScenePlacement)
+        {
+            ApplyScenePlacement();
+            Physics.SyncTransforms();
+            UnstickPlayer(innerRadius);
+            return;
+        }
+
         Vector3 dir = Flat(storageDirection);
 
         // 침대와 창고: 중심을 지나는 한 직선 위에서 서로 마주 본다. 벽 안쪽 면과의 간격은 기본값 유지.
@@ -267,6 +283,33 @@ public class NestAppearanceController : MonoBehaviour
 
         Physics.SyncTransforms();
         UnstickPlayer(innerRadius);
+    }
+
+    // 씬 배치 유지: 처음 적용할 때의 로컬 위치(레벨 0 배치)를 기억해 두고, XZ만 집 배율로 넓힌다. 방향은 건드리지 않는다.
+    private void ApplyScenePlacement()
+    {
+        if (!baseCaptured)
+        {
+            baseCaptured = true;
+            bedBasePosition = bed != null ? bed.localPosition : Vector3.zero;
+            storageBasePosition = storage != null ? storage.localPosition : Vector3.zero;
+            workbenchBasePosition = workbench != null ? workbench.localPosition : Vector3.zero;
+        }
+
+        if (bed != null)
+        {
+            bed.localPosition = SetXZ(bed.localPosition, bedBasePosition * HouseScale);
+        }
+
+        if (storage != null)
+        {
+            storage.localPosition = SetXZ(storage.localPosition, storageBasePosition * HouseScale);
+        }
+
+        if (workbench != null)
+        {
+            workbench.localPosition = SetXZ(workbench.localPosition, workbenchBasePosition * HouseScale);
+        }
     }
 
     // 플레이어 캡슐이 가구·벽에 끼었거나 벽 밖에 있으면 작업대 앞으로 옮긴다.
