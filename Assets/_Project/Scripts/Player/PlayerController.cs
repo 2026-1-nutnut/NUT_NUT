@@ -172,7 +172,7 @@ public class PlayerController : MonoBehaviour
 
     internal void PlayLandingIfNeeded()
     {
-        if (jumpAwaitingLanding || VerticalVelocity <= -JumpSounds.MinimumLandingSpeed)
+        if (jumpAwaitingLanding)
             JumpSounds.Land();
         jumpAwaitingLanding = false;
     }
@@ -298,12 +298,10 @@ public class PlayerController : MonoBehaviour
         var activeEquipment = equipment != null && equipment.isActiveAndEnabled ? equipment : null;
         if (applyEquipmentSpeed && activeEquipment != null)
             horizontalVelocity *= activeEquipment.SpeedMultiplier;
-        bool wasGrounded = IsGrounded;
         var before = transform.position;
         var flags = character.Move((horizontalVelocity + Vector3.up * verticalMoveVelocity) * deltaTime);
         if (activeEquipment != null)
-            activeEquipment.RecordMovement(IsGrounded && verticalMoveVelocity <= 0f &&
-                (wasGrounded || (!jumpAwaitingLanding && verticalMoveVelocity > -JumpSounds.MinimumLandingSpeed))
+            activeEquipment.RecordMovement(IsGrounded && verticalMoveVelocity <= 0f && !jumpAwaitingLanding
                 ? Vector3.ProjectOnPlane(transform.position - before, Vector3.up).magnitude : 0f);
         if ((flags & CollisionFlags.Above) != 0 && VerticalVelocity > 0f)
             VerticalVelocity = 0f;

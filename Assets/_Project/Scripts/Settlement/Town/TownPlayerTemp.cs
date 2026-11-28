@@ -160,10 +160,10 @@ public class TownPlayerTemp : MonoBehaviour
         Vector3 before = transform.position;
         controller.Move(velocity * dt);
         bool landed = !grounded && controller.isGrounded && verticalVelocity < 0f;
-        bool lightStepDown = landed && !jumpAwaitingLanding && verticalVelocity > -JumpSounds.MinimumLandingSpeed;
-        if (landed && !lightStepDown) JumpSounds.Land();
+        bool lightStepDown = landed && !jumpAwaitingLanding;
+        if (landed && jumpAwaitingLanding) JumpSounds.Land();
         if (activeEquipment != null)
-            activeEquipment.RecordMovement((grounded || lightStepDown) && controller.isGrounded && verticalVelocity <= 0f
+            activeEquipment.RecordMovement((grounded || lightStepDown) && controller.isGrounded && verticalVelocity <= 0f && !jumpAwaitingLanding
                 ? Vector3.ProjectOnPlane(transform.position - before, Vector3.up).magnitude : 0f);
         if (landed) jumpAwaitingLanding = false;
 
