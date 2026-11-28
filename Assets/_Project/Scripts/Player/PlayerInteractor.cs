@@ -119,7 +119,8 @@ public sealed class PlayerInteractor : MonoBehaviour
 
         TrackTarget(FindNearestTarget());
 
-        if (IsPicking || !interactAction.WasPressedThisFrame() || TryOpenDoor())
+        if (IsPicking || !interactAction.WasPressedThisFrame() ||
+            RaidUtilityItems.Current?.TryHandleWorldInteraction(this, Target) == true || TryOpenDoor())
             return;
 
         if (player?.Machine?.Current is PlayerGroundedState && pusher != null &&

@@ -22,20 +22,21 @@ public sealed class RaidExtraction : MonoBehaviour
 
     private void Awake() => playerController = player != null ? player.GetComponent<PlayerController>() : null;
 
-    private void LateUpdate()
+    internal bool TryExtract()
     {
         var keyboard = Keyboard.current;
-        if (keyboard == null || !keyboard.fKey.wasPressedThisFrame || !IsPromptVisible) return;
+        if (!IsPromptVisible) return false;
         // Do not extract on the same frame that a menu is opened or closed.
-        if (keyboard.iKey.wasPressedThisFrame || keyboard.escapeKey.wasPressedThisFrame) return;
+        if (keyboard != null && (keyboard.iKey.wasPressedThisFrame || keyboard.escapeKey.wasPressedThisFrame)) return false;
 
-        transitionRequested = true;
-        if (!GameManager.Instance.EndRaid(RaidEndReason.Extracted)) transitionRequested = false;
+        transitionRequested = GameManager.Instance.EndRaid(RaidEndReason.Extracted);
+        return transitionRequested;
     }
 
     private void OnGUI()
     {
-        if (Event.current.type != EventType.Repaint || !IsPromptVisible) return;
+        if (Event.current.type != EventType.Repaint || !IsPromptVisible ||
+            RaidUtilityItems.Current?.HasOtherInteraction() == true) return;
 
         if (promptStyle == null)
         {
@@ -57,7 +58,7 @@ public sealed class RaidExtraction : MonoBehaviour
         GUI.color = new Color32(32, 41, 32, 238);
         GUI.DrawTexture(rect, Texture2D.whiteTexture);
         GUI.color = Color.white;
-        GUI.Label(rect, promptFont != null ? "[F] 마을로 돌아가기" : "[F] Return to town", promptStyle);
+        GUI.Label(rect, promptFont != null ? "[E] 마을로 돌아가기" : "[E] Return to town", promptStyle);
         GUI.color = previousColor;
     }
 }

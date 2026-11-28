@@ -126,6 +126,7 @@ public sealed partial class NpcBrain
     // chasing so the path takes him around the sofa / table instead of grabbing at air from behind it.
     private bool CanReachNow(Vector3 target)
     {
+        if (OccupiedUtilityBox is { IsOpenForGrab: false }) return false;
         if (!InGrabWindow(target, attackRange)) return false;
         if (!ClearReach(target)) return false;
         if (simTime - reachCheckAt < 0.15f) return reachCheckResult;
@@ -180,14 +181,17 @@ public sealed partial class NpcBrain
         TrackSquirrel(dt);
 
         // Going into a hiding spot in full view (or mid-chase) does not hide it from him.
+        var box = OccupiedUtilityBox;
         bool hidden = HidingSpot.IsHidden(SquirrelPosition);
-        if (hidden && !SquirrelHidden)
+        if (box != null)
+            sawSquirrelHide = hidden && box.WasSeenEnteringBy(this);
+        else if (hidden && !SquirrelHidden)
             sawSquirrelHide = seesSquirrel && (visibility >= 0.6f || Machine.Current is ChaseState || Machine.Current is AttackState);
         if (!hidden) sawSquirrelHide = false;
         SquirrelHidden = hidden;
 
         // Asleep: sees nothing.
-        seesSquirrel = !IsSleeping && capture.CanBeCaught && CanSeeSquirrel();
+        seesSquirrel = !IsSleeping && capture.CanBeCaught && CanSeeSquirrel(box);
         if (seesSquirrel)
         {
             lastSeenPosition = squirrel.transform.position;
@@ -239,8 +243,24 @@ public sealed partial class NpcBrain
         if (cue != null && Application.isPlaying) AudioSource.PlayClipAtPoint(cue, transform.position, volume);
     }
 
-    private bool CanSeeSquirrel()
+    private RaidUtilityHideBox OccupiedUtilityBox => RaidUtilityItems.Current?.GetOccupiedBox(squirrel);
+
+    internal bool CanWitnessBoxEntry(PlayerController entering)
     {
+        if (squirrel != entering || capture == null || !capture.CanBeCaught || IsSleeping ||
+            (visibility < 1f && Machine?.Current is not (ChaseState or AttackState)))
+            return false;
+        return CanSeeSquirrel(null, directSightOnly: true);
+    }
+
+    private bool CanSeeSquirrel(RaidUtilityHideBox box, bool directSightOnly = false)
+    {
+        if (box != null && !box.IsOpenForGrab)
+        {
+            sightByProximity = false;
+            sightGain = 1f;
+            return box.WasSeenEnteringBy(this);
+        }
         Vector3 eye = animationBridge != null ? animationBridge.EyePosition :
             transform.position + Vector3.up * 1.55f;
         Vector3 target = SquirrelPosition;
@@ -252,14 +272,14 @@ public sealed partial class NpcBrain
         if (calm) range = Mathf.Min(range, 5f); // just let it go: only something right in front of him
         if (delta.sqrMagnitude > range * range) return false;
         // He watched it dive under the furniture: he knows where it is even though the table top is in the way.
-        if (SquirrelHidden && sawSquirrelHide && !calm)
+        if (!directSightOnly && SquirrelHidden && sawSquirrelHide && !calm)
         {
             sightByProximity = false;
             sightGain = 1f;
             return true;
         }
         // Hidden under furniture: invisible unless he saw it go in, or it moves right next to him.
-        if (SquirrelHidden && !sawSquirrelHide &&
+        if (!directSightOnly && SquirrelHidden && !sawSquirrelHide &&
             (flat.sqrMagnitude > hiddenRevealDistance * hiddenRevealDistance || squirrelVelocity.magnitude < 0.5f))
             return false;
         float halfAngle = calm ? 35f : sightAngle * 0.5f;
@@ -267,7 +287,7 @@ public sealed partial class NpcBrain
         if (angle > halfAngle)
         {
             // Outside his view: only a squirrel moving right next to him is felt (never while calming down).
-            if (calm || flat.sqrMagnitude > proximitySense * proximitySense || squirrelVelocity.magnitude < 1f)
+            if (directSightOnly || calm || flat.sqrMagnitude > proximitySense * proximitySense || squirrelVelocity.magnitude < 1f)
                 return false;
             sightByProximity = true;
         }
@@ -487,7 +507,7 @@ public sealed partial class NpcBrain
             // It dived under a table in front of him and his arm cannot get in: he glares from the edge for a
             // while, then gives up on that spot and searches around (the squirrel got away by hiding).
             var gap = o.SquirrelPosition - o.transform.position; gap.y = 0f;
-            if (o.SquirrelHidden && o.sawSquirrelHide && gap.magnitude <= o.attackRange)
+            if (o.SquirrelHidden && o.sawSquirrelHide && gap.magnitude <= o.attackRange && o.OccupiedUtilityBox == null)
             {
                 o.SetAnimation("LookAround", NpcPosture.Stand);
                 o.FacePoint(o.SquirrelPosition, dt);
@@ -710,7 +730,8 @@ public sealed partial class NpcBrain
         Vector3 from = hasGrabHandSample ? previousGrabHand : hand;
         previousGrabHand = hand;
         hasGrabHandSample = true;
-        if (!GrabContactActive || capture == null || !capture.CanBeCaught || squirrelCollider == null) return;
+        if (!GrabContactActive || capture == null || !capture.CanBeCaught || squirrelCollider == null ||
+            OccupiedUtilityBox is { IsOpenForGrab: false }) return;
 
         int count = Physics.OverlapCapsuleNonAlloc(from, hand, grabRadius, grabHits,
             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);

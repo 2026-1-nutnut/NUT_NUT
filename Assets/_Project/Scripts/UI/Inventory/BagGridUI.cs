@@ -56,10 +56,26 @@ public sealed class BagGridUI : MonoBehaviour
     private Scrollbar verticalScrollbar;
     [SerializeField] private InventoryItemPopup itemPopup;
     private bool placingFromMenu;
+    private BagSlotUI hoveredUtility;
 
     public void HoverItem(BagSlotUI source)
     {
+        hoveredUtility = source.Item is RaidUtilityItemData ? source : null;
         if (itemPopup != null && !IsDragging) itemPopup.Open(this, source);
+    }
+
+    internal void UnhoverItem(BagSlotUI source)
+    {
+        if (hoveredUtility == source) hoveredUtility = null;
+    }
+
+    private void UseRaidUtility(BagSlotUI source)
+    {
+        if (IsDragging || inventory == null || RaidUtilityItems.Current == null ||
+            !inventory.TryGetPlacement(source.PlacementId, out var placement) ||
+            placement.Item is not RaidUtilityItemData item)
+            return;
+        RaidUtilityItems.Current.TryUse(inventory, placement, item);
     }
 
     public string UsePopupAction(BagSlotUI source, InventoryItemPopup.Action action)
@@ -94,6 +110,9 @@ public sealed class BagGridUI : MonoBehaviour
 
     private void Update()
     {
+        if (!IsDragging && hoveredUtility != null && DebugPanel_TEMP.BlocksEscape == false &&
+            Keyboard.current?.eKey.wasPressedThisFrame == true)
+            UseRaidUtility(hoveredUtility);
         if (!IsDragging || Keyboard.current == null) return;
         if (placingFromMenu && Mouse.current != null)
         {
@@ -111,6 +130,7 @@ public sealed class BagGridUI : MonoBehaviour
 
     private void OnDisable()
     {
+        hoveredUtility = null;
         if (!IsDragging) return;
         draggedView = null;
         ResetDragVisuals();
@@ -366,6 +386,7 @@ public sealed class BagGridUI : MonoBehaviour
 
     public void Refresh(PlayerInventory inventory)
     {
+        hoveredUtility = null;
         // Any external inventory change invalidates the current preview. Stable
         // placement IDs prevent accidentally moving another identical copy.
         draggedView = null;

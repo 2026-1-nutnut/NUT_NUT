@@ -33,9 +33,11 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     public void OnPointerExit(PointerEventData pointer)
     {
         if (owner == null) return;
+        owner.UnhoverItem(this);
         owner.ShowItemDetails(null);
         if (!owner.IsDragging) SetHover(false);
     }
+
     private void SetHover(bool hover)
     {
         if (designBagIcon != null) return;
