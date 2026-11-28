@@ -5,6 +5,7 @@ public sealed class RaidUtilityHideBox : MonoBehaviour
 {
     private static readonly Quaternion LidOpen = Quaternion.Euler(-106f, 0f, 0f);
     private readonly HashSet<NpcBrain> witnesses = new();
+    private readonly List<Collider> ignoredResidentColliders = new();
     private PlayerController player;
     private CharacterController body;
     private PlayerCaptureResponse capture;
@@ -62,6 +63,7 @@ public sealed class RaidUtilityHideBox : MonoBehaviour
             if (resident != null && resident.CanWitnessBoxEntry(player)) witnesses.Add(resident);
         entryPoint = new Vector3(player.transform.position.x, body.bounds.min.y, player.transform.position.z);
         MovePlayer(transform.position);
+        IgnoreResidentCollisions();
         entered = true;
         OpenedByResident = false;
         if (lid != null) lid.localRotation = Quaternion.identity;
@@ -106,6 +108,31 @@ public sealed class RaidUtilityHideBox : MonoBehaviour
         entered = false;
         hiding.enabled = false;
         witnesses.Clear();
+        RestoreResidentCollisions();
+    }
+
+    private void OnDisable() => RestoreResidentCollisions();
+
+    private void IgnoreResidentCollisions()
+    {
+        // A resident walking over the box must not push a hidden squirrel out of its hiding volume.
+        foreach (var resident in residents)
+        {
+            if (resident == null) continue;
+            foreach (var collider in resident.GetComponentsInChildren<Collider>())
+            {
+                if (!collider.enabled || collider.isTrigger || Physics.GetIgnoreCollision(body, collider)) continue;
+                Physics.IgnoreCollision(body, collider);
+                ignoredResidentColliders.Add(collider);
+            }
+        }
+    }
+
+    private void RestoreResidentCollisions()
+    {
+        foreach (var collider in ignoredResidentColliders)
+            if (body != null && collider != null) Physics.IgnoreCollision(body, collider, false);
+        ignoredResidentColliders.Clear();
     }
 
     private bool IsClose(NpcBrain resident) => resident != null && resident.isActiveAndEnabled &&
