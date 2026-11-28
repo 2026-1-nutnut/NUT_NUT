@@ -50,6 +50,7 @@ public sealed class ThreatHud : MonoBehaviour
     private Sprite arrowSprite;
     private AudioClip residentAlertClip;
     private AudioSource residentAlertSource;
+    private HeartbeatSfx heartbeat;
 
     public static int ShownCount { get; private set; } // for tests / debug
     public static int ArrowCount { get; private set; }
@@ -83,6 +84,7 @@ public sealed class ThreatHud : MonoBehaviour
         residentAlertSource.spatialBlend = 0f;
         residentAlertSource.pitch = 1.2f;
         SettingsAudioGain.Bind(residentAlertSource, SettingsAudioChannel.Sfx);
+        heartbeat = gameObject.AddComponent<HeartbeatSfx>();
         Build();
     }
 
@@ -174,6 +176,7 @@ public sealed class ThreatHud : MonoBehaviour
     {
         var camera = Camera.main;
         int shown = 0, arrows = 0;
+        bool residentAlerted = false;
         for (int i = widgets.Count - 1; i >= 0; i--)
         {
             var w = widgets[i];
@@ -185,6 +188,7 @@ public sealed class ThreatHud : MonoBehaviour
                 continue;
             }
             var level = w.Source.ThreatActive ? w.Source.ThreatLevel : ThreatLevel.None;
+            if (level == ThreatLevel.Alert && w.Source is NpcBrain) residentAlerted = true;
             if (level == ThreatLevel.Alert && w.Shown != ThreatLevel.Alert)
             {
                 w.PopAt = Time.unscaledTime;
@@ -202,6 +206,7 @@ public sealed class ThreatHud : MonoBehaviour
         }
         ShownCount = shown;
         ArrowCount = arrows;
+        heartbeat.SetThreatened(residentAlerted);
     }
 
     private System.Collections.IEnumerator PlayResidentWarning()
