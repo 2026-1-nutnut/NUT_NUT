@@ -8,14 +8,13 @@ public sealed class RaidUtilityItems : MonoBehaviour
 {
     internal static RaidUtilityItems Current { get; private set; }
     internal string LastUseFailure => message;
-    private static bool firstScene;
+    private const string PracticeScenePath = "Assets/_Project/Scenes/Sandbox/Sandbox_HouseRaid_Backup.unity";
     private RaidUtilityHideBox activeBox;
     private bool practiceLayout;
     private PlayerController player;
     private CharacterController body;
     private PlayerInteractor interactor;
     private InventoryToggle inventoryToggle;
-    private RaidExtraction extraction;
     private NpcBrain[] residents;
     private GUIStyle promptStyle;
     private ThirdPersonCamera raidCamera;
@@ -36,19 +35,21 @@ public sealed class RaidUtilityItems : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Register()
     {
-        firstScene = true;
         SceneManager.sceneLoaded -= InitializeRaid;
         SceneManager.sceneLoaded += InitializeRaid;
     }
 
     private static void InitializeRaid(Scene scene, LoadSceneMode mode)
     {
-        bool directPlay = firstScene;
-        firstScene = false;
-        if (scene.name != GameManager.DefaultRaidSceneName) return;
+        bool isPractice = Application.isEditor && scene.path == PracticeScenePath;
+        bool isItemRoom = false;
+#if UNITY_EDITOR
+        isItemRoom = scene.path == GameManager.DebugItemRoomScenePath;
+#endif
+        if (scene.name != GameManager.DefaultRaidSceneName && !isPractice && !isItemRoom) return;
         var root = new GameObject("Raid Utilities");
         SceneManager.MoveGameObjectToScene(root, scene);
-        root.AddComponent<RaidUtilityItems>().practiceLayout = Application.isEditor && directPlay;
+        root.AddComponent<RaidUtilityItems>().practiceLayout = isPractice;
     }
 
     private void Awake() => Current = this;
@@ -59,11 +60,13 @@ public sealed class RaidUtilityItems : MonoBehaviour
         if (player == null || !player.TryGetComponent(out body)) return;
         interactor = player.GetComponent<PlayerInteractor>();
         inventoryToggle = FindFirstObjectByType<InventoryToggle>();
-        extraction = FindFirstObjectByType<RaidExtraction>();
         raidCamera = Camera.main != null ? Camera.main.GetComponent<ThirdPersonCamera>() : null;
         residents = FindObjectsByType<NpcBrain>(FindObjectsSortMode.None);
-        PlaceAvailableSupplies();
-        if (practiceLayout && residents.Length > 0) StartCoroutine(PlacePracticeResident(residents[0]));
+        if (practiceLayout)
+        {
+            PlaceAvailableSupplies();
+            if (residents.Length > 0) StartCoroutine(PlacePracticeResident(residents[0]));
+        }
     }
 
     private void OnDestroy()
@@ -143,7 +146,7 @@ public sealed class RaidUtilityItems : MonoBehaviour
         if (useFrame == Time.frameCount) return true;
         if (!CanInteract()) return false;
         var box = GetOccupiedBox(player);
-        if (box == null) return target == null && extraction != null && extraction.TryExtract();
+        if (box == null) return false;
         box.TryExit();
         return true;
     }
@@ -183,7 +186,7 @@ public sealed class RaidUtilityItems : MonoBehaviour
             if (item.pickup == null) continue;
             bool hideBox = item.kind == RaidUtilityItemData.UtilityKind.HideBox;
             Vector3 half = item.placementHalfSize * (hideBox ? .56f : 1f);
-            if (practiceLayout && hideBox)
+            if (hideBox)
             {
                 int placed = 0;
                 foreach (var anchor in PracticeBoxPositions)

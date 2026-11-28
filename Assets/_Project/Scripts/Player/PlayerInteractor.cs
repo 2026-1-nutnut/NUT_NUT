@@ -273,8 +273,12 @@ public sealed class PlayerInteractor : MonoBehaviour
         return true;
     }
 
+    private RaidExtraction raidExit;
+
     private bool TryOpenDoor()
     {
+        if (raidExit == null) raidExit = FindFirstObjectByType<RaidExtraction>();
+        if (raidExit != null && raidExit.TryOpenForPlayer(transform.position)) return true;
         Vector3 origin = character != null ? character.bounds.center : transform.position;
         int count = Physics.OverlapSphereNonAlloc(origin, RaidDoor.HandleReach + 0.12f, nearbyColliders,
             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);

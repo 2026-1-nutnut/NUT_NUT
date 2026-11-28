@@ -10,11 +10,16 @@ public sealed class NestInteriorPlacement : MonoBehaviour
     private const float GridStep = .5f;
     private const float FloorClearance = .02f;
     private const string CannotPlace = "여기에는 놓을 수 없어요.";
+    private static readonly Color AllowedTint = new(.24f, .88f, .43f, .43f);
+    private static readonly Color BlockedTint = new(1f, .25f, .20f, .49f);
     private static readonly List<Decoration> SessionDecorations = new();
     private static NestInteriorPlacement current;
-    internal static bool CanStartHere => current != null && current.room != null && current.room.IsInsideNest;
+    internal static bool CanStartHere => current != null && current.IsInsidePlacementArea;
+    [SerializeField] private BoxCollider workshopFloor;
+    private readonly List<Decoration> workshopDecorations = new();
     private readonly Dictionary<Decoration, WorldItem> placedItems = new();
     private readonly Collider[] overlaps = new Collider[48];
+    private readonly Dictionary<Material, Material> previewMaterials = new();
 
     private sealed class Decoration
     {
@@ -25,6 +30,8 @@ public sealed class NestInteriorPlacement : MonoBehaviour
     }
 
     private NestRoomController room;
+    private PlayerController workshopPlayer;
+    private bool raidPlacement;
     private PlayerInteractor interactor;
     private InventoryToggle inventoryToggle;
     private Transform nest;
@@ -37,16 +44,35 @@ public sealed class NestInteriorPlacement : MonoBehaviour
     private Transform ghost;
     private BoxCollider clearanceProbe;
     private LineRenderer footprint;
-    private Renderer[] ghostRenderers;
+    private Shader previewShader;
     private Material allowedMaterial;
     private Material blockedMaterial;
     private GUIStyle instructions;
     private GUIStyle caption;
     private bool ownsInputLock;
+    private bool pausedWorkshopPlayer;
     private bool canPlace;
     private int beginFrame;
     private int quarterTurns;
     private string failure;
+
+    private List<Decoration> Decorations => workshopFloor != null || raidPlacement ? workshopDecorations : SessionDecorations;
+
+    private bool IsInsidePlacementArea
+    {
+        get
+        {
+            if (raidPlacement)
+                return workshopPlayer != null && RaidUtilityItems.Current?.GetOccupiedBox(workshopPlayer) == null &&
+                       workshopPlayer.Machine?.Current is not (PlayerCapturedState or PlayerDoorHangState);
+            if (workshopFloor == null) return room != null && room.IsInsideNest;
+            if (workshopPlayer == null) return false;
+            Vector3 feet = workshopPlayer.FeetPosition;
+            Bounds bounds = workshopFloor.bounds;
+            return feet.y >= bounds.max.y - .1f && feet.y <= bounds.max.y + 2f &&
+                   bounds.Contains(new Vector3(feet.x, bounds.center.y, feet.z));
+        }
+    }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetSession()
@@ -59,30 +85,42 @@ public sealed class NestInteriorPlacement : MonoBehaviour
 
     private static void CreateForTown(Scene scene, LoadSceneMode mode)
     {
-        if (scene.name != GameManager.DefaultSettlementSceneName) return;
+        bool raid = scene.name == GameManager.DefaultRaidSceneName;
+        if (!raid && scene.name != GameManager.DefaultSettlementSceneName) return;
         var root = new GameObject("Nest Interior Placement");
         SceneManager.MoveGameObjectToScene(root, scene);
-        current = root.AddComponent<NestInteriorPlacement>();
+        root.AddComponent<NestInteriorPlacement>().raidPlacement = raid;
     }
+
+    private void Awake() => current = this;
 
     private void Start()
     {
-        room = FindFirstObjectByType<NestRoomController>();
-        var townPlayer = FindFirstObjectByType<TownPlayerTemp>();
-        interactor = townPlayer != null ? townPlayer.GetComponent<PlayerInteractor>() : null;
         inventoryToggle = FindFirstObjectByType<InventoryToggle>();
         viewCamera = Camera.main;
-        nest = GameObject.Find("NestInterior_TEMP")?.transform;
-        if (nest == null) return;
+        if (workshopFloor != null || raidPlacement)
+        {
+            workshopPlayer = FindFirstObjectByType<PlayerController>();
+            interactor = workshopPlayer != null ? workshopPlayer.GetComponent<PlayerInteractor>() : null;
+            nest = transform;
+            floor = workshopFloor;
+        }
+        else
+        {
+            room = FindFirstObjectByType<NestRoomController>();
+            var townPlayer = FindFirstObjectByType<TownPlayerTemp>();
+            interactor = townPlayer != null ? townPlayer.GetComponent<PlayerInteractor>() : null;
+            nest = GameObject.Find("NestInterior_TEMP")?.transform;
+            if (nest == null) return;
+            foreach (var candidate in nest.GetComponentsInChildren<Collider>(true))
+                if (candidate.name is "Visual_Floor_TEMP" or "LivingRoom")
+                {
+                    floor = candidate;
+                    break;
+                }
+        }
 
-        foreach (var candidate in nest.GetComponentsInChildren<Collider>(true))
-            if (candidate.name is "Visual_Floor_TEMP" or "LivingRoom")
-            {
-                floor = candidate;
-                break;
-            }
-
-        foreach (var decoration in SessionDecorations)
+        foreach (var decoration in Decorations)
             placedItems.Add(decoration, Spawn(decoration, true));
 
         if (interactor != null) interactor.OnPickedUp += HandleDecorationPickup;
@@ -91,7 +129,7 @@ public sealed class NestInteriorPlacement : MonoBehaviour
     internal static string StartPlacement(PlayerInventory inventory, InventoryPlacement placement, WorldItem prefab)
     {
         if (!CanStartHere)
-            return "둥지 안에서 인테리어를 배치할 수 있어요.";
+            return "지금은 인테리어를 배치할 수 없어요.";
         return current.Begin(inventory, placement, prefab);
     }
 
@@ -99,7 +137,7 @@ public sealed class NestInteriorPlacement : MonoBehaviour
     {
         if (ghost != null || TownInputLock.IsLocked || SettingsController.IsOpen)
             return "다른 상호작용을 끝낸 뒤 다시 시도해 주세요.";
-        if (floor == null || viewCamera == null || inventoryToggle == null || itemPrefab == null ||
+        if ((!raidPlacement && floor == null) || viewCamera == null || inventoryToggle == null || itemPrefab == null ||
             itemPrefab.Item != placement.Item || placement.Count != 1 || bag == null ||
             !ReferenceEquals(InventoryProvider.Current, bag) || !bag.CanDiscardPlacement(placement.Id))
             return "지금은 배치할 수 없어요.";
@@ -118,17 +156,31 @@ public sealed class NestInteriorPlacement : MonoBehaviour
         ownsInputLock = true;
         TownInputLock.Lock();
         inventoryToggle.Close();
+        if (workshopPlayer != null)
+        {
+            inventoryToggle.SetWorkshopPlacementOpen(true);
+            pausedWorkshopPlayer = workshopPlayer.enabled;
+            if (pausedWorkshopPlayer) workshopPlayer.enabled = false;
+        }
         return null;
     }
 
     private bool PrepareMaterials()
     {
         if (allowedMaterial != null && blockedMaterial != null) return true;
-        var shader = Resources.Load<Shader>("NutNutInteriorPreview");
-        if (shader == null || !shader.isSupported) return false;
-        allowedMaterial = new Material(shader) { color = new Color(.27f, .93f, .57f, .62f) };
-        blockedMaterial = new Material(shader) { color = new Color(1f, .28f, .21f, .63f) };
+        previewShader = Resources.Load<Shader>("NutNutInteriorPreview");
+        if (previewShader == null || !previewShader.isSupported) return false;
+        allowedMaterial = MakeFootprintMaterial(AllowedTint);
+        blockedMaterial = MakeFootprintMaterial(BlockedTint);
         return true;
+    }
+
+    private Material MakeFootprintMaterial(Color tint)
+    {
+        var material = new Material(previewShader);
+        material.SetColor("_PreviewTint", new Color(tint.r, tint.g, tint.b, 1f));
+        material.SetFloat("_Opacity", .87f);
+        return material;
     }
 
     private void CreatePreview(Transform model, Vector3 scale)
@@ -142,12 +194,15 @@ public sealed class NestInteriorPlacement : MonoBehaviour
         clearanceProbe.size = modelBounds.size + Vector3.one * .02f;
         var visual = Instantiate(model, ghost, false);
         visual.localScale = Vector3.Scale(visual.localScale, scale);
-        ghostRenderers = visual.GetComponentsInChildren<Renderer>(true);
         foreach (var collider in visual.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
-        foreach (var renderer in ghostRenderers)
+        foreach (var renderer in visual.GetComponentsInChildren<Renderer>(true))
         {
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
+            var slots = renderer.sharedMaterials;
+            for (int i = 0; i < slots.Length; i++)
+                if (slots[i] != null) slots[i] = GetPreviewMaterial(slots[i]);
+            renderer.sharedMaterials = slots;
         }
         var outline = new GameObject("Interior Footprint");
         outline.transform.SetParent(ghost, false);
@@ -158,6 +213,27 @@ public sealed class NestInteriorPlacement : MonoBehaviour
         footprint.positionCount = 4;
         footprint.shadowCastingMode = ShadowCastingMode.Off;
         footprint.receiveShadows = false;
+        for (int i = 0; i < 4; i++) footprint.SetPosition(i, FloorCorner(i) + Vector3.up * .007f);
+        ghost.gameObject.SetActive(false);
+    }
+
+    private Material GetPreviewMaterial(Material original)
+    {
+        if (previewMaterials.TryGetValue(original, out var existing)) return existing;
+
+        var material = new Material(previewShader);
+        var textureProperty = original.HasProperty("_BaseMap") ? "_BaseMap" : "_MainTex";
+        if (original.HasProperty(textureProperty))
+        {
+            var texture = original.GetTexture(textureProperty);
+            if (texture != null) material.SetTexture("_BaseMap", texture);
+            material.SetTextureScale("_BaseMap", original.GetTextureScale(textureProperty));
+            material.SetTextureOffset("_BaseMap", original.GetTextureOffset(textureProperty));
+        }
+        var colorProperty = original.HasProperty("_BaseColor") ? "_BaseColor" : "_Color";
+        if (original.HasProperty(colorProperty)) material.SetColor("_BaseColor", original.GetColor(colorProperty));
+        previewMaterials.Add(original, material);
+        return material;
     }
 
     private void Update()
@@ -165,7 +241,7 @@ public sealed class NestInteriorPlacement : MonoBehaviour
         if (ghost == null || Time.frameCount == beginFrame) return;
         var keyboard = Keyboard.current;
         if (keyboard?.escapeKey.wasPressedThisFrame == true || keyboard?.iKey.wasPressedThisFrame == true ||
-            SettingsController.IsOpen || DebugPanel_TEMP.BlocksEscape || !room.IsInsideNest || inventoryToggle.IsVisible)
+            SettingsController.IsOpen || DebugPanel_TEMP.BlocksEscape || !IsInsidePlacementArea || inventoryToggle.IsInventoryPanelVisible)
         {
             Cancel();
             return;
@@ -187,13 +263,31 @@ public sealed class NestInteriorPlacement : MonoBehaviour
     private void UpdatePreview(Ray ray)
     {
         canPlace = false;
-        if (!floor.Raycast(ray, out var hit, 80f) || hit.normal.y < .75f)
+        bool hasSurface;
+        RaycastHit hit;
+        if (raidPlacement)
         {
-            ghost.gameObject.SetActive(false);
-            return;
+            hasSurface = Physics.Raycast(ray, out hit, 80f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            floor = hasSurface ? hit.collider : null;
+        }
+        else
+        {
+            hasSurface = floor.Raycast(ray, out hit, 80f);
+        }
+        bool floorHit = hasSurface && hit.normal.y >= .75f && (!raidPlacement || hit.collider.GetComponentInParent<WorldItem>() == null);
+        Vector3 aim = hit.point;
+        if (!floorHit)
+        {
+            var groundPlane = new Plane(Vector3.up, raidPlacement ? workshopPlayer.FeetPosition : nest.position);
+            if (!groundPlane.Raycast(ray, out var distance) || distance > 80f)
+            {
+                ApplyPreviewAppearance(false);
+                return;
+            }
+            aim = ray.GetPoint(distance);
         }
 
-        var local = nest.InverseTransformPoint(hit.point);
+        var local = nest.InverseTransformPoint(aim);
         local.x = Mathf.Round(local.x / GridStep) * GridStep;
         local.z = Mathf.Round(local.z / GridStep) * GridStep;
         var snapped = nest.TransformPoint(local);
@@ -202,16 +296,24 @@ public sealed class NestInteriorPlacement : MonoBehaviour
         {
             snapped.y = ground.point.y;
             var pose = snapped + Vector3.up * (FloorClearance - modelBounds.min.y);
-            canPlace = HasClearSpace(pose, rotation);
+            canPlace = floorHit && HasClearSpace(pose, rotation);
         }
 
         ghost.SetPositionAndRotation(snapped + Vector3.up * (FloorClearance - modelBounds.min.y), rotation);
         ghost.gameObject.SetActive(true);
-        ApplyPreviewAppearance(canPlace ? allowedMaterial : blockedMaterial);
+        ApplyPreviewAppearance(canPlace);
     }
 
     private bool TryGetFloor(Vector3 point, out RaycastHit hit)
     {
+        if (raidPlacement)
+        {
+            var supportRay = new Ray(point + Vector3.up * .14f, Vector3.down);
+            return Physics.Raycast(supportRay, out hit, .26f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
+                   hit.normal.y >= .75f && hit.collider.GetComponentInParent<WorldItem>() == null;
+        }
+        hit = default;
+        if (floor == null) return false;
         var ray = new Ray(point + Vector3.up * .45f, Vector3.down);
         return floor.Raycast(ray, out hit, .9f) && hit.normal.y >= .75f;
     }
@@ -231,7 +333,7 @@ public sealed class NestInteriorPlacement : MonoBehaviour
         for (int i = 0; i < count; i++)
         {
             var hit = overlaps[i];
-            if (hit == floor && !Physics.ComputePenetration(clearanceProbe, position, rotation,
+            if ((raidPlacement && !hit.isTrigger || hit == floor) && !Physics.ComputePenetration(clearanceProbe, position, rotation,
                     hit, hit.transform.position, hit.transform.rotation, out _, out _)) continue;
             if (!hit.isTrigger || hit.GetComponentInParent<WorldItem>() != null) return false;
             var station = hit.GetComponentInParent<TownInteractable>();
@@ -254,17 +356,13 @@ public sealed class NestInteriorPlacement : MonoBehaviour
         modelBounds.min.y,
         corner < 2 ? modelBounds.min.z : modelBounds.max.z);
 
-    private void ApplyPreviewAppearance(Material material)
+    private void ApplyPreviewAppearance(bool valid)
     {
-        if (footprint.sharedMaterial == material) return;
-        foreach (var renderer in ghostRenderers)
-        {
-            var slots = renderer.sharedMaterials;
-            for (int i = 0; i < slots.Length; i++) slots[i] = material;
-            renderer.sharedMaterials = slots;
-        }
-        footprint.sharedMaterial = material;
-        for (int i = 0; i < 4; i++) footprint.SetPosition(i, FloorCorner(i) + Vector3.up * .007f);
+        var outline = valid ? allowedMaterial : blockedMaterial;
+        if (footprint.sharedMaterial == outline) return;
+        foreach (var material in previewMaterials.Values)
+            material.SetColor("_PreviewTint", valid ? AllowedTint : BlockedTint);
+        footprint.sharedMaterial = outline;
     }
 
     private void Confirm()
@@ -306,7 +404,7 @@ public sealed class NestInteriorPlacement : MonoBehaviour
             }
         }
 
-        SessionDecorations.Add(decoration);
+        Decorations.Add(decoration);
         placedItems.Add(decoration, result);
         result.gameObject.SetActive(true);
         Physics.SyncTransforms();
@@ -324,8 +422,17 @@ public sealed class NestInteriorPlacement : MonoBehaviour
         var inverseScale = new Vector3(1f / scale.x, 1f / scale.y, 1f / scale.z);
         volume.center = Vector3.Scale(decoration.Bounds.center, inverseScale);
         volume.size = Vector3.Scale(decoration.Bounds.size, inverseScale);
+        PlacedInteriorItem.Configure(instance, raidPlacement);
         instance.gameObject.SetActive(visible);
         return instance;
+    }
+
+    internal static bool TryRecover(WorldItem item)
+    {
+        if (current == null || item == null || InventoryProvider.Current?.TryAdd(item.Item) != true) return false;
+        item.RemoveFromWorld();
+        current.HandleDecorationPickup(item.Item);
+        return true;
     }
 
     private void HandleDecorationPickup(ItemData item)
@@ -339,7 +446,7 @@ public sealed class NestInteriorPlacement : MonoBehaviour
             }
         if (recovered == null) return;
         placedItems.Remove(recovered);
-        SessionDecorations.Remove(recovered);
+        Decorations.Remove(recovered);
     }
 
     private void Cancel()
@@ -349,10 +456,18 @@ public sealed class NestInteriorPlacement : MonoBehaviour
             ghost.gameObject.SetActive(false);
             Destroy(ghost.gameObject);
         }
+        foreach (var material in previewMaterials.Values) Destroy(material);
+        previewMaterials.Clear();
         ghost = null;
         canPlace = false;
         inventory = null;
         if (!ownsInputLock) return;
+        if (workshopPlayer != null)
+        {
+            if (pausedWorkshopPlayer) workshopPlayer.enabled = true;
+            pausedWorkshopPlayer = false;
+            if (inventoryToggle != null) inventoryToggle.SetWorkshopPlacementOpen(false);
+        }
         ownsInputLock = false;
         TownInputLock.Unlock();
     }

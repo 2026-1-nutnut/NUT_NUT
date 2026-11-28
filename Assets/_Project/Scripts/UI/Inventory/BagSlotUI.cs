@@ -24,6 +24,18 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     private Material regularIconMaterial;
     private bool showingCooldown;
     private static Material grayscaleIconMaterial;
+    internal static Material GrayscaleIconMaterial
+    {
+        get
+        {
+            if (grayscaleIconMaterial == null)
+            {
+                var shader = Resources.Load<Shader>("NutNutInventoryGrayscale");
+                if (shader != null) grayscaleIconMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+            }
+            return grayscaleIconMaterial;
+        }
+    }
     [SerializeField] private Sprite designBagIcon;
     public Sprite DisplayIcon => itemIcon != null ? itemIcon.sprite : null;
     public int DisplayedStackCount { get; private set; } = 1;
@@ -46,12 +58,7 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
         if (visible)
         {
             regularIconMaterial = itemIcon.material;
-            if (grayscaleIconMaterial == null)
-            {
-                var shader = Resources.Load<Shader>("NutNutInventoryGrayscale");
-                if (shader != null) grayscaleIconMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
-            }
-            if (grayscaleIconMaterial != null) itemIcon.material = grayscaleIconMaterial;
+            itemIcon.material = GrayscaleIconMaterial != null ? GrayscaleIconMaterial : regularIconMaterial;
             if (cooldownRing == null)
             {
                 var ring = new GameObject("Box cooldown", typeof(RectTransform), typeof(InventoryCooldownRing));

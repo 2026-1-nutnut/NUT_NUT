@@ -94,28 +94,35 @@ public static class InventoryDiscardChecks_TEMP
     private static void CheckBagFallback(Fixtures fixtures, List<string> checks)
     {
         PlayerInventory player = fixtures.Player();
-        BagData bag = fixtures.Bag();
-        Require(player.TryAdd(bag.item), "Add large fixture bag");
+        BagData bag = fixtures.Bag(3);
+        Require(player.TryAdd(bag.item), "Add three-row fixture bag");
         long bagId = Find(player, bag.item).Id;
-        Require(player.TryEquipBag(bag, bagId) && player.Placements.Count == 0 && player.GetItems().Count == 0,
+        Require(player.TryEquipBag(bag, bagId) && player.BagHeight == 3 &&
+            player.Placements.Count == 0 && player.GetItems().Count == 0,
             "The equipped bag does not occupy storage");
+        ItemData edgeItem = fixtures.Item("third_row_fixture", Vector2Int.one);
+        Require(player.TryAdd(edgeItem) && player.TryMove(Find(player, edgeItem).Id, new Vector2Int(0, 2), false),
+            "Place an item on the row that will be removed");
+        Require(!player.CanUnequipBag && !player.TryUnequipBag() && player.CurrentBag == bag && player.BagHeight == 3,
+            "The three-row bag stays equipped when the last row is occupied");
+        Require(player.Remove(edgeItem), "Clear the third row");
         int inventoryEvents = 0;
         int bagEvents = 0;
         bool consistentDuringEvent = false;
         player.OnInventoryChanged += () =>
         {
             inventoryEvents++;
-            consistentDuringEvent = player.CurrentBag == null && player.BagWidth == 8 && player.BagHeight == 3;
+            consistentDuringEvent = player.CurrentBag == null && player.BagWidth == 8 && player.BagHeight == 2;
         };
         player.OnBagChanged += changed => { if (changed == null) bagEvents++; };
         Require(!player.CanDiscardPlacement(bagId) && !player.TryDiscardPlacement(bagId, out _),
             "Worn bags are excluded from storage discard operations");
-        Require(player.TryUnequipBag(), "Unequip large fixture bag");
+        Require(player.TryUnequipBag(), "Unequip three-row fixture bag");
         Check(checks, player.TryGetPlacement(bagId, out var returned) && returned.Item == bag.item &&
-            player.CurrentBag == null && player.BagWidth == 8 && player.BagHeight == 3 &&
+            player.CurrentBag == null && player.BagWidth == 8 && player.BagHeight == 2 &&
             player.Placements.Count == 1 && inventoryEvents == 1 && bagEvents == 1 &&
             consistentDuringEvent,
-            "unequipping returns the same bag copy and publishes an atomic 8x3 fallback");
+            "unequipping returns the same bag copy and removes one row atomically");
     }
 
     private static void CheckRejectedFallback(Fixtures fixtures, List<string> checks)
@@ -139,14 +146,15 @@ public static class InventoryDiscardChecks_TEMP
 
         Require(player.TryMove(Find(player, edgeItem).Id, Vector2Int.zero, true), "Return retained item to base bounds");
         ItemData filler = fixtures.Item("discard_full_base_fixture", Vector2Int.one);
-        for (int i = 0; i < 22; i++) Require(player.TryAdd(filler), "Fill all 24 base cells");
-        Require(player.Placements.Count == 23 && player.BagHeight == 7, "Full fallback fixture is valid");
+        for (int i = 0; i < 14; i++) Require(player.TryAdd(filler), "Fill all 16 base cells");
+        Require(player.Placements.Count == 15 && player.BagHeight == 7, "Full fallback fixture is valid");
         before = new Snapshot(player);
         inventoryEvents = bagEvents = 0;
         Check(checks, !player.CanUnequipBag && !player.TryUnequipBag() && before.Matches(player) &&
             inventoryEvents == 0 && bagEvents == 0,
             "unequipping is rejected when the base grid has no room for the worn bag");
 
+        for (int i = 0; i < 8; i++) Require(player.TryAdd(filler), "Fill the third row before swapping");
         BagData smaller = fixtures.Bag(3);
         player.ClearPouch();
         Require(player.TrySetPouch(smaller.item), "Set the incoming bag in the pouch");
