@@ -49,6 +49,7 @@ public sealed class ThreatHud : MonoBehaviour
     private Font font;
     private Sprite arrowSprite;
     private AudioClip residentAlertClip;
+    private AudioSource residentAlertSource;
 
     public static int ShownCount { get; private set; } // for tests / debug
     public static int ArrowCount { get; private set; }
@@ -77,6 +78,11 @@ public sealed class ThreatHud : MonoBehaviour
         if (instance != null && instance != this) { Destroy(gameObject); return; }
         instance = this;
         residentAlertClip = Resources.Load<AudioClip>("RaidSfx/resident_alert");
+        residentAlertSource = gameObject.AddComponent<AudioSource>();
+        residentAlertSource.playOnAwake = false;
+        residentAlertSource.spatialBlend = 0f;
+        residentAlertSource.pitch = 0.7f;
+        SettingsAudioGain.Bind(residentAlertSource, SettingsAudioChannel.Sfx);
         Build();
     }
 
@@ -182,8 +188,8 @@ public sealed class ThreatHud : MonoBehaviour
             if (level == ThreatLevel.Alert && w.Shown != ThreatLevel.Alert)
             {
                 w.PopAt = Time.unscaledTime;
-                if (w.Source is NpcBrain && residentAlertClip != null && SoundManager.Instance != null)
-                    SoundManager.Instance.PlaySfx(residentAlertClip);
+                if (w.Source is NpcBrain && residentAlertClip != null)
+                    residentAlertSource.PlayOneShot(residentAlertClip);
             }
             w.Shown = level;
             if (level == ThreatLevel.None || camera == null)
