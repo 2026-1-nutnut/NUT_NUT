@@ -100,7 +100,8 @@ public sealed partial class NpcBrain
         float range = CurrentHearingRange;
         if (distance >= range) return;
         // Louder of: straight through the walls, or around through the doorways (closed doors damp it).
-        float straight = Falloff(distance, range) * Occlusion(ear, e.Position + Vector3.up * 0.15f);
+        float directTransmission = Occlusion(ear, e.Position + Vector3.up * 0.15f);
+        float straight = Falloff(distance, range) * directTransmission;
         float around = AroundLoudness(e.Position, range);
         float perceived = e.Loudness * Mathf.Max(straight, around);
         // A steady appliance covers movement, but jumps, pickups and the dog's bark can still cut through.
@@ -109,6 +110,11 @@ public sealed partial class NpcBrain
             perceived *= 0.5f;
         LastPerceived = perceived;
         if (perceived < hearingThreshold * 0.5f) return;
+        if (RememberHiddenNoise(e, directTransmission))
+        {
+            BeginPursuit();
+            return;
+        }
         if (perceived < hearingThreshold)
         {
             var oldDirection = Vector3.ProjectOnPlane(weakNoisePosition - transform.position, Vector3.up);
