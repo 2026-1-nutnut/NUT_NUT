@@ -12,6 +12,7 @@ public sealed class ItemEquipment : MonoBehaviour
     private IInventory inventory;
     private AudioSource audioSource;
     private AudioClip[] tileSteps;
+    private AudioClip[] grassSteps;
     private int nextTileStep;
     private GameObject footwear;
     private float travelled;
@@ -33,8 +34,12 @@ public sealed class ItemEquipment : MonoBehaviour
         audioSource = GetComponent<AudioSource>();
         SettingsAudioGain.Bind(audioSource, SettingsAudioChannel.Sfx);
         tileSteps = new AudioClip[8];
+        grassSteps = new AudioClip[8];
         for (int i = 0; i < tileSteps.Length; i++)
+        {
             tileSteps[i] = Resources.Load<AudioClip>($"WalkSfx/Footsteps_Tile_Walk_{i + 1:00}");
+            grassSteps[i] = Resources.Load<AudioClip>($"WalkSfx/Footsteps_Walk_Grass_Mono_{i + 1:00}");
+        }
     }
 
     private void OnEnable()
@@ -186,11 +191,12 @@ public sealed class ItemEquipment : MonoBehaviour
 
     private AudioClip NextDefaultFootstep()
     {
-        if (tileSteps == null) return defaultFootstepClip;
-        for (int i = 0; i < tileSteps.Length; i++)
+        var steps = JumpSounds.UseGrass ? grassSteps : tileSteps;
+        if (steps == null) return defaultFootstepClip;
+        for (int i = 0; i < steps.Length; i++)
         {
-            var clip = tileSteps[nextTileStep];
-            nextTileStep = (nextTileStep + 1) % tileSteps.Length;
+            var clip = steps[nextTileStep];
+            nextTileStep = (nextTileStep + 1) % steps.Length;
             if (clip != null) return clip;
         }
         return defaultFootstepClip;
