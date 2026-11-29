@@ -84,24 +84,45 @@ public sealed partial class RaidLootSpawner
                             support.normal.y < 0.95f || Mathf.Abs(lastSurfaceY - support.point.y) < SurfaceTolerance)
                             continue;
                         lastSurfaceY = support.point.y;
-                        if (!surface.room.Contains(support.point + Vector3.up * 0.04f) ||
-                            !TryGetSupportedCenter(surface.collider, support.point, rotation, model.Bounds.extents,
-                                out var center) ||
-                            Physics.CheckBox(center, model.Bounds.extents, rotation, SolidLayers,
-                                QueryTriggerInteraction.Ignore))
-                            continue;
+                        AddLootCandidate(candidates, surface, surfaceIndex, model, rotation, support.point);
+                    }
+                }
 
-                        var visiblePoint = center + Vector3.up * (model.Bounds.extents.y * 0.55f);
-                        if (!TryGetAccess(surface, support.point.y, center, visiblePoint,
-                                out var access, out float minimumFeetY)) continue;
-                        var space = new Bounds(center, 2f * half + Vector3.one * EdgeClearance);
-                        candidates.Add(new LootCandidate(model, surface.room, surfaceIndex, center, rotation,
-                            space, access, minimumFeetY));
+                // A routed shelf can have a narrow pickup window around its landing.
+                // Sample that window in addition to the room-wide surface grid.
+                foreach (var route in stepRoutes)
+                {
+                    if (route == null || route.Surface != surface.collider || route.Room != surface.room ||
+                        !validRoutes.TryGetValue(route, out bool valid) || !valid) continue;
+                    for (int x = -4; x <= 4; x++)
+                    for (int z = -4; z <= 4; z++)
+                    {
+                        var above = route.LandingFeet + new Vector3(x * 0.06f, 0.025f, z * 0.06f);
+                        if (!surface.collider.Raycast(new Ray(above, Vector3.down), out var support, 0.10f) ||
+                            support.normal.y < 0.95f) continue;
+                        var rotation = Quaternion.Euler(0f, ((x + z + 8) % 4) * 45f, 0f);
+                        AddLootCandidate(candidates, surface, surfaceIndex, model, rotation, support.point);
                     }
                 }
             }
         }
         return candidates;
+    }
+
+    private void AddLootCandidate(List<LootCandidate> candidates, Surface surface, int surfaceIndex,
+        Model model, Quaternion rotation, Vector3 support)
+    {
+        if (!surface.room.Contains(support + Vector3.up * 0.04f) ||
+            !TryGetSupportedCenter(surface.collider, support, rotation, model.Bounds.extents, out var center) ||
+            Physics.CheckBox(center, model.Bounds.extents, rotation, SolidLayers, QueryTriggerInteraction.Ignore))
+            return;
+
+        var visiblePoint = center + Vector3.up * (model.Bounds.extents.y * 0.55f);
+        if (!TryGetAccess(surface, support.y, center, visiblePoint, out var access, out float minimumFeetY)) return;
+        var space = new Bounds(center, 2f * RotatedExtents(rotation, model.Bounds.extents) +
+            Vector3.one * EdgeClearance);
+        candidates.Add(new LootCandidate(model, surface.room, surfaceIndex, center, rotation, space, access,
+            minimumFeetY));
     }
 
     private bool PlanLoot(System.Random random, List<LootCandidate> candidates, List<LootCandidate> placed)

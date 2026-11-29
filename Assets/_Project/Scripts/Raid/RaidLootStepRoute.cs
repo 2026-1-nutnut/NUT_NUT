@@ -13,6 +13,8 @@ public sealed class RaidLootStepRoute : MonoBehaviour
     [SerializeField] private Vector3 dockPosition;
     [SerializeField] private Vector3 landingFeet;
     [SerializeField] private Vector3 takeoffFeet;
+    [SerializeField, Tooltip("Optional points where the player changes the direction of the push.")]
+    private Vector3[] pushWaypoints = Array.Empty<Vector3>();
 
     public Collider Surface => surface;
     public Pushable Step => step;
@@ -20,12 +22,13 @@ public sealed class RaidLootStepRoute : MonoBehaviour
     public Vector3 DockPosition => dockPosition;
     public Vector3 LandingFeet => landingFeet;
     public Vector3 TakeoffFeet => takeoffFeet;
+    public IReadOnlyList<Vector3> PushWaypoints => pushWaypoints;
     public Vector3 StepFeet => step == null ? dockPosition :
         dockPosition + step.StepShape.bounds.center - step.transform.position +
         Vector3.up * (step.StepShape.bounds.extents.y + 0.03f);
 
     public void Configure(Collider destination, Pushable movable, RoomZone zone,
-        Vector3 dock, Vector3 landing, Vector3 takeoff)
+        Vector3 dock, Vector3 landing, Vector3 takeoff, Vector3[] waypoints = null)
     {
         surface = destination;
         step = movable;
@@ -33,6 +36,7 @@ public sealed class RaidLootStepRoute : MonoBehaviour
         dockPosition = dock;
         landingFeet = landing;
         takeoffFeet = takeoff;
+        pushWaypoints = waypoints ?? Array.Empty<Vector3>();
     }
 
     public bool Validate(CharacterController body, out string reason)
@@ -56,8 +60,12 @@ public sealed class RaidLootStepRoute : MonoBehaviour
             Vector3.up * (step.StepShape.bounds.extents.y + 0.03f);
         if (PlanarDistance(initialTop, landingFeet) <= player.JumpHorizontalRange(secondRise) + 0.08f)
         { reason = "Step is already within jumping distance; no push needed"; return false; }
-        if (!room.Contains(dockPosition + Vector3.up * 0.1f) || !room.Contains(takeoffFeet))
+        if (!room.Contains(dockPosition + Vector3.up * 0.1f) || !room.Contains(takeoffFeet) ||
+            !room.Contains(landingFeet))
         { reason = "Route leaves its room"; return false; }
+        if (!surface.Raycast(new Ray(landingFeet + Vector3.up * 0.025f, Vector3.down), out var ground, 0.10f) ||
+            ground.normal.y < 0.95f)
+        { reason = "Landing has no supporting surface"; return false; }
         if (!StandingSpace(landingFeet, body, step) || !StandingSpace(takeoffFeet, body, step))
         { reason = "No standing/head space"; return false; }
         if (!JumpClear(takeoffFeet, stepFeet, body, player, step, null) ||
@@ -80,6 +88,8 @@ public sealed class RaidLootStepRoute : MonoBehaviour
                 landingFeet + Vector3.up * (BodyHeight(body) * 0.5f), target)) return false;
         minimumFeetY = landingFeet.y - 0.05f;
         reservation = new Bounds(step.transform.position, Vector3.zero);
+        foreach (var waypoint in pushWaypoints)
+            reservation.Encapsulate(waypoint);
         reservation.Encapsulate(dockPosition);
         reservation.Encapsulate(landingFeet);
         reservation.Encapsulate(takeoffFeet);
@@ -91,27 +101,30 @@ public sealed class RaidLootStepRoute : MonoBehaviour
 
     private bool PushLaneClear(CharacterController body, float floorY)
     {
-        Vector3 offset = dockPosition - step.transform.position;
+        Vector3 start = step.transform.position;
+        foreach (var waypoint in pushWaypoints)
+        {
+            if (!room.Contains(waypoint + Vector3.up * 0.1f) ||
+                !PushSegmentClear(start, waypoint, body, floorY)) return false;
+            start = waypoint;
+        }
+        return PushSegmentClear(start, dockPosition, body, floorY);
+    }
+
+    private bool PushSegmentClear(Vector3 start, Vector3 end, CharacterController body, float floorY)
+    {
+        Vector3 offset = end - start;
         if (Mathf.Abs(offset.y) > 0.05f) return false;
         float distance = offset.magnitude;
         if (distance < 0.4f) return false;
         Vector3 direction = offset / distance;
         var rb = step.GetComponent<Rigidbody>();
-        foreach (var box in step.GetComponentsInChildren<BoxCollider>())
-        {
-            if (!step.IsSweepShape(box)) continue;
-            var half = Vector3.Scale(box.size, Abs(box.transform.lossyScale)) * 0.5f;
-            half.y = Mathf.Max(0.002f, half.y - 0.01f);
-            foreach (var hit in Physics.BoxCastAll(box.transform.TransformPoint(box.center), half,
-                         direction, box.transform.rotation, distance, Physics.DefaultRaycastLayers,
-                         QueryTriggerInteraction.Ignore))
-                if (hit.rigidbody != rb && !hit.transform.IsChildOf(body.transform) &&
-                    hit.distance < distance - 0.018f) return false;
-        }
+        if (!step.CanFollowPushSegment(start - step.transform.position, offset, body.transform)) return false;
         var bounds = step.StepShape.bounds;
         float back = Mathf.Abs(direction.x) * bounds.extents.x +
                      Mathf.Abs(direction.z) * bounds.extents.z + BodyRadius(body) + 0.045f;
-        Vector3 playerStart = new Vector3(bounds.center.x, floorY + 0.03f, bounds.center.z) - direction * back;
+        Vector3 stepCenter = bounds.center + start - step.transform.position;
+        Vector3 playerStart = new Vector3(stepCenter.x, floorY + 0.03f, stepCenter.z) - direction * back;
         if (!StandingSpace(playerStart, body, step)) return false;
         Capsule(playerStart, body, out var low, out var high, out float radius);
         foreach (var hit in Physics.CapsuleCastAll(low, high, radius, direction, distance,
@@ -120,7 +133,7 @@ public sealed class RaidLootStepRoute : MonoBehaviour
         int samples = Mathf.CeilToInt(distance / 0.2f);
         for (int i = 0; i <= samples; i++)
         {
-            var sample = Vector3.Lerp(step.transform.position, dockPosition, (float)i / samples);
+            var sample = Vector3.Lerp(start, end, (float)i / samples);
             if (!TryFloor(sample + Vector3.up * 0.2f, step, out var support) ||
                 Mathf.Abs(support.y - floorY) > 0.04f) return false;
         }
@@ -274,5 +287,4 @@ public sealed class RaidLootStepRoute : MonoBehaviour
     internal static float BodyHeight(CharacterController body) =>
         Mathf.Max(body.height * Mathf.Abs(body.transform.lossyScale.y), BodyRadius(body) * 2f);
     private static float PlanarDistance(Vector3 a, Vector3 b) => Vector3.ProjectOnPlane(a - b, Vector3.up).magnitude;
-    private static Vector3 Abs(Vector3 v) => new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
 }
