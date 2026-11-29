@@ -4,6 +4,8 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 // Keep this controller active; only the referenced visual panel is hidden.
+// Start a quick-slot preview before world interactions read the same key.
+[DefaultExecutionOrder(-50)]
 public sealed class InventoryToggle : MonoBehaviour
 {
     private static readonly Color32 QuickSelection = new Color32(255, 207, 97, 255);
@@ -71,10 +73,17 @@ public sealed class InventoryToggle : MonoBehaviour
                 break;
             }
 
-        if (IsVisible && KeyboardBindings.Pressed(KeyboardAction.Interact) && grid != null)
+        if (KeyboardBindings.Pressed(KeyboardAction.Interact) && grid != null)
         {
-            grid.UseItemAtPointer(placingInterior: true);
-            return;
+            if (IsInventoryPanelVisible)
+            {
+                grid.UseItemAtPointer(placingInterior: true);
+                return;
+            }
+
+            if (NestInteriorPlacement.CanStartHere && inventory.TryGetQuickItem(out var interior) &&
+                interior.Item.category == ItemCategory.Interior && grid.BeginInteriorPlacement(inventory, interior) == null)
+                return;
         }
 
         var raid = RaidUtilityItems.Current;
@@ -159,6 +168,8 @@ public sealed class InventoryToggle : MonoBehaviour
             if (active && item != null)
             {
                 caption = BagSlotUI.ItemName(item);
+                if (item.category == ItemCategory.Interior && NestInteriorPlacement.CanStartHere)
+                    caption += $"  ·  [{keys.Label(KeyboardAction.Interact)}] 배치";
                 if (item is RaidUtilityItemData && RaidUtilityItems.Current != null)
                     caption += $"  ·  [{keys.Label(KeyboardAction.UseItem)}] 사용";
             }
