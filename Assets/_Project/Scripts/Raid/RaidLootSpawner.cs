@@ -216,6 +216,8 @@ public sealed class RaidLootSpawner : MonoBehaviour
             instance.transform.localScale = placement.model.Scale;
             if (instance.TryGetComponent(out WorldItem worldItem))
                 worldItem.RequireStandingHeight(placement.minimumFeetY);
+            if (instance.TryGetComponent(out ItemWorldLabel_TEMP debugLabel))
+                debugLabel.enabled = false;
             instance.SetActive(true);
         }
     }
