@@ -12,6 +12,7 @@ public sealed class HidingFeedback : MonoBehaviour
     private Image shade;
     private Text label;
     private PlayerController player;
+    private PlayerInteractor interactor;
     private CharacterController body;
     private float amount;
 
@@ -54,7 +55,11 @@ public sealed class HidingFeedback : MonoBehaviour
         if (player == null)
         {
             player = FindFirstObjectByType<PlayerController>();
-            if (player != null) body = player.GetComponent<CharacterController>();
+            if (player != null)
+            {
+                body = player.GetComponent<CharacterController>();
+                interactor = player.GetComponent<PlayerInteractor>();
+            }
         }
         var point = body != null && body.enabled ? body.bounds.center : player != null ? player.transform.position : Vector3.zero;
         PlayerHidden = player != null && player.isActiveAndEnabled && HidingSpot.IsHidden(point);
@@ -68,8 +73,18 @@ public sealed class HidingFeedback : MonoBehaviour
         amount = Mathf.MoveTowards(amount, PlayerHidden ? 1f : 0f, fadeSpeed * Time.unscaledDeltaTime);
         var tint = HiddenButSpotted ? spottedTint : hiddenTint;
         shade.color = new Color(tint.r, tint.g, tint.b, tint.a * amount);
-        label.text = PlayerHidden && amount > 0.01f ? (HiddenButSpotted ? "감지됨" : "숨는 중") : "";
-        label.color = HiddenButSpotted ? new Color(1f, 0.4f, 0.3f, amount) : new Color(0.85f, 0.92f, 1f, amount);
+        if (PlayerHidden)
+        {
+            label.text = amount > 0.01f ? (HiddenButSpotted ? "감지됨" : "숨는 중") : "";
+            label.color = HiddenButSpotted ? new Color(1f, 0.4f, 0.3f, amount) : new Color(0.85f, 0.92f, 1f, amount);
+            return;
+        }
+
+        label.text = "";
+        if (interactor == null) return;
+        if (interactor.IsPushBlocked) label.text = "앞이 막힘";
+        else if (interactor.CanShowPushPrompt) label.text = "[E 유지] 밀기";
+        label.color = new Color(0.85f, 0.92f, 1f);
     }
 
     private NpcBrain[] residents;

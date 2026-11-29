@@ -39,6 +39,9 @@ public sealed class PlayerInteractor : MonoBehaviour
     public WorldItem Target { get; private set; }
     public float Progress { get; private set; }
     public bool IsPicking { get; private set; }
+    internal bool CanShowPushPrompt { get; private set; }
+    internal bool IsPushBlocked => player?.Machine?.Current is PlayerPushState push &&
+        push.IsBlocked && TryGetHeldPush(out _, out _);
     private float PickupContactGap => float.IsNaN(pickupReach) || float.IsInfinity(pickupReach)
         ? DefaultPickupReach : Mathf.Clamp(pickupReach, 0.01f, DefaultPickupReach);
     private float PickupBodyRadius => character != null
@@ -94,6 +97,7 @@ public sealed class PlayerInteractor : MonoBehaviour
     {
         interactAction?.Disable();
         heldPushTarget = null;
+        CanShowPushPrompt = false;
         ResetPickup();
         SetTarget(null);
     }
@@ -107,6 +111,7 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     private void Update()
     {
+        CanShowPushPrompt = false;
         if (externalInput) return;
         if (player?.Machine?.Current is PlayerDoorHangState ||
             player?.Machine?.Current is PlayerCapturedState || IsInteractionBlocked())
@@ -122,15 +127,38 @@ public sealed class PlayerInteractor : MonoBehaviour
             return;
         heldPushTarget = null;
 
-        TrackTarget(FindNearestTarget());
+        var nearbyItem = FindNearestTarget();
+        if (IsPicking)
+        {
+            TrackTarget(nearbyItem);
+            return;
+        }
 
-        if (IsPicking || !interactAction.WasPressedThisFrame() ||
-            RaidUtilityItems.Current?.TryHandleWorldInteraction(this, Target) == true || TryOpenDoor())
+        bool pressed = interactAction.WasPressedThisFrame();
+        Pushable pushTarget = null;
+        Vector3 pushDirection = default;
+        bool canPush = player?.Machine?.Current is PlayerGroundedState && pusher != null &&
+            pusher.TrySelectTarget(transform.forward, out pushTarget, out pushDirection);
+        Vector3 origin = character != null ? character.bounds.center : transform.position;
+        var door = pressed || canPush ? FindReachableDoor(origin) : null;
+        if ((pressed || canPush) && raidExit == null) raidExit = FindFirstObjectByType<RaidExtraction>();
+        bool pushHasPriority = canPush && door == null &&
+            RaidUtilityItems.Current?.GetOccupiedBox(player) == null &&
+            raidExit?.CanReachClosedFrontDoor(transform.position) != true;
+        CanShowPushPrompt = pushHasPriority && !interactAction.IsPressed();
+        TrackTarget(pushHasPriority ? null : nearbyItem);
+
+        if (!pressed ||
+            RaidUtilityItems.Current?.TryHandleWorldInteraction(this, nearbyItem) == true ||
+            TryOpenDoor(door, origin))
             return;
 
-        if (player?.Machine?.Current is PlayerGroundedState && pusher != null &&
-            pusher.TrySelectTarget(transform.forward, out heldPushTarget, out heldPushDirection))
+        if (canPush)
+        {
+            heldPushTarget = pushTarget;
+            heldPushDirection = pushDirection;
             SetTarget(null);
+        }
         else if (Target != null)
             BeginPickup();
     }
@@ -298,11 +326,8 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     private RaidExtraction raidExit;
 
-    private bool TryOpenDoor()
+    private RaidDoor FindReachableDoor(Vector3 origin)
     {
-        if (raidExit == null) raidExit = FindFirstObjectByType<RaidExtraction>();
-        if (raidExit != null && raidExit.TryOpenForPlayer(transform.position)) return true;
-        Vector3 origin = character != null ? character.bounds.center : transform.position;
         int count = Physics.OverlapSphereNonAlloc(origin, RaidDoor.HandleReach + 0.12f, nearbyColliders,
             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         RaidDoor nearest = null;
@@ -319,11 +344,17 @@ public sealed class PlayerInteractor : MonoBehaviour
             nearestDistance = distance;
         }
 
-        if (nearest == null || !nearest.TryOpen(origin, out bool positiveSide))
+        return nearest;
+    }
+
+    private bool TryOpenDoor(RaidDoor door, Vector3 origin)
+    {
+        if (raidExit != null && raidExit.TryOpenForPlayer(transform.position)) return true;
+        if (door == null || !door.TryOpen(origin, out bool positiveSide))
             return false;
 
         if (player != null)
-            player.HangFromDoor(nearest, positiveSide);
+            player.HangFromDoor(door, positiveSide);
         return true;
     }
 

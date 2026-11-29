@@ -4,9 +4,11 @@ public class PlayerPushState : State<PlayerController>
 {
     private Pushable target;
     private Vector3 pushDirection;
+    private float blockedTime;
 
     public PlayerPushState(PlayerController owner) : base(owner) { }
     public override string Name => "Push";
+    internal bool IsBlocked => blockedTime >= 0.15f;
 
     internal void SetTarget(Pushable target, Vector3 direction)
     {
@@ -18,6 +20,7 @@ public class PlayerPushState : State<PlayerController>
     {
         Owner.VerticalVelocity = Owner.GroundStickVelocity;
         Owner.HorizontalVelocity = Vector3.zero;
+        blockedTime = 0f;
     }
 
     public override void Tick(float deltaTime)
@@ -48,6 +51,7 @@ public class PlayerPushState : State<PlayerController>
             return;
 
         float allowedDistance = target.Move(pushDirection, deltaTime);
+        blockedTime = allowedDistance > 0.0001f ? 0f : blockedTime + deltaTime;
         Owner.Move(pushDirection * (allowedDistance / deltaTime), deltaTime, pushDirection, applyEquipmentSpeed: false);
     }
 

@@ -26,12 +26,14 @@ public sealed class RaidExtraction : MonoBehaviour
         previousPosition = player.position;
     }
 
-    internal bool TryOpenForPlayer(Vector3 feet)
+    internal bool TryOpenForPlayer(Vector3 feet) =>
+        CanReachClosedFrontDoor(feet) && frontDoor.TryOpenFrom(feet);
+
+    internal bool CanReachClosedFrontDoor(Vector3 feet)
     {
         Vector3 local = transform.InverseTransformPoint(feet);
-        if (!HasFrontDoor || frontDoor.IsOpenOrOpening || Mathf.Abs(local.x) > 0.58f ||
-            Mathf.Abs(local.z) > 0.8f || Mathf.Abs(local.y) > 0.45f) return false;
-        return frontDoor.TryOpenFrom(feet);
+        return HasFrontDoor && !frontDoor.IsOpenOrOpening && Mathf.Abs(local.x) <= 0.58f &&
+            Mathf.Abs(local.z) <= 0.8f && Mathf.Abs(local.y) <= 0.45f;
     }
 
     internal void OpenDoor(Vector3 from)
