@@ -11,7 +11,7 @@ internal sealed class RaidSfx : MonoBehaviour
     private readonly Dictionary<RaidDoor, AudioSource> doorSources = new();
     private PlayerController player;
     private PlayerInteractor interactor;
-    private AudioClip doorOpen, furniture, climb, pickup, caught, warning;
+    private AudioClip doorOpen, furniture, climb, pickup, caught, thrown, warning;
     private float nextFurniture;
     private Vector3 lastPlayerPosition;
 
@@ -41,7 +41,8 @@ internal sealed class RaidSfx : MonoBehaviour
         furniture = Resources.Load<AudioClip>("RaidSfx/sfx_dragFurniture1");
         climb = Resources.Load<AudioClip>("RaidSfx/sfx_woodHit");
         pickup = Resources.Load<AudioClip>("RaidSfx/sfx_impact_generic_light_01");
-        caught = Resources.Load<AudioClip>("RaidSfx/sfx_impact_soft_medium_01");
+        caught = Resources.Load<AudioClip>("RaidSfx/sfx_maleCatch");
+        thrown = Resources.Load<AudioClip>("RaidSfx/sfx_maleThrow");
         warning = Resources.Load<AudioClip>("RaidSfx/sfx_impact_bell_heavy_01");
         foreach (var door in FindObjectsByType<RaidDoor>(FindObjectsSortMode.None))
         {
@@ -53,13 +54,13 @@ internal sealed class RaidSfx : MonoBehaviour
     private void OnEnable()
     {
         NoiseBus.OnNoise += OnNoise;
-        NpcBrain.SquirrelCaught += OnCaught;
+        NpcBrain.GrabMomentRaised += OnGrabMoment;
     }
 
     private void OnDisable()
     {
         NoiseBus.OnNoise -= OnNoise;
-        NpcBrain.SquirrelCaught -= OnCaught;
+        NpcBrain.GrabMomentRaised -= OnGrabMoment;
         if (interactor != null) interactor.OnPickedUp -= OnPickedUp;
         if (current == this) current = null;
     }
@@ -110,7 +111,11 @@ internal sealed class RaidSfx : MonoBehaviour
     }
 
     private void OnPickedUp(ItemData item) => Play(pickup, 0.55f);
-    private void OnCaught(NpcCaughtEvent e) => Play(caught, 0.7f);
+    private void OnGrabMoment(NpcBrain npc, NpcBrain.GrabMoment moment, Vector3 point)
+    {
+        if (moment == NpcBrain.GrabMoment.Caught) Play(caught, 0.7f);
+        else if (moment == NpcBrain.GrabMoment.Thrown) Play(thrown, 0.7f);
+    }
     internal static void PlayWarning() { if (current != null) Play(current.warning, 0.6f); }
 
     private static void Play(AudioClip clip, float volume)
