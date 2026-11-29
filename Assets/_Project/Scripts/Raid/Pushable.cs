@@ -10,12 +10,16 @@ public class Pushable : MonoBehaviour
     [SerializeField] private Rigidbody rb;
     [SerializeField] private BoxCollider box;
     [SerializeField] private LayerMask obstacleMask;
+    [SerializeField] private bool keepOnSupport;
     private readonly RaycastHit[] obstacleHits = new RaycastHit[16];
     private BoxCollider[] sweepShapes;
     private float currentSpeed = 0f;
     public float CurrentSpeed => currentSpeed;
     internal BoxCollider StepShape => box != null ? box : GetComponent<BoxCollider>();
     internal bool CanPush => isActiveAndEnabled && box != null && box.enabled && rb != null && rb.isKinematic;
+    // Imported furniture keeps its mesh collider. Same-object trigger boxes describe its sweep and seat.
+    internal bool IsSweepShape(BoxCollider shape) => shape.enabled && shape.attachedRigidbody == rb &&
+        (!shape.isTrigger || (box != null && box.isTrigger && shape.transform == box.transform));
     private float pushTime;
     private void Awake(){
         if(rb == null){
@@ -69,7 +73,7 @@ public class Pushable : MonoBehaviour
         // full-height box that the squirrel cannot jump onto.
         foreach (var shape in sweepShapes)
         {
-            if (!shape.enabled || shape.isTrigger || shape.attachedRigidbody != rb) continue;
+            if (!IsSweepShape(shape)) continue;
             Vector3 center = shape.transform.TransformPoint(shape.center);
             Vector3 scale = shape.transform.lossyScale;
             Vector3 halfExtents = Vector3.Scale(shape.size,
@@ -81,11 +85,40 @@ public class Pushable : MonoBehaviour
             for (int i = 0; i < count; i++)
             {
                 var hit = obstacleHits[i];
-                if (hit.collider != null && hit.rigidbody != rb)
-                    allowed = Mathf.Min(allowed, Mathf.Max(0f, hit.distance - clearance));
+                if (hit.collider == null || hit.rigidbody == rb) continue;
+                if (shape.isTrigger && CanClearAuthoredContact(shape, hit, direction, allowed)) continue;
+                allowed = Mathf.Min(allowed, Mathf.Max(0f, hit.distance - clearance));
             }
         }
         return allowed;
+    }
+
+    private static bool CanClearAuthoredContact(BoxCollider shape, RaycastHit hit, Vector3 direction, float distance)
+    {
+        // Some scene furniture starts on a thin rug or against a fixed prop.
+        if (hit.collider.bounds.max.y <= shape.bounds.min.y + 0.025f) return true;
+        if (hit.distance > 0.0001f || distance <= 0f) return false;
+        var pose = shape.transform;
+        var obstacle = hit.collider.transform;
+        bool startedOverlapping = Physics.ComputePenetration(shape, pose.position, pose.rotation,
+            hit.collider, obstacle.position, obstacle.rotation, out var outward, out var initialDepth);
+        if (startedOverlapping && Vector3.Dot(direction, outward) < -0.01f) return false;
+        bool endsOverlapping = Physics.ComputePenetration(shape, pose.position + direction * distance,
+            pose.rotation, hit.collider, obstacle.position, obstacle.rotation, out _, out var endDepth);
+        return !endsOverlapping || (startedOverlapping && endDepth <= initialDepth + 0.0001f);
+    }
+
+    private bool HasSupportAt(Vector3 offset)
+    {
+        Bounds bounds = box.bounds;
+        Vector3 origin = new Vector3(bounds.center.x, bounds.min.y + 0.025f, bounds.center.z) + offset;
+        // Check the bottom center so a crate can slide on a shelf without hovering off its edge.
+        int count = Physics.RaycastNonAlloc(origin, Vector3.down, obstacleHits, 0.085f, obstacleMask,
+            QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+            if (obstacleHits[i].rigidbody != rb && obstacleHits[i].normal.y >= 0.6f)
+                return true;
+        return false;
     }
 
     public float Move(Vector3 pushDirection, float deltaTime)
@@ -99,7 +132,7 @@ public class Pushable : MonoBehaviour
         float requestedDistance = CurrentSpeed * deltaTime;
         float allowedDistance = GetAllowedDistance(direction, requestedDistance);
 
-        if (allowedDistance <= 0f)
+        if (allowedDistance <= 0f || (keepOnSupport && !HasSupportAt(direction * allowedDistance)))
         {
             ResetSpeed();
             return 0f;
