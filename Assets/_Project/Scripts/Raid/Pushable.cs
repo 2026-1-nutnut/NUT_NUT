@@ -66,15 +66,34 @@ public class Pushable : MonoBehaviour
         pushTime = 0f;
     }
 
-    private float GetAllowedDistance(Vector3 direction, float requestedDistance) // Pushable의 미는 경로에서 뒤에 장애물이 있는지 확인하고, 장애물과 pushable 사이가 clearance(간격) 보다 작아지지 않도록 allowedData를 반환
+    internal bool CanFollowPushSegment(Vector3 startOffset, Vector3 offset, Transform ignoredActor)
+    {
+        if (!CanPush) return false;
+        var shapes = sweepShapes ?? GetComponentsInChildren<BoxCollider>();
+        float distance = offset.magnitude;
+        Vector3 direction = offset.normalized;
+        // Use the same contact rules as the live push without moving the scene object.
+        const float segmentLength = 0.08f;
+        for (float moved = 0f; moved < distance - 0.001f; moved += segmentLength)
+        {
+            float segment = Mathf.Min(segmentLength, distance - moved);
+            var start = startOffset + direction * moved;
+            if (GetAllowedDistance(shapes, direction, segment, start, ignoredActor) < segment - 0.001f ||
+                (keepOnSupport && !HasSupportAt(start + direction * segment))) return false;
+        }
+        return true;
+    }
+
+    private float GetAllowedDistance(BoxCollider[] shapes, Vector3 direction, float requestedDistance,
+        Vector3 offset, Transform ignoredActor)
     {
         float allowed = requestedDistance;
         // A chair needs a low seat plus a separate back, rather than a solid
         // full-height box that the squirrel cannot jump onto.
-        foreach (var shape in sweepShapes)
+        foreach (var shape in shapes)
         {
             if (!IsSweepShape(shape)) continue;
-            Vector3 center = shape.transform.TransformPoint(shape.center);
+            Vector3 center = shape.transform.TransformPoint(shape.center) + offset;
             Vector3 scale = shape.transform.lossyScale;
             Vector3 halfExtents = Vector3.Scale(shape.size,
                 new Vector3(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z))) * 0.5f;
@@ -85,25 +104,28 @@ public class Pushable : MonoBehaviour
             for (int i = 0; i < count; i++)
             {
                 var hit = obstacleHits[i];
-                if (hit.collider == null || hit.rigidbody == rb) continue;
-                if (shape.isTrigger && CanClearAuthoredContact(shape, hit, direction, allowed)) continue;
+                if (hit.collider == null || hit.rigidbody == rb ||
+                    (ignoredActor != null && hit.transform.IsChildOf(ignoredActor))) continue;
+                if (shape.isTrigger && CanClearAuthoredContact(shape, hit, direction, allowed, offset)) continue;
                 allowed = Mathf.Min(allowed, Mathf.Max(0f, hit.distance - clearance));
             }
         }
         return allowed;
     }
 
-    private static bool CanClearAuthoredContact(BoxCollider shape, RaycastHit hit, Vector3 direction, float distance)
+    private static bool CanClearAuthoredContact(BoxCollider shape, RaycastHit hit, Vector3 direction,
+        float distance, Vector3 offset)
     {
         // Some scene furniture starts on a thin rug or against a fixed prop.
         if (hit.collider.bounds.max.y <= shape.bounds.min.y + 0.025f) return true;
         if (hit.distance > 0.0001f || distance <= 0f) return false;
         var pose = shape.transform;
         var obstacle = hit.collider.transform;
-        bool startedOverlapping = Physics.ComputePenetration(shape, pose.position, pose.rotation,
+        var start = pose.position + offset;
+        bool startedOverlapping = Physics.ComputePenetration(shape, start, pose.rotation,
             hit.collider, obstacle.position, obstacle.rotation, out var outward, out var initialDepth);
         if (startedOverlapping && Vector3.Dot(direction, outward) < -0.01f) return false;
-        bool endsOverlapping = Physics.ComputePenetration(shape, pose.position + direction * distance,
+        bool endsOverlapping = Physics.ComputePenetration(shape, start + direction * distance,
             pose.rotation, hit.collider, obstacle.position, obstacle.rotation, out _, out var endDepth);
         return !endsOverlapping || (startedOverlapping && endDepth <= initialDepth + 0.0001f);
     }
@@ -130,7 +152,7 @@ public class Pushable : MonoBehaviour
 
         Vector3 direction = pushDirection.normalized;
         float requestedDistance = CurrentSpeed * deltaTime;
-        float allowedDistance = GetAllowedDistance(direction, requestedDistance);
+        float allowedDistance = GetAllowedDistance(sweepShapes, direction, requestedDistance, Vector3.zero, null);
 
         if (allowedDistance <= 0f || (keepOnSupport && !HasSupportAt(direction * allowedDistance)))
         {
