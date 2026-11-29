@@ -9985,8 +9985,12 @@ PrefabInstance:
       value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 8251352182232508208, guid: 4057beb244775d44888be4433de7d3e4, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 6.33
+      objectReference: {fileID: 0}
+    - target: {fileID: 8251352182232508208, guid: 4057beb244775d44888be4433de7d3e4, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 2.9788
+      value: 2.491
       objectReference: {fileID: 0}
     - target: {fileID: 8257101127116660640, guid: 4057beb244775d44888be4433de7d3e4, type: 3}
       propertyPath: m_LocalPosition.z
@@ -27883,11 +27887,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 7095896983123124537, guid: a348a7b0c0bb74ebb9c473a2149eff0c, type: 3}
   m_PrefabInstance: {fileID: 1425996121}
   m_PrefabAsset: {fileID: 0}
---- !u!64 &1427601204 stripped
-MeshCollider:
-  m_CorrespondingSourceObject: {fileID: 8496157921357231854, guid: cfe466c830a041b46a0bad6c26e0d17f, type: 3}
-  m_PrefabInstance: {fileID: 1481852384}
-  m_PrefabAsset: {fileID: 0}
 --- !u!64 &1427601205 stripped
 MeshCollider:
   m_CorrespondingSourceObject: {fileID: 1796591039980626098, guid: cfe466c830a041b46a0bad6c26e0d17f, type: 3}
@@ -28974,6 +28973,10 @@ PrefabInstance:
     - target: {fileID: 271019246492297857, guid: cfe466c830a041b46a0bad6c26e0d17f, type: 3}
       propertyPath: m_StaticEditorFlags
       value: 20
+      objectReference: {fileID: 0}
+    - target: {fileID: 271162086261854036, guid: cfe466c830a041b46a0bad6c26e0d17f, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.011
       objectReference: {fileID: 0}
     - target: {fileID: 288136667376809089, guid: cfe466c830a041b46a0bad6c26e0d17f, type: 3}
       propertyPath: m_StaticEditorFlags
@@ -31112,6 +31115,7 @@ PrefabInstance:
     - {fileID: 466025013515659534, guid: cfe466c830a041b46a0bad6c26e0d17f, type: 3}
     - {fileID: 6381706303902350669, guid: cfe466c830a041b46a0bad6c26e0d17f, type: 3}
     - {fileID: 5833645272856148962, guid: cfe466c830a041b46a0bad6c26e0d17f, type: 3}
+    - {fileID: 7815264637091217698, guid: cfe466c830a041b46a0bad6c26e0d17f, type: 3}
     m_AddedGameObjects:
     - targetCorrespondingSourceObject: {fileID: 1862987777085357584, guid: cfe466c830a041b46a0bad6c26e0d17f, type: 3}
       insertIndex: -1
@@ -32457,6 +32461,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RaidExtraction
   player: {fileID: 1555002433}
+  inventoryToggle: {fileID: 0}
+  promptFont: {fileID: 0}
+  radius: 1.5
   frontDoor: {fileID: 2094533035}
   crossingHalfWidth: 0.48
   insideDistance: 1.15
@@ -32764,6 +32771,7 @@ MonoBehaviour:
   immunityAfterRecovery: 2.5
   throwSpeed: 2.6
   startingLives: 2
+  defeatFadeSeconds: 0.8
 --- !u!114 &1555002445
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -32778,7 +32786,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PlayerNoiseEmitter
   pickupScale: 1
   footstepScale: 3.5
-  sneakFootstepMultiplier: 0.55
+  sneakFootstepMultiplier: 0
   jumpLoudness: 4
   climbLoudness: 1
   showDebugHud: 0
@@ -35591,7 +35599,7 @@ MonoBehaviour:
     includeLowerShelves: 0
     decorOnly: 0
     lootOnly: 0
-  - collider: {fileID: 1427601204}
+  - collider: {fileID: 0}
     room: {fileID: 1463549929}
     includeLowerShelves: 0
     decorOnly: 0
@@ -43699,6 +43707,7 @@ PrefabInstance:
     - {fileID: 1622052908742995009, guid: cc86275b4089c5a4285744c273c71589, type: 3}
     - {fileID: 4130765013313703351, guid: cc86275b4089c5a4285744c273c71589, type: 3}
     - {fileID: 4592025100634292344, guid: cc86275b4089c5a4285744c273c71589, type: 3}
+    - {fileID: 7352335688722321310, guid: cc86275b4089c5a4285744c273c71589, type: 3}
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: cc86275b4089c5a4285744c273c71589, type: 3}
