@@ -1,9 +1,11 @@
+using System;
 using UnityEngine;
 using UnityEngine.UI;
 
 // TEMP: 청설모(InteractPoint_Talk)와 대화하면 대사 중 하나를 무작위로 골라 화면 아래 대화창에 띄운다.
 // 대화 중에는 TownInputLock을 걸어 이동과 상호작용 안내를 막고, 상호작용 또는 점프 키로 닫는다.
 // 월세 기능이 생기기 전까지 쓰는 임시 대사 표시이며, 대화창 UI는 실행 시 직접 만든다.
+// 플레이어가 E/Space로 대사를 닫으면 Closed가 발생한다(예: 청설모 대화가 끝나면 RenovationController가 개조 화면을 연다).
 // onlyAtNight를 켜면 밤(EveningSort)에만 대사를 띄운다(예: 밤에 이정표에 말을 걸면 피곤하다는 대사).
 [RequireComponent(typeof(TownInteractable))]
 public class RentTalk_TEMP : MonoBehaviour
@@ -31,6 +33,9 @@ public class RentTalk_TEMP : MonoBehaviour
     private bool holdsLock;
     private int openedFrame = -1;
     private int closedFrame = -1;
+
+    // 플레이어가 대사를 닫았을 때 한 번 발생한다. 비활성화로 닫힐 때는 발생하지 않는다.
+    public event Action<RentTalk_TEMP> Closed;
 
     private void Awake()
     {
@@ -78,6 +83,7 @@ public class RentTalk_TEMP : MonoBehaviour
         if (KeyboardBindings.Pressed(KeyboardAction.Interact) || KeyboardBindings.Pressed(KeyboardAction.Jump))
         {
             Close();
+            Closed?.Invoke(this);
         }
     }
 
@@ -146,7 +152,7 @@ public class RentTalk_TEMP : MonoBehaviour
         }
 
         // 대사 연출용 무작위.
-        return lines[Random.Range(0, lines.Length)] ?? string.Empty;
+        return lines[UnityEngine.Random.Range(0, lines.Length)] ?? string.Empty;
     }
 
     private void EnsureUi()
