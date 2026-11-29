@@ -2,7 +2,8 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 
-public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler, IPointerEnterHandler, IPointerExitHandler
+public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler, IPointerEnterHandler,
+    IPointerExitHandler, IPointerClickHandler
 {
     [SerializeField] private Image background;
     [SerializeField] private Text itemLabel;
@@ -110,6 +111,12 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
         canvasGroup.blocksRaycasts = true;
         canvasGroup.alpha = 1;
         SetFloating(false);
+    }
+
+    public void OnPointerClick(PointerEventData pointer)
+    {
+        if (pointer.button == PointerEventData.InputButton.Right && owner != null)
+            owner.OpenEquipmentMenu(PlacementId, pointer);
     }
 
     public void OnBeginDrag(PointerEventData eventData)

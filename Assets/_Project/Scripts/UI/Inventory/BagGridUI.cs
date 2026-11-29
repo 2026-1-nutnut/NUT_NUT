@@ -59,9 +59,14 @@ public sealed class BagGridUI : MonoBehaviour
     private Scrollbar verticalScrollbar;
     [SerializeField] private InventoryItemPopup itemPopup;
     private bool placingFromMenu;
+    private Button equipmentMenu;
+    private long equipmentMenuPlacementId;
+    private Camera equipmentMenuCamera;
+
     public void HoverItem(BagSlotUI source)
     {
-        if (itemPopup == null || IsDragging || source.Item == null) return;
+        if (itemPopup == null || IsDragging || source.Item == null ||
+            (equipmentMenu != null && equipmentMenu.gameObject.activeSelf)) return;
         var item = source.Item;
         bool canUse = RaidUtilityItems.Current != null && item is RaidUtilityItemData;
         bool canPlace = NestInteriorPlacement.CanStartHere && item.category == ItemCategory.Interior;
@@ -72,6 +77,91 @@ public sealed class BagGridUI : MonoBehaviour
     internal void UnhoverItem(BagSlotUI source)
     {
         if (itemPopup != null) itemPopup.Close(source);
+    }
+
+    internal void OpenPouchEquipmentMenu(PointerEventData pointer)
+    {
+        if (inventory?.PouchPlacement is InventoryPlacement placement)
+            OpenEquipmentMenu(placement.Id, pointer);
+    }
+
+    internal void OpenEquipmentMenu(long placementId, PointerEventData pointer)
+    {
+        CloseEquipmentMenu();
+        if (IsDragging || inventory == null || !inventory.TryGetPlacement(placementId, out var placement) ||
+            (bagEquipment?.IsBag(placement.Item) != true && footwearEquipment?.IsFootwear(placement.Item) != true))
+            return;
+
+        var parent = GetComponentInParent<InventoryUI>()?.EquipmentMenuBoundary;
+        if (parent == null) return;
+        equipmentMenuCamera = pointer.pressEventCamera;
+        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, pointer.position, equipmentMenuCamera, out var local))
+            return;
+        if (itemPopup != null) itemPopup.Close();
+        if (equipmentMenu == null) BuildEquipmentMenu(parent);
+
+        var rect = (RectTransform)equipmentMenu.transform;
+        var size = rect.sizeDelta;
+        var bounds = parent.rect;
+        float x = local.x + 4f;
+        if (x + size.x > bounds.xMax) x = local.x - size.x - 4f;
+        rect.anchoredPosition = new Vector2(
+            Mathf.Clamp(x, bounds.xMin, Mathf.Max(bounds.xMin, bounds.xMax - size.x)) - bounds.xMin,
+            Mathf.Clamp(local.y, Mathf.Min(bounds.yMax, bounds.yMin + size.y), bounds.yMax) - bounds.yMax);
+        rect.SetAsLastSibling();
+        equipmentMenuPlacementId = placementId;
+        equipmentMenu.gameObject.SetActive(true);
+    }
+
+    private void BuildEquipmentMenu(RectTransform parent)
+    {
+        var menu = new GameObject("Equipment Context Menu", typeof(RectTransform), typeof(Image), typeof(Button));
+        var rect = (RectTransform)menu.transform;
+        rect.SetParent(parent, false);
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
+        rect.sizeDelta = new Vector2(154f, 42f);
+        var background = menu.GetComponent<Image>();
+        background.color = InventoryTheme.Button;
+        equipmentMenu = menu.GetComponent<Button>();
+        equipmentMenu.targetGraphic = background;
+        equipmentMenu.navigation = new Navigation { mode = Navigation.Mode.None };
+        InventoryTheme.ApplyBorder(background);
+        equipmentMenu.onClick.AddListener(EquipFromMenu);
+
+        var label = new GameObject("Label", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+        label.transform.SetParent(rect, false);
+        label.rectTransform.anchorMin = Vector2.zero;
+        label.rectTransform.anchorMax = Vector2.one;
+        label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
+        label.font = Resources.Load<PickupFeedbackStyle>("NutNutPickupFeedbackStyle")?.Font ??
+            Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        label.fontSize = 22;
+        label.alignment = TextAnchor.MiddleCenter;
+        label.color = InventoryTheme.Ink;
+        label.text = "장비 착용";
+        label.raycastTarget = false;
+    }
+
+    private void EquipFromMenu()
+    {
+        long id = equipmentMenuPlacementId;
+        CloseEquipmentMenu();
+        if (inventory == null || !inventory.TryGetPlacement(id, out var placement)) return;
+        if (!Equip(placement) && interactionLabel != null)
+            interactionLabel.text = "지금은 이 아이템을 착용할 수 없어요.";
+    }
+
+    private bool Equip(InventoryPlacement placement)
+    {
+        if (bagEquipment?.IsBag(placement.Item) == true)
+            return bagEquipment.EquipItem(placement.Item, placement.Id);
+        return footwearEquipment != null && footwearEquipment.TryEquip(placement.Item, placement.Id);
+    }
+
+    private void CloseEquipmentMenu()
+    {
+        if (equipmentMenu != null) equipmentMenu.gameObject.SetActive(false);
+        equipmentMenuPlacementId = 0;
     }
 
     internal void UseItemAtPointer(bool placingInterior)
@@ -125,9 +215,7 @@ public sealed class BagGridUI : MonoBehaviour
             case InventoryItemPopup.Action.ToPouch:
                 return inventory.TryMoveToPouch(item.Id) ? null : "볼주머니를 먼저 비워 주세요.";
             case InventoryItemPopup.Action.Equip:
-                if (bagEquipment.EquipItem(item.Item, item.Id)) return null;
-                if (footwearEquipment.TryEquip(item.Item, item.Id)) return null;
-                return "지금은 이 아이템을 착용할 수 없어요.";
+                return Equip(item) ? null : "지금은 이 아이템을 착용할 수 없어요.";
             case InventoryItemPopup.Action.BeginPlacement:
                 if (item.Item.category == ItemCategory.Interior)
                     return BeginInteriorPlacement(item);
@@ -150,7 +238,13 @@ public sealed class BagGridUI : MonoBehaviour
 
     private void Update()
     {
+        var mouse = Mouse.current;
         var keyboard = Keyboard.current;
+        if (equipmentMenu != null && equipmentMenu.gameObject.activeSelf &&
+            (IsDragging || (mouse != null && (mouse.leftButton.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame) &&
+                !RectTransformUtility.RectangleContainsScreenPoint((RectTransform)equipmentMenu.transform,
+                    mouse.position.ReadValue(), equipmentMenuCamera))))
+            CloseEquipmentMenu();
         if (keyboard == null || !IsDragging) return;
         if (placingFromMenu && Mouse.current != null)
         {
@@ -168,6 +262,7 @@ public sealed class BagGridUI : MonoBehaviour
 
     private void OnDisable()
     {
+        CloseEquipmentMenu();
         if (itemPopup != null) itemPopup.Close();
         if (!IsDragging) return;
         draggedView = null;
@@ -398,6 +493,7 @@ public sealed class BagGridUI : MonoBehaviour
     private void ResetDragVisuals()
     {
         placingFromMenu = false;
+        CloseEquipmentMenu();
         if (itemPopup != null) itemPopup.Close();
         foreach (var view in itemViews) view.SetFloating(false);
         if (pouchDragView != null)

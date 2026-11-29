@@ -71,6 +71,7 @@ public sealed class BagEquipmentUI : MonoBehaviour
     }
     public bool Contains(Vector2 point, Camera camera) => isActiveAndEnabled && dropArea != null &&
         RectTransformUtility.RectangleContainsScreenPoint(dropArea, point, camera);
+    internal bool IsBag(ItemData item) => Definition(item) != null;
     public bool CanEquip(ItemData item, long placementId) =>
         inventory != null && inventory.CanEquipBag(Definition(item), placementId);
 
