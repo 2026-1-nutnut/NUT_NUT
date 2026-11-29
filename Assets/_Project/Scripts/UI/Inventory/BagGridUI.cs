@@ -100,7 +100,7 @@ public sealed class BagGridUI : MonoBehaviour
             (bagEquipment?.IsBag(placement.Item) != true && footwearEquipment?.IsFootwear(placement.Item) != true))
             return;
 
-        var parent = DropBoundary != null ? DropBoundary : GetComponentInParent<InventoryUI>()?.transform as RectTransform;
+        var parent = DropBoundary != null ? DropBoundary : GetComponentInParent<InventoryUI>()?.EquipmentMenuBoundary;
         if (parent == null) return;
         equipmentMenuCamera = pointer.pressEventCamera;
         if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, pointer.position, equipmentMenuCamera, out var local))
