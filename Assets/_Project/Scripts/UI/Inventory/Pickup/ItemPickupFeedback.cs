@@ -134,11 +134,13 @@ public sealed class ItemPickupFeedback : MonoBehaviour
         itemName.text = string.IsNullOrWhiteSpace(item.displayName) ? item.id : item.displayName;
         float duration = target != null ? interactor.PickupDuration : interactor.CalculateConfiguredPickupDuration(item.weight);
         bool isMusicPlayer = target != null && target.TryGetComponent<InteriorMusicPlayer>(out _);
+        bool isHideBox = RaidUtilityItems.Current != null && RaidUtilityItems.IsWorldHideBox(target);
+        string action = isHideBox ? "짧게 숨기 · 길게 줍기" : isMusicPlayer ? "곡 선택 · 회수" : "길게 눌러 줍기";
         itemDetails.text = isMusicPlayer ? string.Empty : $"{Mathf.Max(0f, item.weight):0.##} kg  ·  {duration:0.0}초";
         instruction.color = hasStatus && statusFailed ? FailureInk : Ink;
         instruction.text = picking
             ? $"줍는 중  ·  {Mathf.Max(0f, duration * (1f - progress)):0.0}초 남음"
-            : hasStatus ? statusMessage : $"[{keys.Label(KeyboardAction.Interact)}] {(isMusicPlayer ? "곡 선택 · 회수" : "길게 눌러 줍기")}";
+            : hasStatus ? statusMessage : $"[{keys.Label(KeyboardAction.Interact)}] {action}";
     }
 
     private void UpdateOutline(WorldItem target)

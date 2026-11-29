@@ -149,7 +149,7 @@ public sealed class RaidUtilityItems : MonoBehaviour
         return false;
     }
 
-    internal bool TryHandleWorldInteraction(PlayerInteractor requester, WorldItem target)
+    internal bool TryHandleWorldInteraction(PlayerInteractor requester)
     {
         if (requester != interactor) return false;
         if (useFrame == Time.frameCount) return true;
@@ -157,6 +157,39 @@ public sealed class RaidUtilityItems : MonoBehaviour
         var box = GetOccupiedBox(player);
         if (box == null) return false;
         box.TryExit();
+        return true;
+    }
+
+    internal static bool IsWorldHideBox(WorldItem target) =>
+        target != null && target.Item is RaidUtilityItemData { kind: RaidUtilityItemData.UtilityKind.HideBox };
+
+    internal bool TryEnterWorldBox(PlayerInteractor requester, WorldItem target)
+    {
+        if (requester != interactor || !CanInteract() || !IsWorldHideBox(target) || !target.isActiveAndEnabled ||
+            target.gameObject.scene != gameObject.scene || GetOccupiedBox(player) != null)
+            return false;
+
+        var item = (RaidUtilityItemData)target.Item;
+        var inventory = InventoryProvider.Current as PlayerInventory;
+        if (inventory != null && inventory.HideBoxCooldownRemaining > 0f)
+            return Fail($"상자는 {Mathf.CeilToInt(inventory.HideBoxCooldownRemaining)}초 뒤에 사용할 수 있어요.");
+        if (target.RemainingUses == 0) return Fail("사용할 수 있는 상자가 없어요.");
+
+        var model = target.transform.Find("Model_TEMP");
+        if (model == null) return Fail("상자에 들어갈 수 없어요.");
+        if (!model.TryGetComponent(out RaidUtilityHideBox box))
+        {
+            box = model.gameObject.AddComponent<RaidUtilityHideBox>();
+            box.Initialize(player, body, raidCamera, residents, target);
+        }
+
+        if (!box.TryEnter()) return Fail("상자에 들어갈 수 없어요.");
+        if (practiceLayout && target.RemainingUses < 0) target.RemainingUses = RaidUtilityItemData.HideBoxUses;
+        if (target.RemainingUses > 0) target.RemainingUses--;
+        activeBox = box;
+        inventory?.StartHideBoxCooldown(item.reuseCooldown);
+        useFrame = Time.frameCount;
+        message = null;
         return true;
     }
 
@@ -269,7 +302,8 @@ public sealed class RaidUtilityItems : MonoBehaviour
         return false;
     }
 
-    internal static bool BlockedBetween(Vector3 from, Vector3 to, Transform ignore, Transform alsoIgnore = null)
+    internal static bool BlockedBetween(Vector3 from, Vector3 to, Transform ignore, Transform alsoIgnore = null,
+        Transform ignoreBox = null)
     {
         Vector3 difference = to - from;
         float length = difference.magnitude;
@@ -282,6 +316,7 @@ public sealed class RaidUtilityItems : MonoBehaviour
             var hitTransform = lineHits[i].collider.transform;
             if (ignore != null && hitTransform.IsChildOf(ignore)) continue;
             if (alsoIgnore != null && hitTransform.IsChildOf(alsoIgnore)) continue;
+            if (ignoreBox != null && hitTransform.IsChildOf(ignoreBox)) continue;
             return true;
         }
         return false;

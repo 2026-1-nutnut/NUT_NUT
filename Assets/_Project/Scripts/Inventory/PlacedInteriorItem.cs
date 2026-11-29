@@ -20,7 +20,9 @@ public sealed class PlacedInteriorItem : MonoBehaviour
     private NpcBrain[] residents;
     private readonly HashSet<NpcBrain> distracted = new();
     private AudioSource jackSound;
-    private AudioClip jackTune;
+    private AudioClip jackDoor;
+    private AudioClip jackFanfare;
+    private bool jackFanfarePlayed;
     private bool jackArmed = true;
     private bool jackSingleUse;
     private float jackStarted = float.NegativeInfinity;
@@ -80,6 +82,8 @@ public sealed class PlacedInteriorItem : MonoBehaviour
         jackSound.rolloffMode = AudioRolloffMode.Linear;
         jackSound.volume = .65f;
         SettingsAudioGain.Bind(jackSound, SettingsAudioChannel.Sfx);
+        jackDoor = Resources.Load<AudioClip>("RaidSfx/sfx_doorOpen");
+        jackFanfare = Resources.Load<AudioClip>("RaidSfx/sfx_fanfare");
         if (isActiveAndEnabled) RaidJacks.Add(this);
     }
 
@@ -101,6 +105,11 @@ public sealed class PlacedInteriorItem : MonoBehaviour
         {
             float lift = Mathf.Clamp01(elapsed * 8f);
             SetJackPose(lift + Mathf.Sin(elapsed * 24f) * Mathf.Exp(-elapsed * 4f) * lift * .28f);
+            if (!jackFanfarePlayed && lift >= 1f)
+            {
+                jackFanfarePlayed = true;
+                if (jackFanfare != null) jackSound.PlayOneShot(jackFanfare);
+            }
             return;
         }
         if (distracted.Count > 0)
@@ -129,8 +138,8 @@ public sealed class PlacedInteriorItem : MonoBehaviour
         foreach (var resident in residents)
             if (IsWithinJackRadius(resident)) distracted.Add(resident);
         jackStarted = Time.time;
-        if (jackTune == null) jackTune = CreateJackTune();
-        jackSound.PlayOneShot(jackTune);
+        jackFanfarePlayed = false;
+        if (jackDoor != null) jackSound.PlayOneShot(jackDoor);
     }
 
     internal static bool TryGetJackDistraction(NpcBrain resident, out Vector3 position)
@@ -146,28 +155,6 @@ public sealed class PlacedInteriorItem : MonoBehaviour
             position = jack.transform.position;
         }
         return distance < float.PositiveInfinity;
-    }
-
-    private static AudioClip CreateJackTune()
-    {
-        const int sampleRate = 22050;
-        var samples = new float[(int)(sampleRate * JackDuration)];
-        int[] notes = { 72, 76, 79, 77, 74, 71, 67, 72, 79, 84, 79, 76, 72, 67, 72 };
-        const float beat = .185f;
-        for (int i = 0; i < samples.Length; i++)
-        {
-            float time = i / (float)sampleRate;
-            int note = (int)(time / beat);
-            if (note >= notes.Length) break;
-            float t = time - note * beat;
-            float frequency = 440f * Mathf.Pow(2f, (notes[note] - 69) / 12f);
-            float phase = 2f * Mathf.PI * frequency * t;
-            float envelope = Mathf.Clamp01(t * 170f) * Mathf.Exp(-t * 15f) * Mathf.Clamp01((beat - t) * 50f);
-            samples[i] = envelope * (.48f * Mathf.Sin(phase) + .22f * Mathf.Sin(phase * 2.07f));
-        }
-        var clip = AudioClip.Create("Jack-in-the-box tune", samples.Length, 1, sampleRate, false);
-        clip.SetData(samples, 0);
-        return clip;
     }
 
     private void PrepareMirror()
@@ -253,6 +240,5 @@ public sealed class PlacedInteriorItem : MonoBehaviour
     private void OnDestroy()
     {
         if (beamMaterial != null) Destroy(beamMaterial);
-        if (jackTune != null) Destroy(jackTune);
     }
 }
