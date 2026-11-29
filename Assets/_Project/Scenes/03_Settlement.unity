@@ -45649,6 +45649,73 @@ MeshCollider:
   m_Convex: 0
   m_CookingOptions: 30
   m_Mesh: {fileID: 3733785907158067209, guid: 380622fe3d06a624f9a8b870c7924cfc, type: 3}
+--- !u!1 &2380199010
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2380199011}
+  - component: {fileID: 2380199012}
+  m_Layer: 0
+  m_Name: Meadow and Wayside Stones
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2380199011
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2380199010}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2380199012
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2380199010}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9148d015886e4928af16bbe31163ca9a, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  meshes:
+  - {fileID: -260024342323848038, guid: f12515c052766fe4299fd6ec30d33dd5, type: 3}
+  - {fileID: 4748278218663015753, guid: e86752297fafb8541b04644e50f2792b, type: 3}
+  - {fileID: -6597009333674885722, guid: fec7e92752e8c3243a8579fd785f7572, type: 3}
+  - {fileID: 4942796242745937014, guid: 49899198b1095a34b95592b51e29b5ff, type: 3}
+  - {fileID: -2497679977114400626, guid: 1dc2ce7af7a959b4e81997ee9f222d80, type: 3}
+  - {fileID: -4516486391249960981, guid: 2ea02a4776575471844251099792929e, type: 3}
+  - {fileID: 853804739907814886, guid: 363b8c612e2552d691b882e7e5e0edad, type: 3}
+  - {fileID: 3269834233797815603, guid: b9e0cd4c2def51909e56c0c272c13309, type: 3}
+  - {fileID: 1196436125959699337, guid: 7c949d7b94925afa802b32b9bb347f9a, type: 3}
+  - {fileID: 7935441844259841402, guid: 9ab7ed59f9645363a5d71f6d9860f15f, type: 3}
+  - {fileID: 2739765764504776240, guid: a6eedb6e38d02d8479c1e6d6b7602f21, type: 3}
+  - {fileID: -226101596567449060, guid: 6512cc44458868044ae6e6710eace9dd, type: 3}
+  materials:
+  - {fileID: 2100000, guid: 7d7e925196d24040ae32f53e81fc7607, type: 2}
+  - {fileID: 2100000, guid: 4328760c1c8344f78371db0a5c407321, type: 2}
+  - {fileID: 2100000, guid: bc0c78c1802d4402b2ea41050cca83d4, type: 2}
+  - {fileID: 2100000, guid: 9f5beed057ec593da2e3bccfbfd9b744, type: 2}
+  - {fileID: 2100000, guid: f68d9cd322d9406daefde750ef315241, type: 2}
+  - {fileID: 2100000, guid: 7b206679caa54f88bcd1a191cd8870ca, type: 2}
+  - {fileID: 2100000, guid: 8be9e86310374747b94c0bc2ae1eef8b, type: 2}
+  - {fileID: 2100000, guid: de7573a6d0834637b8c266ffb20b2cf1, type: 2}
+  placementData: {fileID: 4900000, guid: fbe82a3db6e7419e9a4961e6489baed0, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -45694,3 +45761,4 @@ SceneRoots:
   - {fileID: 88396258}
   - {fileID: 1086600011}
   - {fileID: 1977651425}
+  - {fileID: 2380199011}
