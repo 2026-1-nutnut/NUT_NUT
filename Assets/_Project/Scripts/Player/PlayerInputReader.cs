@@ -57,7 +57,7 @@ public class PlayerInputReader : MonoBehaviour
         moveAction.AddCompositeBinding("2DVector")
             .With("Up", "<Keyboard>/w").With("Down", "<Keyboard>/s")
             .With("Left", "<Keyboard>/a").With("Right", "<Keyboard>/d");
-        sneakAction = new InputAction("Sneak", InputActionType.Button, "<Keyboard>/leftCtrl");
+        sneakAction = new InputAction("Sneak", InputActionType.Button, "<Keyboard>/shift");
         jumpAction = new InputAction("Jump", InputActionType.Button, "<Keyboard>/space");
     }
 }
