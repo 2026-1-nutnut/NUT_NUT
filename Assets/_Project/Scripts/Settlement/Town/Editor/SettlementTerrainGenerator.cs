@@ -292,7 +292,7 @@ public static class SettlementTerrainGenerator
         SerializedProperty treeColliders = colliderSo.FindProperty("m_EnableTreeColliders");
         if (treeColliders != null)
         {
-            treeColliders.boolValue = true;
+            treeColliders.boolValue = s.treeColliders;
             colliderSo.ApplyModifiedProperties();
         }
         else
@@ -1017,7 +1017,7 @@ public static class SettlementTerrainGenerator
 
         // 나무도 로우폴리 면 높이에 맞춰 세우고, 꺼진 TerrainCollider 대신 나무 충돌체를 따로 만든다.
         int snapped = SnapTreesToHeights(terrain, (x, z) => LowPolyHeightAt(vertices, x, z, data, size));
-        int treeColliders = BuildTreeColliders(terrain, child.transform);
+        int treeColliders = s.treeColliders ? BuildTreeColliders(terrain, child.transform) : RemoveTreeColliders(child.transform);
 
         log.AppendLine($"로우폴리 메시: 칸 {cellsX}x{cellsZ} ({cellX:0.##}x{cellZ:0.##}m), 면 {faceCounts[0] + faceCounts[1] + faceCounts[2]}개 " +
             $"(마을 {faceCounts[0]}, 언덕 {faceCounts[1]}, 경사 {faceCounts[2]}), 꼭짓점 {vertices.Count}. Terrain 바닥 그리기·충돌 끔(MeshCollider 사용). " +
@@ -1084,6 +1084,18 @@ public static class SettlementTerrainGenerator
         data.SetTreeInstances(trees, false);
         EditorUtility.SetDirty(data);
         return trees.Length;
+    }
+
+    // 나무 충돌을 쓰지 않을 때 예전에 만든 TreeColliders를 지운다. 항상 0을 돌려준다.
+    private static int RemoveTreeColliders(Transform parent)
+    {
+        Transform old = parent.Find(TreeCollidersName);
+        if (old != null)
+        {
+            Undo.DestroyObjectImmediate(old.gameObject);
+        }
+
+        return 0;
     }
 
     // TerrainCollider를 끄면 나무 충돌도 사라지므로, 나무 프리팹의 충돌체를 나무마다 복사해 parent 아래에 둔다.

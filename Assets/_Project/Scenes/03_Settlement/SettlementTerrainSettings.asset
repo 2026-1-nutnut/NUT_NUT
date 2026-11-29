@@ -43,7 +43,12 @@ MonoBehaviour:
     padding: 3
     height: -0.25
   villageFloorColor: {r: 0.4339623, g: 0.30279735, b: 0.19037023, a: 1}
-  hillColor: {r: 0.3803922, g: 0.26666668, b: 0.17254902, a: 1}
+  hillColor: {r: 0.43529415, g: 0.3019608, b: 0.19215688, a: 1}
+  slopeColor: {r: 0.43529415, g: 0.3019608, b: 0.19215688, a: 1}
+  lowPolyMesh: 1
+  lowPolyCellSize: 0.8
+  lowPolyJitter: 0.3
+  slopeAngle: 28
   treePrefabs:
   - {fileID: 103367604812825304, guid: ff9650c0ccd530544a3bc405886698a8, type: 3}
   - {fileID: 4331124126604706154, guid: 1674391e4e57db04d86da2b7a3305209, type: 3}
@@ -62,5 +67,6 @@ MonoBehaviour:
   treeInnerGap: 3
   structureClearance: 4
   pointClearance: 6
-  treeScaleRange: {x: 1.5, y: 2.2}
+  treeScaleRange: {x: 2.925, y: 4.29}
+  treeColliders: 0
   seed: 12345
