@@ -1,11 +1,15 @@
 using System;
 using System.Collections;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 [DisallowMultipleComponent]
 public sealed class RaidExtraction : MonoBehaviour
 {
     [SerializeField] private Transform player;
+    [SerializeField] private InventoryToggle inventoryToggle;
+    [SerializeField] private Font promptFont;
+    [SerializeField, Min(0.1f)] private float radius = 1.5f;
     [SerializeField] private RaidDoor frontDoor;
     [SerializeField, Min(0.1f)] private float crossingHalfWidth = 0.48f;
     [SerializeField, Min(0.1f)] private float insideDistance = 1.15f;
@@ -13,16 +17,25 @@ public sealed class RaidExtraction : MonoBehaviour
 
     private Vector3 previousPosition;
     private bool transitionRequested;
+    private PlayerController playerController;
+    private GUIStyle promptStyle;
 
     internal bool HasFrontDoor => frontDoor != null;
     internal Vector3 Outward => transform.forward;
     internal Vector3 InsideApproach => transform.position - Outward * insideDistance;
     internal Vector3 OutsideThrowPoint => transform.position + Outward * throwDistance;
     internal bool IsDoorOpen => frontDoor != null && frontDoor.IsOpened;
+    private bool CanUseExitPoint => isActiveAndEnabled && !HasFrontDoor && !transitionRequested && player != null &&
+        (player.position - transform.position).sqrMagnitude <= radius * radius &&
+        GameManager.Instance != null && GameManager.Instance.CurrentPhase == DayPhase.NightRaid &&
+        playerController?.Machine?.Current is not PlayerCapturedState &&
+        !TownInputLock.IsLocked && !SettingsController.IsOpen && !DebugPanel_TEMP.BlocksEscape &&
+        (inventoryToggle == null || !inventoryToggle.IsVisible);
 
     private void Awake()
     {
         if (player == null) return;
+        playerController = player.GetComponent<PlayerController>();
         previousPosition = player.position;
     }
 
@@ -39,6 +52,37 @@ public sealed class RaidExtraction : MonoBehaviour
     internal void OpenDoor(Vector3 from)
     {
         if (frontDoor != null) frontDoor.TryOpenFrom(from);
+    }
+
+    internal bool TryUseExitPoint() => CanUseExitPoint && Keyboard.current?.escapeKey.wasPressedThisFrame != true &&
+        TryReturnToTown(RaidEndReason.Extracted);
+
+    private void OnGUI()
+    {
+        if (Event.current.type != EventType.Repaint || !CanUseExitPoint) return;
+
+        if (promptStyle == null)
+        {
+            promptStyle = new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                font = promptFont,
+                fontSize = 20,
+                normal = { textColor = new Color32(255, 247, 224, 255) }
+            };
+        }
+
+        Rect safeArea = Screen.safeArea;
+        float width = Mathf.Clamp(safeArea.width - 32f, 1f, 300f);
+        float top = Mathf.Max(Screen.height - safeArea.yMax, Screen.height - safeArea.yMin - 200f);
+        var rect = new Rect(safeArea.center.x - width * .5f, top, width, 42f);
+        Color previousColor = GUI.color;
+        GUI.color = new Color32(32, 41, 32, 238);
+        GUI.DrawTexture(rect, Texture2D.whiteTexture);
+        GUI.color = Color.white;
+        string key = KeyboardBindings.Current.ShortLabel(KeyboardAction.UseItem);
+        GUI.Label(rect, promptFont != null ? $"[{key}] 마을로 돌아가기" : $"[{key}] Return to town", promptStyle);
+        GUI.color = previousColor;
     }
 
     private void LateUpdate()
@@ -59,7 +103,8 @@ public sealed class RaidExtraction : MonoBehaviour
         TryReturnToTown(RaidEndReason.Extracted);
     }
 
-    internal bool TryReturnToTown(RaidEndReason reason, Action onRequested = null, Action onFailure = null)
+    internal bool TryReturnToTown(RaidEndReason reason, Action onRequested = null, Action onFailure = null,
+        float fadeDuration = TitleScreenFade.DefaultDipDuration)
     {
         if (transitionRequested) return true;
         var manager = GameManager.Instance;
@@ -68,15 +113,15 @@ public sealed class RaidExtraction : MonoBehaviour
             manager.CurrentPhase != DayPhase.NightRaid) return false;
 
         transitionRequested = true;
-        StartCoroutine(ReturnToTown(manager, loader, reason, onRequested, onFailure));
+        StartCoroutine(ReturnToTown(manager, loader, reason, onRequested, onFailure, fadeDuration));
         return true;
     }
 
     private IEnumerator ReturnToTown(GameManager manager, SceneLoader loader, RaidEndReason reason,
-        Action onRequested, Action onFailure)
+        Action onRequested, Action onFailure, float fadeDuration)
     {
         var fade = TitleScreenFade.Begin();
-        yield return fade.DipToBlack();
+        yield return fade.DipToBlack(fadeDuration);
         fade.LoadAndReveal(loader, () => manager != null && manager.CurrentPhase == DayPhase.NightRaid &&
             manager.EndRaid(reason), onRequested, () =>
             {

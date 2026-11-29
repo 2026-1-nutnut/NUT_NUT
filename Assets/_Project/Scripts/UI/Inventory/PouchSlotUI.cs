@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 
-public sealed class PouchSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+public sealed class PouchSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler, IPointerClickHandler
 {
     [SerializeField] private Image background;
     [SerializeField] private Text itemLabel;
@@ -16,6 +16,7 @@ public sealed class PouchSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler
     public string DisplayedName => itemLabel != null ? itemLabel.text : string.Empty;
     private BagGridUI owner;
     private CanvasGroup canvasGroup;
+    private Text remainingUses;
     [SerializeField] private bool designCard;
 
     public void BindDrag(BagGridUI grid)
@@ -44,6 +45,12 @@ public sealed class PouchSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler
             (DisplayedItem != null ? occupiedColor : emptyColor);
         if (canvasGroup != null) canvasGroup.alpha = 1f;
         if (itemIcon != null) itemIcon.color = new Color(1, 1, 1, draggingOut ? .35f : 1f);
+    }
+
+    public void OnPointerClick(PointerEventData pointer)
+    {
+        if (pointer.button == PointerEventData.InputButton.Right && owner != null)
+            owner.OpenPouchEquipmentMenu(pointer);
     }
 
     public void OnBeginDrag(PointerEventData pointer)
@@ -85,6 +92,14 @@ public sealed class PouchSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler
                 rect.sizeDelta = new Vector2(72, 72);
             }
             rect.localRotation = Quaternion.Euler(0, 0, rotated ? -90 : 0);
+        }
+        remainingUses = BagSlotUI.UpdateUsesBadge(remainingUses, transform, itemLabel != null ? itemLabel.font : null,
+            inventory?.PouchPlacement?.RemainingUses ?? -1);
+        if (remainingUses != null && itemIcon != null)
+        {
+            var rect = remainingUses.rectTransform;
+            rect.anchorMin = rect.anchorMax = itemIcon.rectTransform.anchorMax;
+            rect.anchoredPosition = itemIcon.rectTransform.anchoredPosition + itemIcon.rectTransform.sizeDelta * .5f;
         }
         if (statusLabel != null) statusLabel.text = DisplayedItem != null ? "1 / 1" : "0 / 1";
         if (designCard && statusLabel != null) statusLabel.text = DisplayedItem != null ? "1/1" : "0/1";

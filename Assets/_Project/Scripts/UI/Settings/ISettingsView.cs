@@ -11,13 +11,8 @@ public interface ISettingsView
     event Action<FullScreenMode> ScreenModeChanged;
     event Action<Vector2Int> ResolutionChanged;
     event Action<int> GraphicsPresetChanged;
-    event Action<float> RenderScaleChanged;
-    event Action<float> ShadowDistanceChanged;
-    event Action<int> AntiAliasingChanged;
-    event Action<int> TextureQualityChanged;
-    event Action<bool> VSyncChanged;
-    event Action<int> FrameRateLimitChanged;
     event Action<bool> MuteAllChanged;
+    event Action<KeyboardAction?> KeyBindingRequested;
     event Action ResetRequested;
     event Action ApplyRequested;
     event Action SaveRequested;
@@ -28,9 +23,9 @@ public interface ISettingsView
     void Show();
     void Hide();
     void Refresh(float master, float bgm, float sfx, float sensitivity, FullScreenMode mode, Vector2Int resolution);
-    void RefreshGraphics(int preset, float renderScale, float shadowDistance, int antiAliasing, int textureQuality,
-        bool vSync, int frameRateLimit);
+    void RefreshGraphics(int preset);
     void RefreshSound(bool muted, float alertVolume);
+    void RefreshKeyBindings(KeyboardBindings bindings, KeyboardAction? capturing);
     void RefreshActions(bool canApply, bool canSave, string status);
     void RefreshExit(bool canReturnToTitle);
 }

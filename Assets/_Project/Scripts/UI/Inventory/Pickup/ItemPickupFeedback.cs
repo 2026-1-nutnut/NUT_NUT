@@ -127,16 +127,18 @@ public sealed class ItemPickupFeedback : MonoBehaviour
         bool picking = interactor.IsPicking && target != null;
         float progress = picking ? Mathf.Clamp01(interactor.Progress) : 0f;
         progressRing.fillAmount = progress;
-        progressText.text = picking ? $"{Mathf.FloorToInt(progress * 100f)}%" : hasStatus && !statusFailed ? "✓" : "E";
-        progressText.fontSize = picking ? 17 : 22;
+        var keys = KeyboardBindings.Current;
+        string key = keys.ShortLabel(KeyboardAction.Interact);
+        progressText.text = picking ? $"{Mathf.FloorToInt(progress * 100f)}%" : hasStatus && !statusFailed ? "✓" : key;
+        progressText.fontSize = picking ? 17 : key.Length > 2 && !hasStatus ? 12 : 22;
         itemName.text = string.IsNullOrWhiteSpace(item.displayName) ? item.id : item.displayName;
-        float duration = target != null ? interactor.PickupDuration : PlayerInteractor.CalculatePickupDuration(item.weight);
+        float duration = target != null ? interactor.PickupDuration : interactor.CalculateConfiguredPickupDuration(item.weight);
         bool isMusicPlayer = target != null && target.TryGetComponent<InteriorMusicPlayer>(out _);
         itemDetails.text = isMusicPlayer ? string.Empty : $"{Mathf.Max(0f, item.weight):0.##} kg  ·  {duration:0.0}초";
         instruction.color = hasStatus && statusFailed ? FailureInk : Ink;
         instruction.text = picking
             ? $"줍는 중  ·  {Mathf.Max(0f, duration * (1f - progress)):0.0}초 남음"
-            : hasStatus ? statusMessage : isMusicPlayer ? "[E] 곡 선택 · 회수" : "[E] 길게 눌러 줍기";
+            : hasStatus ? statusMessage : $"[{keys.Label(KeyboardAction.Interact)}] {(isMusicPlayer ? "곡 선택 · 회수" : "길게 눌러 줍기")}";
     }
 
     private void UpdateOutline(WorldItem target)

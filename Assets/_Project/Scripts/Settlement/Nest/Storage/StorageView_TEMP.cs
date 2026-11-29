@@ -117,7 +117,7 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
     private void Update()
     {
         // 드래그 중 R: 물건을 90도 돌린다(총명 인벤토리와 같은 키). 창고 칸에 놓을 때만 적용된다.
-        if (dragging && dragGhost != null && Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame)
+        if (dragging && dragGhost != null && KeyboardBindings.Pressed(KeyboardAction.RotateItem))
         {
             ToggleDragRotation();
         }

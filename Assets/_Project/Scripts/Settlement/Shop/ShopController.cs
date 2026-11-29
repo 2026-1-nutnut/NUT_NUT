@@ -178,7 +178,7 @@ public class ShopController : MonoBehaviour
             return;
         }
 
-        if (debugToggleKey && keyboard.pKey.wasPressedThisFrame)
+        if (debugToggleKey && keyboard.pKey.wasPressedThisFrame && KeyboardBindings.AllowsDebugShortcut(Key.P))
         {
             Toggle();
         }

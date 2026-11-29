@@ -143,19 +143,14 @@ public sealed partial class NpcBrain : MonoBehaviour
         {
             Machine.Tick(dt);
         }
-        else if (!TickPriorityDistraction(dt))
+        else
         {
             UpdateAwareness(dt);
-            UpdateHearing();
-            if (startingBed != null && Target == startingBed && AlertLevel >= NpcAlertLevel.Awake &&
-                (Machine.Current is MoveState || Machine.Current is ArriveState))
+            if (!TryCatchOnContact())
             {
-                startingBed.Occupied = false;
-                Target = null;
-                Machine.ChangeState<ThinkState>();
+                if (!TickDistraction(dt)) TickNormalBehaviour(dt);
+                TryCatchOnContact(); // Include contact made by this frame's movement.
             }
-            if (!TryCatchOnContact() && !PauseForAttention(dt)) Machine.Tick(dt);
-            TryCatchOnContact(); // Include contact made by this frame's movement.
         }
         var room = House.RoomAt(transform.position);
         if (room != null && room != CurrentRoom)
@@ -168,6 +163,20 @@ public sealed partial class NpcBrain : MonoBehaviour
             CurrentRoom = room;
             RoomVisits[room.RoomId] = RoomVisits.TryGetValue(room.RoomId, out int v) ? v + 1 : 1;
         }
+    }
+
+    private void TickNormalBehaviour(float dt)
+    {
+        ReactToSquirrel(dt);
+        UpdateHearing();
+        if (startingBed != null && Target == startingBed && AlertLevel >= NpcAlertLevel.Awake &&
+            (Machine.Current is MoveState || Machine.Current is ArriveState))
+        {
+            startingBed.Occupied = false;
+            Target = null;
+            Machine.ChangeState<ThinkState>();
+        }
+        if (!PauseForAttention(dt)) Machine.Tick(dt);
     }
 
     // ---------------------------------------------------------------- helpers

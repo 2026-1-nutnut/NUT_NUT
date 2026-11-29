@@ -13,16 +13,18 @@ public sealed class DroppedItemStack : MonoBehaviour
     [SerializeField] private bool initialized;
     private PlayerInteractor subscribedInteractor;
     private float retryAt;
+    private int remainingUses = -1;
 
     public int Remaining => remaining;
     public ItemData Item => worldPrefab != null ? worldPrefab.Item : null;
     public WorldItem Preview => preview;
 
-    public void Initialize(WorldItem prefab, int count, PlayerInteractor actor)
+    public void Initialize(WorldItem prefab, int count, PlayerInteractor actor, int itemUses = -1)
     {
         if (initialized) throw new InvalidOperationException("Dropped stack is already initialized.");
         if (prefab == null || prefab.Item == null || prefab.transform.Find("Model_TEMP") == null ||
             count < 1 || actor == null) throw new ArgumentException("Invalid dropped stack configuration.");
+        remainingUses = itemUses;
         WorldItem first = CreatePreview(prefab);
         worldPrefab = prefab;
         preview = first;
@@ -86,6 +88,7 @@ public sealed class DroppedItemStack : MonoBehaviour
     private WorldItem CreatePreview(WorldItem prefab)
     {
         var next = Instantiate(prefab, transform, false);
+        next.RemainingUses = remainingUses;
         next.name = prefab.name;
         next.transform.localPosition = Vector3.zero;
         return next;

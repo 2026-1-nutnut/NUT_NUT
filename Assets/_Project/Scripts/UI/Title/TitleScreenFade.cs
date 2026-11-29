@@ -52,7 +52,8 @@ public sealed class TitleScreenFade : MonoBehaviour
 
     private void SetOpacity(float opacity) => black.color = new Color(0f, 0f, 0f, Mathf.Clamp01(opacity));
 
-    internal IEnumerator DipToBlack() => AnimateOpacity(0f, 1f, 0.32f);
+    internal const float DefaultDipDuration = .32f;
+    internal IEnumerator DipToBlack(float duration = DefaultDipDuration) => AnimateOpacity(0f, 1f, duration);
 
     internal void Reveal() => StartCoroutine(RevealRoutine());
 

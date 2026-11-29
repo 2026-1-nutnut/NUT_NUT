@@ -6,7 +6,6 @@ using UnityEngine.UI;
 // Keep this controller active; only the referenced visual panel is hidden.
 public sealed class InventoryToggle : MonoBehaviour
 {
-    private static readonly Key[] QuickKeys = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5 };
     private static readonly Color32 QuickSelection = new Color32(255, 207, 97, 255);
     private const float QuickPitch = 70f;
     [SerializeField] private GameObject inventoryPanel;
@@ -26,7 +25,9 @@ public sealed class InventoryToggle : MonoBehaviour
     private readonly Image[] quickFrames = new Image[PlayerInventory.QuickSlotCount];
     private readonly Image[] quickIcons = new Image[PlayerInventory.QuickSlotCount];
     private readonly Text[] quickLabels = new Text[PlayerInventory.QuickSlotCount];
+    private readonly Text[] quickKeyLabels = new Text[PlayerInventory.QuickSlotCount];
     private readonly Text[] quickCounts = new Text[PlayerInventory.QuickSlotCount];
+    private readonly Text[] quickRemainingUses = new Text[PlayerInventory.QuickSlotCount];
     private readonly InventoryCooldownRing[] quickRings = new InventoryCooldownRing[PlayerInventory.QuickSlotCount];
     private PlayerInventory ActiveInventory => inventoryUI != null ? inventoryUI.Inventory : InventoryProvider.Current as PlayerInventory;
 
@@ -43,7 +44,6 @@ public sealed class InventoryToggle : MonoBehaviour
         if (TitleMenu_TEMP.IsVisible || SettingsController.IsOpen || TitleScreenFade.IsActive) return;
         if (IsWorkshopPlacementBlockingInput) return;
 
-        // TODO: use the shared Inventory InputAction after SM approves its binding.
         var keyboard = Keyboard.current;
         if (keyboard == null) return;
         if (IsVisible && keyboard.escapeKey.wasPressedThisFrame)
@@ -51,32 +51,34 @@ public sealed class InventoryToggle : MonoBehaviour
             if (!DebugPanel_TEMP.BlocksEscape) Close();
             return;
         }
-        if (keyboard.iKey.wasPressedThisFrame)
+        if (KeyboardBindings.Pressed(KeyboardAction.Inventory))
         {
             Toggle();
             return;
         }
 
         if (DebugPanel_TEMP.BlocksEscape || TownInputLock.IsLocked || (grid != null && grid.IsDragging)) return;
+        bool useItemPressed = KeyboardBindings.Pressed(KeyboardAction.UseItem);
+        if (useItemPressed && !IsVisible && FindFirstObjectByType<RaidExtraction>()?.TryUseExitPoint() == true) return;
         var inventory = ActiveInventory;
         if (inventory == null) return;
 
-        for (int i = 0; i < QuickKeys.Length; i++)
-            if (keyboard[QuickKeys[i]].wasPressedThisFrame)
+        for (int i = 0; i < PlayerInventory.QuickSlotCount; i++)
+            if (KeyboardBindings.Pressed(KeyboardBindings.QuickSlot(i)))
             {
                 inventory.SelectQuickSlot(i);
                 if (IsVisible && grid != null) grid.ShowQuickSlots();
                 break;
             }
 
-        if (IsVisible && keyboard.eKey.wasPressedThisFrame && grid != null)
+        if (IsVisible && KeyboardBindings.Pressed(KeyboardAction.Interact) && grid != null)
         {
             grid.UseItemAtPointer(placingInterior: true);
             return;
         }
 
         var raid = RaidUtilityItems.Current;
-        if (!keyboard.fKey.wasPressedThisFrame || raid == null) return;
+        if (!useItemPressed || raid == null) return;
         if (inventory.TryGetQuickItem(out var selected))
         {
             if (selected.Item is RaidUtilityItemData utility) raid.TryUse(inventory, selected, utility);
@@ -129,6 +131,7 @@ public sealed class InventoryToggle : MonoBehaviour
         if (!quickBar.activeSelf) quickBar.SetActive(true);
 
         int selected = inventory.SelectedQuickSlot;
+        var keys = KeyboardBindings.Current;
         string caption = string.Empty;
         for (int i = 0; i < quickFrames.Length; i++)
         {
@@ -149,11 +152,15 @@ public sealed class InventoryToggle : MonoBehaviour
             quickRings[i].enabled = cooldown > 0f;
             if (cooldown > 0f) quickRings[i].SetProgress(cooldown);
             quickLabels[i].text = item != null && icon == null ? BagSlotUI.ItemName(item) : string.Empty;
+            quickKeyLabels[i].text = keys.QuickLabel(i);
             quickCounts[i].text = placement.Count > 1 ? placement.Count.ToString() : string.Empty;
+            quickRemainingUses[i] = BagSlotUI.UpdateUsesBadge(quickRemainingUses[i], quickFrames[i].transform,
+                quickLabels[i].font, item != null ? placement.RemainingUses : -1);
             if (active && item != null)
             {
                 caption = BagSlotUI.ItemName(item);
-                if (item is RaidUtilityItemData && RaidUtilityItems.Current != null) caption += "  ·  [F] 사용";
+                if (item is RaidUtilityItemData && RaidUtilityItems.Current != null)
+                    caption += $"  ·  [{keys.Label(KeyboardAction.UseItem)}] 사용";
             }
         }
 
@@ -209,8 +216,11 @@ public sealed class InventoryToggle : MonoBehaviour
             quickRings[i] = ring;
             quickLabels[i] = AddQuickLabel("Item Name", rect, font, 13, TextAnchor.MiddleCenter, InventoryTheme.Ink,
                 new Vector2(6f, 9f), new Vector2(-6f, -10f));
-            AddQuickLabel("Key", rect, font, 15, TextAnchor.UpperLeft, InventoryTheme.Ink,
-                new Vector2(6f, 3f), new Vector2(-4f, -4f)).text = (i + 1).ToString();
+            quickKeyLabels[i] = AddQuickLabel("Key", rect, font, 15, TextAnchor.UpperLeft, InventoryTheme.Ink,
+                new Vector2(6f, 3f), new Vector2(-4f, -4f));
+            quickKeyLabels[i].resizeTextForBestFit = true;
+            quickKeyLabels[i].resizeTextMinSize = 9;
+            quickKeyLabels[i].resizeTextMaxSize = 15;
             quickCounts[i] = AddQuickLabel("Count", rect, font, 14, TextAnchor.LowerRight, InventoryTheme.Ink,
                 new Vector2(4f, 4f), new Vector2(-6f, -3f));
         }

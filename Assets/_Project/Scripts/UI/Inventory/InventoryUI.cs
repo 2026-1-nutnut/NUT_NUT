@@ -13,6 +13,9 @@ public sealed class InventoryUI : MonoBehaviour
 
     private void OnEnable()
     {
+        if (bagGrid != null)
+            bagGrid.DropBoundary = designFrame != null ? designFrame : transform.Find("InventoryFrame_TEMP") as RectTransform;
+
         var canvas = GetComponentInParent<Canvas>();
         ConfigurePixelCanvas(canvas);
         Canvas.willRenderCanvases += FitToScreen;
