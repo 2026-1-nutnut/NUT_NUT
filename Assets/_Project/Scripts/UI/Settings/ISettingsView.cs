@@ -22,6 +22,8 @@ public interface ISettingsView
     event Action ApplyRequested;
     event Action SaveRequested;
     event Action CloseRequested;
+    event Action ReturnToTitleRequested;
+    event Action QuitRequested;
 
     void Show();
     void Hide();
@@ -30,4 +32,5 @@ public interface ISettingsView
         bool vSync, int frameRateLimit);
     void RefreshSound(bool muted, float alertVolume);
     void RefreshActions(bool canApply, bool canSave, string status);
+    void RefreshExit(bool canReturnToTitle);
 }

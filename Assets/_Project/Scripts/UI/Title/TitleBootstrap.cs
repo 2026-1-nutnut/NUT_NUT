@@ -8,18 +8,41 @@ using UnityEngine.UI;
 
 internal static class TitleBootstrap
 {
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    private static void ShowInitialTitle()
-    {
-        if (SceneManager.GetActiveScene().name != GameManager.BootstrapSceneName) return;
+    private static SceneLoader loader;
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void Reset()
+    {
+        if (loader != null) loader.OnSceneLoaded -= OnSceneLoaded;
+        loader = null;
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void Initialize()
+    {
+        bool showInitialTitle = SceneManager.GetActiveScene().name == GameManager.BootstrapSceneName;
         var game = GameManager.Instance;
-        var loader = Object.FindFirstObjectByType<SceneLoader>();
-        if (game == null || loader == null)
+        loader = game != null ? game.GetComponent<SceneLoader>() : null;
+        if (loader == null)
         {
-            Debug.LogError("[TitleBootstrap] GameManager and SceneLoader are required to start the game.");
+            if (showInitialTitle)
+                Debug.LogError("[TitleBootstrap] GameManager and SceneLoader are required to start the game.");
             return;
         }
+
+        loader.OnSceneLoaded += OnSceneLoaded;
+        if (showInitialTitle) ShowTitle(game, loader, showSplash: true);
+    }
+
+    private static void OnSceneLoaded(string sceneName)
+    {
+        if (sceneName == GameManager.BootstrapSceneName)
+            ShowTitle(GameManager.Instance, loader, showSplash: false);
+    }
+
+    private static void ShowTitle(GameManager game, SceneLoader titleLoader, bool showSplash)
+    {
+        if (game == null || titleLoader == null || GameObject.Find("NutNutTitle") != null) return;
 
         var root = new GameObject("NutNutTitle");
         if (Object.FindFirstObjectByType<AudioListener>() == null)
@@ -37,12 +60,15 @@ internal static class TitleBootstrap
         if (titleMusic != null && SoundManager.Instance != null)
             SoundManager.Instance.PlayBgm(titleMusic, 1.5f);
 
-        root.AddComponent<TitleSplash>().Show(() =>
+        void AddMenu()
         {
-            if (root == null || game == null || loader == null) return;
+            if (root == null || game == null || titleLoader == null) return;
             var menu = root.AddComponent<TitleMenu_TEMP>();
-            menu.ConfigureSceneStart(game.BeginFromTitle, loader);
-        });
+            menu.ConfigureSceneStart(game.BeginFromTitle, titleLoader);
+        }
+
+        if (showSplash) root.AddComponent<TitleSplash>().Show(AddMenu);
+        else AddMenu();
     }
 }
 

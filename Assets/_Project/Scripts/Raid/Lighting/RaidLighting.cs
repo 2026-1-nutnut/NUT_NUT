@@ -71,7 +71,8 @@ public sealed class RaidLighting : MonoBehaviour
     [SerializeField] private List<HouseLight> houseLights = new List<HouseLight>();
     [SerializeField, Range(0f, 1f), Tooltip("Night lights left on are this bright while everyone sleeps.")]
     private float nightLightLevel = 0.75f;
-    [SerializeField, Min(0.01f)] private float switchOnTime = 0.35f;
+    [SerializeField, Min(0.01f), Tooltip("Seconds to brighten from the resting level to full intensity.")]
+    private float switchOnTime = 0.35f;
 
     public static RaidLighting Current { get; private set; }
     public static event Action<Mode> ModeChanged;
@@ -189,15 +190,15 @@ public sealed class RaidLighting : MonoBehaviour
             }
         }
 
-        float step = Time.deltaTime / switchOnTime;
+        // A long frame should not turn the lighting transition into a flash.
+        float step = Mathf.Min(Time.deltaTime, 0.05f) / switchOnTime;
         foreach (var h in houseLights)
         {
             if (h.light == null || !targetLevel.TryGetValue(h.light, out float target)) continue;
             float current = h.fullIntensity > 0f ? h.light.intensity / h.fullIntensity : 0f;
             if (Mathf.Approximately(current, target)) continue;
-            // Switching on: a quick flicker before settling, like an old bulb.
-            float next = Mathf.MoveTowards(current, target, step);
-            if (target > current && next < target && UnityEngine.Random.value < 0.25f) next *= 0.4f;
+            float alertRange = h.nightLight ? 1f - nightLightLevel : 1f;
+            float next = Mathf.MoveTowards(current, target, alertRange * step);
             h.light.intensity = h.fullIntensity * next;
             h.light.enabled = h.light.intensity > 0.001f;
         }

@@ -73,6 +73,16 @@ public class GameManager : MonoBehaviour
         Instance = this;
     }
 
+    private void OnEnable() => SceneManager.sceneLoaded += OnSceneLoaded;
+
+    private void OnDisable() => SceneManager.sceneLoaded -= OnSceneLoaded;
+
+    private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (mode == LoadSceneMode.Single && scene.name == BootstrapSceneName)
+            hasStarted = false;
+    }
+
     private void OnDestroy()
     {
         if (Instance == this)
@@ -93,6 +103,17 @@ public class GameManager : MonoBehaviour
         if (activeSceneName == raidSceneName) initialPhase = DayPhase.NightRaid;
         else if (activeSceneName == settlementSceneName) initialPhase = DayPhase.MorningNest;
         Begin(initialPhase, activeSceneName);
+    }
+
+    internal bool CanReturnToTitle => Instance == this && isActiveAndEnabled && hasStarted &&
+        SceneManager.GetActiveScene().name != BootstrapSceneName;
+
+    internal bool RequestReturnToTitle()
+    {
+        if (!CanReturnToTitle) return false;
+
+        RequestSceneTransition(BootstrapSceneName);
+        return true;
     }
 
     public bool BeginFromTitle()
