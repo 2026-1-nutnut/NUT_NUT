@@ -1,7 +1,5 @@
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.UI;
 
 [DefaultExecutionOrder(60), DisallowMultipleComponent]
 [RequireComponent(typeof(PlayerController), typeof(CharacterController))]
@@ -15,7 +13,6 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
 
     [Header("Lives per raid")]
     [SerializeField, Min(1)] private int startingLives = 2;
-    [SerializeField, Min(0.05f)] private float defeatFadeSeconds = 0.8f;
 
     private PlayerController player;
     private CharacterController character;
@@ -33,12 +30,12 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
     private Vector3 priorPosition;
     private Vector3 caughtBodyOffset;
     private int capturesTaken;
-    private Coroutine returnRoutine;
-    private Canvas defeatCanvas;
+    private RaidExtraction extraction;
+    private bool returningToTown;
 
     public NpcBrain Captor { get; private set; }
     public int RemainingLives => Mathf.Max(0, startingLives - capturesTaken);
-    public bool IsReturningToTown => returnRoutine != null;
+    public bool IsReturningToTown => returningToTown;
     public bool CanBeCaught => RemainingLives > 0 && !activeCapture && Time.time >= immuneUntil && isActiveAndEnabled;
     public bool IsCaptured => activeCapture;
     public bool IsThrown => thrown;
@@ -59,7 +56,10 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         body.isKinematic = true;
         body.useGravity = false;
         body.mass = 0.35f;
-        body.interpolation = RigidbodyInterpolation.Interpolate;
+        // CharacterController owns the normal Update pose. Physics interpolation
+        // would overwrite it with an older pose, making the player lag behind a
+        // pushed object and repeatedly leave/re-enter the push state.
+        body.interpolation = RigidbodyInterpolation.None;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
         body.linearDamping = 0.25f;
         body.angularDamping = 1.2f;
@@ -90,11 +90,10 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         character.enabled = false;
         ragdollShape.enabled = false;
         capturesTaken++;
-        if (RemainingLives == 0) returnRoutine = StartCoroutine(ReturnToTown());
         return true;
     }
 
-    internal void Throw(Vector3 forward)
+    internal void Throw(Vector3 forward, bool expelled = false)
     {
         if (!activeCapture || thrown || IsReturningToTown) return;
         Captor = null;
@@ -103,11 +102,19 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         ragdollShape.enabled = true;
         body.useGravity = true;
         body.isKinematic = false;
+        body.interpolation = RigidbodyInterpolation.Interpolate;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
         body.linearVelocity = Vector3.ProjectOnPlane(forward, Vector3.up).normalized * throwSpeed
             + Vector3.down * 2f;
         body.angularVelocity = transform.right * 10f + Vector3.up * 3.5f;
         body.WakeUp();
+        if (RemainingLives == 0)
+        {
+            if (extraction == null) extraction = FindFirstObjectByType<RaidExtraction>();
+            returningToTown = expelled && extraction != null &&
+                extraction.TryReturnToTown(RaidEndReason.Caught, DiscardBagContents, AllowRecovery);
+            if (!returningToTown) AllowRecovery();
+        }
     }
 
     private void LateUpdate()
@@ -120,6 +127,7 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
                 Quaternion.LookRotation(-Captor.transform.forward, Vector3.up) * Quaternion.Euler(0, 0, 20));
             return;
         }
+        if (returningToTown) return;
         bool settled = Time.time - releasedAt >= stunDuration &&
             Physics.Raycast(body.worldCenterOfMass, Vector3.down, 0.35f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
@@ -147,6 +155,7 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         body.linearVelocity = Vector3.zero;
         body.angularVelocity = Vector3.zero;
         body.isKinematic = true;
+        body.interpolation = RigidbodyInterpolation.None;
         body.useGravity = false;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
         ragdollShape.enabled = false;
@@ -161,50 +170,10 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         player.EndCaptured();
     }
 
-    private IEnumerator ReturnToTown()
+    private void AllowRecovery()
     {
-        var root = new GameObject("Caught Fade", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster));
-        root.transform.SetParent(transform, false);
-        defeatCanvas = root.GetComponent<Canvas>();
-        defeatCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        defeatCanvas.sortingOrder = short.MaxValue;
-
-        var veil = new GameObject("Black", typeof(RectTransform), typeof(Image));
-        var rect = (RectTransform)veil.transform;
-        rect.SetParent(root.transform, false);
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.one;
-        rect.offsetMin = rect.offsetMax = Vector2.zero;
-        var image = veil.GetComponent<Image>();
-        image.color = Color.clear;
-
-        // Hit-stop and pause menus must not stall the return to town.
-        float elapsed = 0f;
-        float duration = Mathf.Max(0.05f, defeatFadeSeconds);
-        while (elapsed < duration)
-        {
-            image.color = new Color(0f, 0f, 0f, Mathf.Clamp01(elapsed / duration));
-            yield return null;
-            elapsed += Time.unscaledDeltaTime;
-        }
-        image.color = Color.black;
-        // Present a fully black frame before SceneLoader receives the request.
-        yield return null;
-
-        var manager = GameManager.Instance;
-        if (manager != null && manager.CurrentPhase == DayPhase.NightRaid)
-        {
-            DiscardBagContents();
-            if (manager.EndRaid(RaidEndReason.Caught)) yield break;
-        }
-
-        // Keep the player recoverable if the scene has no active raid manager.
-        Debug.LogWarning("[PlayerCaptureResponse] Could not end the raid after losing all lives.", this);
-        Destroy(defeatCanvas.gameObject);
-        defeatCanvas = null;
         capturesTaken = Mathf.Max(0, startingLives - 1);
-        returnRoutine = null;
-        Throw(transform.forward);
+        returningToTown = false;
     }
 
     private static void DiscardBagContents()
@@ -216,17 +185,17 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         // and repeated references represent multiple items in a stack.
         var items = new List<ItemData>(inventory.GetItems());
         foreach (var item in items) inventory.Remove(item);
+        if (inventory is PlayerInventory bag && bag.TryGetQuickItem(out var held))
+            bag.TryDiscardPlacement(held.Id, out _);
     }
 
     private void OnDisable()
     {
-        if (returnRoutine != null) StopCoroutine(returnRoutine);
-        returnRoutine = null;
-        if (defeatCanvas != null) Destroy(defeatCanvas.gameObject);
-        defeatCanvas = null;
+        returningToTown = false;
         if (!activeCapture || player == null) return;
         Captor = null;
         body.isKinematic = true;
+        body.interpolation = RigidbodyInterpolation.None;
         body.useGravity = false;
         ragdollShape.enabled = false;
         activeCapture = false;

@@ -13,6 +13,9 @@ public class GameManager : MonoBehaviour
     public const string DefaultSettlementSceneName = "03_Settlement";
     public const string BootstrapSceneName = "00_Bootstrap";
     public const string DebugRaidZoneId = "debug";
+#if UNITY_EDITOR
+    internal const string DebugItemRoomScenePath = "Assets/_Project/Scenes/Sandbox/Sandbox_Items.unity";
+#endif
 
     public static GameManager Instance { get; private set; }
 
@@ -70,6 +73,16 @@ public class GameManager : MonoBehaviour
         Instance = this;
     }
 
+    private void OnEnable() => SceneManager.sceneLoaded += OnSceneLoaded;
+
+    private void OnDisable() => SceneManager.sceneLoaded -= OnSceneLoaded;
+
+    private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (mode == LoadSceneMode.Single && scene.name == BootstrapSceneName)
+            hasStarted = false;
+    }
+
     private void OnDestroy()
     {
         if (Instance == this)
@@ -92,6 +105,17 @@ public class GameManager : MonoBehaviour
         Begin(initialPhase, activeSceneName);
     }
 
+    internal bool CanReturnToTitle => Instance == this && isActiveAndEnabled && hasStarted &&
+        SceneManager.GetActiveScene().name != BootstrapSceneName;
+
+    internal bool RequestReturnToTitle()
+    {
+        if (!CanReturnToTitle) return false;
+
+        RequestSceneTransition(BootstrapSceneName);
+        return true;
+    }
+
     public bool BeginFromTitle()
     {
         if (Instance != this || !isActiveAndEnabled || hasStarted ||
@@ -101,6 +125,18 @@ public class GameManager : MonoBehaviour
         Begin(DayPhase.MorningNest, BootstrapSceneName);
         return true;
     }
+
+#if UNITY_EDITOR
+    internal bool TryEnterDebugItemRoom()
+    {
+        if (Instance != this || !isActiveAndEnabled || !hasStarted ||
+            SceneManager.GetActiveScene().name != settlementSceneName)
+            return false;
+
+        RequestSceneTransition(DebugItemRoomScenePath);
+        return true;
+    }
+#endif
 
     private void Begin(DayPhase initialPhase, string activeSceneName)
     {

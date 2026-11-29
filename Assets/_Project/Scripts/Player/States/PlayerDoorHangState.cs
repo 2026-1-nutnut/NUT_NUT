@@ -30,6 +30,7 @@ public sealed class PlayerDoorHangState : State<PlayerController>
 
     public override void Enter(State<PlayerController> previous)
     {
+        Owner.StartDoorGrip(door);
         Owner.VerticalVelocity = 0f;
         Owner.HorizontalVelocity = Vector3.zero;
         Owner.WallJumpVelocity = Vector3.zero;
@@ -37,7 +38,7 @@ public sealed class PlayerDoorHangState : State<PlayerController>
 
     public override void Tick(float deltaTime)
     {
-        if (door == null || !door.isActiveAndEnabled)
+        if (door == null || !door.isActiveAndEnabled || !Owner.TickDoorGrip(deltaTime))
         {
             Owner.DropFromDoor(outward);
             return;
@@ -53,6 +54,11 @@ public sealed class PlayerDoorHangState : State<PlayerController>
         Vector3 targetFeet = door.GetHandlePosition(positiveSide)
             + outward * (Owner.CapsuleRadius + GripClearance)
             - Vector3.up * (Owner.CapsuleHeight * GripHeightRatio);
+        if (targetFeet.y > Owner.DoorGripCeiling)
+        {
+            Owner.DropFromDoor(outward);
+            return;
+        }
         Owner.FaceClimbWall(-outward, deltaTime);
         Owner.MoveForClimb(Vector3.ClampMagnitude(targetFeet - Owner.FeetPosition, GripSpeed * deltaTime));
         if ((targetFeet - Owner.FeetPosition).sqrMagnitude > MaximumGripError * MaximumGripError)
@@ -61,6 +67,7 @@ public sealed class PlayerDoorHangState : State<PlayerController>
 
     public override void Exit(State<PlayerController> next)
     {
+        Owner.EndDoorGrip();
         door = null;
     }
 }

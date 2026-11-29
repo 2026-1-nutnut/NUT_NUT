@@ -11,11 +11,13 @@ public sealed class ItemEquipment : MonoBehaviour
     [SerializeField, Min(0.1f)] private float stepDistance = 0.8f;
     private IInventory inventory;
     private AudioSource audioSource;
+    private AudioClip[] tileSteps;
+    private AudioClip[] grassSteps;
+    private int nextTileStep;
     private GameObject footwear;
     private float travelled;
 
-    private PlayerInventory SessionInventory =>
-        inventory is PlayerInventory playerInventory && playerInventory.IsSessionInventory ? playerInventory : null;
+    private PlayerInventory PlayerBag => inventory as PlayerInventory;
 
     public ItemEquipmentProfile Equipped { get; private set; }
     public IReadOnlyList<ItemEquipmentProfile> Profiles => profiles ?? Array.Empty<ItemEquipmentProfile>();
@@ -29,7 +31,16 @@ public sealed class ItemEquipment : MonoBehaviour
     private void Awake()
     {
         audioSource = GetComponent<AudioSource>();
+        // Player footsteps should stay audible regardless of camera distance.
+        audioSource.spatialBlend = 0f;
         SettingsAudioGain.Bind(audioSource, SettingsAudioChannel.Sfx);
+        tileSteps = new AudioClip[8];
+        grassSteps = new AudioClip[8];
+        for (int i = 0; i < tileSteps.Length; i++)
+        {
+            tileSteps[i] = Resources.Load<AudioClip>($"WalkSfx/Footsteps_Tile_Walk_{i + 1:00}");
+            grassSteps[i] = Resources.Load<AudioClip>($"WalkSfx/Footsteps_Walk_Grass_Mono_{i + 1:00}");
+        }
     }
 
     private void OnEnable()
@@ -46,14 +57,14 @@ public sealed class ItemEquipment : MonoBehaviour
 
     private void BindInventory(IInventory current)
     {
-        var previousSession = SessionInventory;
+        var previousSession = PlayerBag;
         if (previousSession != null)
             previousSession.OnFootwearChanged -= RefreshSessionFootwear;
         else if (inventory != null)
             inventory.OnInventoryChanged -= ValidateEquipment;
 
         inventory = current;
-        var session = SessionInventory;
+        var session = PlayerBag;
         if (session != null)
         {
             session.OnFootwearChanged += RefreshSessionFootwear;
@@ -62,13 +73,13 @@ public sealed class ItemEquipment : MonoBehaviour
         }
 
         if (inventory != null) inventory.OnInventoryChanged += ValidateEquipment;
-        if (previousSession != null) Unequip();
+        if (previousSession != null) SetEquipment(null);
         else ValidateEquipment();
     }
 
     private void RefreshSessionFootwear()
     {
-        TrySelectProfile(SessionInventory?.EquippedFootwear, out ItemEquipmentProfile profile);
+        TrySelectProfile(PlayerBag?.EquippedFootwear, out ItemEquipmentProfile profile);
         if (Equipped != profile) SetEquipment(profile);
     }
 
@@ -86,13 +97,14 @@ public sealed class ItemEquipment : MonoBehaviour
         if (Equipped != null && !Owns(Equipped.item)) Unequip();
     }
 
-    public bool CanEquip(ItemData item) => TrySelectProfile(item, out _);
+    public bool CanEquip(ItemData item) => TrySelectProfile(item, out _) &&
+        (PlayerBag != null ? PlayerBag.CanChangeFootwear(item, null) : Owns(item));
+    public bool CanUnequip => Equipped != null && (PlayerBag == null || PlayerBag.CanChangeFootwear(null, null));
 
     private bool TrySelectProfile(ItemData item, out ItemEquipmentProfile selected)
     {
         selected = null;
-        if (!isActiveAndEnabled || item == null || item.category != ItemCategory.Gear ||
-            !Owns(item) || profiles == null) return false;
+        if (!isActiveAndEnabled || item == null || item.category != ItemCategory.Gear || profiles == null) return false;
         ItemEquipmentProfile candidate = null;
         foreach (var profile in profiles)
         {
@@ -107,22 +119,21 @@ public sealed class ItemEquipment : MonoBehaviour
         return true;
     }
 
-    public bool TryEquip(ItemData item)
+    public bool TryEquip(ItemData item, long? placementId = null)
     {
         if (!TrySelectProfile(item, out ItemEquipmentProfile selected)) return false;
-        var session = SessionInventory;
-        if (session != null)
-            session.SetEquippedFootwear(item);
-        else if (Equipped != selected)
+        if (PlayerBag != null) return PlayerBag.TryChangeFootwear(item, placementId);
+        if (!Owns(item)) return false;
+        if (Equipped != selected)
             SetEquipment(selected);
         return true;
     }
 
     public void Unequip()
     {
-        var session = SessionInventory;
+        var session = PlayerBag;
         if (session != null)
-            session.SetEquippedFootwear(null);
+            session.TryChangeFootwear(null, null);
         else if (Equipped != null || footwear != null)
             SetEquipment(null);
     }
@@ -170,9 +181,25 @@ public sealed class ItemEquipment : MonoBehaviour
             travelled = Mathf.Max(0f, travelled - distancePerStep);
             LastNoise = NoiseMultiplier;
             StepsEmitted++;
-            var clip = Equipped != null && Equipped.footstepClip != null ? Equipped.footstepClip : defaultFootstepClip;
-            if (clip != null) audioSource.PlayOneShot(clip, Mathf.Clamp01(NoiseMultiplier));
+            if (StepsEmitted % 2 == 0)
+            {
+                var clip = Equipped != null && Equipped.footstepClip != null ? Equipped.footstepClip : NextDefaultFootstep();
+                if (clip != null) audioSource.PlayOneShot(clip, Mathf.Clamp01(NoiseMultiplier));
+            }
             OnMovementNoise?.Invoke(transform.position, LastNoise);
         }
+    }
+
+    private AudioClip NextDefaultFootstep()
+    {
+        var steps = JumpSounds.UseGrass ? grassSteps : tileSteps;
+        if (steps == null) return defaultFootstepClip;
+        for (int i = 0; i < steps.Length; i++)
+        {
+            var clip = steps[nextTileStep];
+            nextTileStep = (nextTileStep + 1) % steps.Length;
+            if (clip != null) return clip;
+        }
+        return defaultFootstepClip;
     }
 }

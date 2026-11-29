@@ -15,6 +15,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     private const float ControlX = 299f;
     private const float ControlWidth = 519f;
     private const int CustomPreset = 3;
+    private const int ExitTabIndex = 3;
 
     private static readonly Color Paper = new Color32(255, 248, 226, 255);
     private static readonly Color Ink = new Color32(30, 48, 35, 255);
@@ -48,12 +49,14 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     private Slider masterSlider;
     private Slider bgmSlider;
     private Slider sfxSlider;
+    private Slider alertSlider;
     private Slider sensitivitySlider;
     private Slider renderScaleSlider;
     private Slider shadowDistanceSlider;
     private Text masterValue;
     private Text bgmValue;
     private Text sfxValue;
+    private Text alertValue;
     private Text sensitivityValue;
     private Text renderScaleValue;
     private Text shadowDistanceValue;
@@ -68,6 +71,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     private Button applyButton;
     private Button saveButton;
     private Button closeButton;
+    private Button returnToTitleButton;
     private Text actionStatus;
     private int shownGraphicsPreset;
     private readonly List<Vector2Int> resolutions = new List<Vector2Int>();
@@ -75,6 +79,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     public event Action<float> MasterVolumeChanged;
     public event Action<float> BgmVolumeChanged;
     public event Action<float> SfxVolumeChanged;
+    public event Action<float> AlertVolumeChanged;
     public event Action<float> MouseSensitivityChanged;
     public event Action<FullScreenMode> ScreenModeChanged;
     public event Action<Vector2Int> ResolutionChanged;
@@ -90,6 +95,8 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     public event Action ApplyRequested;
     public event Action SaveRequested;
     public event Action CloseRequested;
+    public event Action ReturnToTitleRequested;
+    public event Action QuitRequested;
 
     public void Show()
     {
@@ -148,10 +155,17 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         vSyncSwitch.Show(vSync);
     }
 
-    public void RefreshSound(bool muted)
+    public void RefreshSound(bool muted, float alertVolume)
     {
         EnsureBuilt();
         muteSwitch.Show(muted);
+        ShowSlider(alertSlider, alertValue, alertVolume, Percent);
+    }
+
+    public void RefreshExit(bool canReturnToTitle)
+    {
+        EnsureBuilt();
+        returnToTitleButton.interactable = canReturnToTitle;
     }
 
     public void RefreshActions(bool canApply, bool canSave, string status)
@@ -202,16 +216,17 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         Surface(card, Paper);
         Label("Title", card, "환경설정", 36, 31, 22, 420, 52).fontStyle = FontStyle.Bold;
 
-        pages = new RectTransform[3];
+        string[] tabNames = { "Graphics", "Sound", "Controls", "Exit" };
+        string[] tabCaptions = { "그래픽", "사운드", "조작", "타이틀로 돌아가기" };
+        pages = new RectTransform[tabNames.Length];
         tabs = new Button[pages.Length];
         tabLabels = new Text[pages.Length];
-        string[] tabNames = { "Graphics", "Sound", "Controls" };
-        string[] tabCaptions = { "그래픽", "사운드", "조작" };
         for (int index = 0; index < pages.Length; index++)
         {
             int pageIndex = index;
+            float tabWidth = index == ExitTabIndex ? 216f : 178f;
             tabs[index] = ButtonAt(card, tabNames[index] + " Tab", tabCaptions[index], 32f + index * 190f,
-                85f, 178f, 44f, Mint, Ink, out tabLabels[index]);
+                85f, tabWidth, 44f, Mint, Ink, out tabLabels[index]);
             tabs[index].onClick.AddListener(() => SelectTab(pageIndex));
             pages[index] = Rect(tabNames[index] + " Page", card, 32f, 149f, ContentWidth, 423f);
         }
@@ -219,6 +234,8 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         BuildGraphics(pages[0]);
         BuildSound(pages[1]);
         BuildControls(pages[2]);
+        tabs[ExitTabIndex].gameObject.name = "ExitTab";
+        BuildExit(pages[ExitTabIndex]);
         SelectTab(0);
         actionStatus = Label("Actions Status", card, "", 18, 32f, 570f, ContentWidth, 34f);
         Surface(Rect("Footer Rule", card, 32f, 610f, ContentWidth, 2f), Edge, false);
@@ -282,12 +299,29 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
             value => BgmVolumeChanged?.Invoke(value), out bgmValue);
         sfxSlider = SliderRow(page, 3, "Sfx", "효과음 볼륨", 0f, 1f, Percent,
             value => SfxVolumeChanged?.Invoke(value), out sfxValue);
+        alertSlider = SliderRow(page, 4, "Alert", "알림 볼륨", 0f, 1f, Percent,
+            value => AlertVolumeChanged?.Invoke(value), out alertValue);
     }
 
     private void BuildControls(Transform page)
     {
         sensitivitySlider = SliderRow(page, 0, "Mouse sensitivity", "마우스 감도", .25f, 2f, Multiplier,
             value => MouseSensitivityChanged?.Invoke(value), out sensitivityValue);
+    }
+
+    private void BuildExit(Transform page)
+    {
+        const float buttonWidth = 344f;
+        const float buttonHeight = 58f;
+        const float buttonX = (ContentWidth - buttonWidth) / 2f;
+        returnToTitleButton = ButtonAt(page, "ReturnToTitle", "타이틀로 돌아가기", buttonX, 56f,
+            buttonWidth, buttonHeight, Leaf, Paper, out _);
+        var quitButton = ButtonAt(page, "QuitGame", "게임 종료하기", buttonX, 132f,
+            buttonWidth, buttonHeight, Mint, Ink, out _);
+        returnToTitleButton.gameObject.name = "ReturnToTitle";
+        quitButton.gameObject.name = "QuitGame";
+        returnToTitleButton.onClick.AddListener(() => ReturnToTitleRequested?.Invoke());
+        quitButton.onClick.AddListener(() => QuitRequested?.Invoke());
     }
 
     private void SelectTab(int index)

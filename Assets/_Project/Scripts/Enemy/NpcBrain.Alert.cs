@@ -97,6 +97,8 @@ public sealed partial class NpcBrain
             return false;
 
         if (squirrel != intruder || capture == null) BindSquirrel(intruder);
+        RememberHiddenNoise(noise, Occlusion(transform.position + Vector3.up * 1.6f,
+            noise.Position + Vector3.up * 0.15f));
         lastSeenPosition = noise.Position;
         lastSeenDirection = Vector3.zero;
         lastSeenAt = simTime;
@@ -153,6 +155,7 @@ public sealed partial class NpcBrain
 
         public override void Exit(State<NpcBrain> next)
         {
+            Owner.EndActivityPresentation(bed, false);
             Owner.transform.position = bedside;
             if (bed != null) bed.Occupied = false;
             if (Owner.Target == bed) Owner.Target = null;

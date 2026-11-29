@@ -174,6 +174,11 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
     private void QuitGame()
     {
         if (!CanUseTitle()) return;
+        QuitApplication();
+    }
+
+    internal static void QuitApplication()
+    {
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;
 #else

@@ -4,9 +4,7 @@ using UnityEngine.AI;
 [DisallowMultipleComponent, RequireComponent(typeof(DogPose), typeof(AudioSource))]
 public sealed class DogBrain : MonoBehaviour, IThreatSource
 {
-    private enum Behavior { Sleeping, Idle, Patrol, Notice, Bark, Calm }
-
-    private const float WakeNoiseThreshold = 8f;
+    private enum Behavior { Idle, Patrol, Notice, Bark, Calm }
 
     [SerializeField] private Transform[] patrolSpots;
     [SerializeField] private Transform eyes;
@@ -31,7 +29,6 @@ public sealed class DogBrain : MonoBehaviour, IThreatSource
     private int barks;
     private PlayerController player;
     private CharacterController playerBody;
-    private NpcBrain resident;
     private DogPose pose;
     private AudioSource barkSource;
     private Behavior behavior;
@@ -56,7 +53,6 @@ public sealed class DogBrain : MonoBehaviour, IThreatSource
         barkSource = GetComponent<AudioSource>();
         player = FindFirstObjectByType<PlayerController>();
         if (player != null) playerBody = player.GetComponent<CharacterController>();
-        resident = FindFirstObjectByType<NpcBrain>();
         path = new NavMeshPath();
         idleDirection = transform.forward;
 
@@ -66,7 +62,8 @@ public sealed class DogBrain : MonoBehaviour, IThreatSource
             transform.position = floor;
             floorHeight = floor.y;
         }
-        SetBehavior(Behavior.Sleeping);
+        SetBehavior(Behavior.Idle);
+        until = Time.time;
     }
 
     private void Update()
@@ -75,26 +72,19 @@ public sealed class DogBrain : MonoBehaviour, IThreatSource
         if (house == null || !house.IsBuilt || Time.deltaTime <= 0f) return;
         float now = Time.time;
 
-        if (behavior == Behavior.Sleeping)
-        {
-            if (resident == null || resident.AccumulatedPickupNoise < WakeNoiseThreshold) return;
-            SetBehavior(Behavior.Idle);
-            until = now;
-        }
-
         if (behavior == Behavior.Calm)
         {
             if (now >= until) ResumePatrol();
             return;
         }
 
-        if (CanSeePlayer(house))
+        if (CanSeePlayer())
         {
             Face(playerBody.bounds.center);
             switch (behavior)
             {
                 case Behavior.Notice when now >= until:
-                    behavior = Behavior.Bark;
+                    SetBehavior(Behavior.Bark);
                     barks = 0;
                     Bark(now);
                     break;
@@ -124,8 +114,7 @@ public sealed class DogBrain : MonoBehaviour, IThreatSource
     private void SetBehavior(Behavior next)
     {
         behavior = next;
-        pose.SetPose(next == Behavior.Patrol, next is Behavior.Notice or Behavior.Bark,
-            next == Behavior.Sleeping);
+        pose.SetPose(next == Behavior.Patrol, next is Behavior.Notice or Behavior.Bark, false);
     }
 
     private void ResumePatrol() => SetBehavior(corners != null ? Behavior.Patrol : Behavior.Idle);
@@ -149,10 +138,9 @@ public sealed class DogBrain : MonoBehaviour, IThreatSource
         NoiseBus.Emit(transform.position, barkLoudness, barkInterval, gameObject, NoiseBus.DogBark);
     }
 
-    private bool CanSeePlayer(HouseNavigation house)
+    private bool CanSeePlayer()
     {
-        if (player == null || !player.isActiveAndEnabled || playerBody == null || !playerBody.enabled ||
-            house.RoomAt(player.transform.position)?.Floor != 1) return false;
+        if (player == null || !player.isActiveAndEnabled || playerBody == null || !playerBody.enabled) return false;
 
         Vector3 origin = eyes != null ? eyes.position : transform.position + Vector3.up * 0.55f;
         Bounds body = playerBody.bounds;
