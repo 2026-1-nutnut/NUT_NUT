@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-// 플레이어(캡슐)에 붙인다. XZ 평면에서 가장 가까운 상호작용 지점을 고르고 E를 누르면 Interact()를 호출한다.
+// 플레이어(캡슐)에 붙인다. XZ 평면에서 가장 가까운 상호작용 지점을 고른다.
 // 지점에 verticalRange가 있으면 발 높이가 그 범위 안일 때만 후보가 된다.
 // 물리 트리거 이벤트에 의존하지 않고 transform 위치만 쓴다(나중에 플레이어를 교체해도 그대로 쓸 수 있다).
 public class TownInteractor : MonoBehaviour
@@ -28,9 +28,8 @@ public class TownInteractor : MonoBehaviour
 
         if (locked) return;
 
-        Keyboard keyboard = Keyboard.current;
-        if (keyboard != null && keyboard.eKey.wasPressedThisFrame &&
-            !keyboard.iKey.wasPressedThisFrame && !keyboard.escapeKey.wasPressedThisFrame)
+        if (KeyboardBindings.Pressed(KeyboardAction.Interact) && !KeyboardBindings.Pressed(KeyboardAction.Inventory) &&
+            Keyboard.current?.escapeKey.wasPressedThisFrame != true)
         {
             if (pickupSelected) itemPickup.StartSelectedPickup();
             else current?.Interact();

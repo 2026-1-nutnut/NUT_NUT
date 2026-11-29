@@ -26,6 +26,7 @@ public sealed class InventoryLoadTest_TEMP : MonoBehaviour
 
     private void Update()
     {
+        if (SettingsController.IsOpen) return;
         var keyboard = Keyboard.current;
         if (keyboard != null)
         {

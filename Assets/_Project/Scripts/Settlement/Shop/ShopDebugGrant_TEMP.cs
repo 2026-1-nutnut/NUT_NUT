@@ -10,7 +10,7 @@ public class ShopDebugGrant_TEMP : MonoBehaviour
 
     private void Update()
     {
-        if (Keyboard.current != null && Keyboard.current.gKey.wasPressedThisFrame)
+        if (Keyboard.current != null && Keyboard.current.gKey.wasPressedThisFrame && KeyboardBindings.AllowsDebugShortcut(Key.G))
         {
             Grant();
         }
