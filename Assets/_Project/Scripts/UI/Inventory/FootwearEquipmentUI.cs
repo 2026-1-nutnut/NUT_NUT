@@ -54,13 +54,18 @@ public sealed class FootwearEquipmentUI : MonoBehaviour
     }
     public bool Contains(Vector2 point, Camera camera) => isActiveAndEnabled && dropArea != null &&
         RectTransformUtility.RectangleContainsScreenPoint(dropArea, point, camera);
+    internal bool IsFootwear(ItemData item)
+    {
+        if (equipment == null || item == null) return false;
+        foreach (var profile in equipment.Profiles)
+            if (profile != null && profile.item == item) return true;
+        return false;
+    }
     public bool CanEquip(ItemData item) => equipment != null && equipment.CanEquip(item);
     public string DropMessage(ItemData item)
     {
         if (equipment == null) return "지금은 신발을 착용할 수 없어요";
-        bool shoe = false;
-        foreach (var p in equipment.Profiles) if (p != null && p.item == item) shoe = true;
-        if (!shoe) return "신발 아이템만 놓을 수 있어요";
+        if (!IsFootwear(item)) return "신발 아이템만 놓을 수 있어요";
         return CanEquip(item) ? "놓으면 신발 착용 · 효과 즉시 적용" : "신발을 교체할 공간이 부족해요";
     }
     public bool TryEquip(ItemData item, long? placementId = null)
@@ -100,6 +105,8 @@ public sealed class FootwearEquipmentUI : MonoBehaviour
     }
     private static string EffectText(ItemEquipmentProfile profile)
     {
+        if (profile.footstepClip != null && profile.speedMultiplier > 1f)
+            return $"삑삑 소리\n속도 +{Mathf.RoundToInt((profile.speedMultiplier - 1f) * 100f)}%";
         if (profile.footstepClip != null) return "삑삑 소리";
         if (profile.movementNoiseMultiplier < 1f) return $"소음 −{Mathf.RoundToInt((1f-profile.movementNoiseMultiplier)*100f)}%";
         if (profile.speedMultiplier > 1f) return $"속도 +{Mathf.RoundToInt((profile.speedMultiplier-1f)*100f)}%";

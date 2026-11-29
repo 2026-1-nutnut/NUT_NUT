@@ -106,7 +106,12 @@ public static class ItemWorkshopBuilder_TEMP
                 }
                 profile.item = data;
                 profile.worldPrefab = prefab;
-                profile.speedMultiplier = id == "boots_of_swiftness" ? 1.4f : 1f;
+                profile.speedMultiplier = id switch
+                {
+                    "squeaky_shoes" => 1.7f,
+                    "boots_of_swiftness" => 1.4f,
+                    _ => 1f
+                };
                 profile.movementNoiseMultiplier = id == "quiet_shoes" ? 0.5f : 1f;
                 if (id == "squeaky_shoes") profile.footstepClip = CreateStepClip("Squeak_TEMP", 1100, -1800);
                 EditorUtility.SetDirty(profile);

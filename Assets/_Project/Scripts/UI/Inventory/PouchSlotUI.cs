@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 
-public sealed class PouchSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+public sealed class PouchSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler, IPointerClickHandler
 {
     [SerializeField] private Image background;
     [SerializeField] private Text itemLabel;
@@ -44,6 +44,12 @@ public sealed class PouchSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler
             (DisplayedItem != null ? occupiedColor : emptyColor);
         if (canvasGroup != null) canvasGroup.alpha = 1f;
         if (itemIcon != null) itemIcon.color = new Color(1, 1, 1, draggingOut ? .35f : 1f);
+    }
+
+    public void OnPointerClick(PointerEventData pointer)
+    {
+        if (pointer.button == PointerEventData.InputButton.Right && owner != null)
+            owner.OpenPouchEquipmentMenu(pointer);
     }
 
     public void OnBeginDrag(PointerEventData pointer)
