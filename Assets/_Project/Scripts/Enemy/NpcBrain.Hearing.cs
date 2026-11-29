@@ -29,14 +29,16 @@ public sealed partial class NpcBrain
     private bool runToNoise;
     private bool phaseSearchPending;
     private bool preciseNoise;
+    private bool queuedRaidDecoy;
     private float queuedNoiseAt;
     private float weakNoiseAt = float.NegativeInfinity;
     private float weakNoiseLoudness;
     private Vector3 weakNoisePosition;
     private float listenUntil = float.NegativeInfinity;
     private float soundWarningUntil = float.NegativeInfinity;
-    private bool priorityDistractionActive;
-    private Vector3 priorityDistractionGoal;
+    private bool followingDistraction;
+    private bool interruptedPursuit;
+    private Vector3 distractionGoal;
 
     public float HeardNoise => heard;
     public bool RunsToNoise => runToNoise;
@@ -55,13 +57,15 @@ public sealed partial class NpcBrain
     private void Hear(NoiseEvent e)
     {
         if (Machine?.Current == null || e.Source == gameObject) return;
-        if (priorityDistractionActive)
+        if (followingDistraction)
         {
             RecordPickupNoise(e.PickupAlertPoints);
             return;
         }
         bool scoreOnly = e.Kind == NoiseBus.PickupComplete;
         bool bark = e.Kind == NoiseBus.DogBark;
+        bool raidDecoy = e.Source != null && e.Source.TryGetComponent<RaidUtilityDecoy>(out _);
+        if (raidDecoy && SquirrelTakesPriority(e.Position)) return;
         if (!scoreOnly)
         {
             LastPerceived = 0f;
@@ -165,15 +169,16 @@ public sealed partial class NpcBrain
             return;
         }
         if (hasNoise && simTime - queuedNoiseAt <= 1.25f && perceived < heard) return;
-        QueueNoise(e.Position, perceived, perceived >= runThreshold, precise: bark);
+        QueueNoise(e.Position, perceived, perceived >= runThreshold, precise: bark, raidDecoy: raidDecoy);
     }
 
-    private void QueueNoise(Vector3 position, float perceived, bool run, bool precise = false)
+    private void QueueNoise(Vector3 position, float perceived, bool run, bool precise = false, bool raidDecoy = false)
     {
         heard = perceived;
         runToNoise = run;
         noisePosition = position;
         preciseNoise = precise;
+        queuedRaidDecoy = raidDecoy;
         hasNoise = true;
         newNoise = true;
         queuedNoiseAt = simTime;
@@ -183,6 +188,7 @@ public sealed partial class NpcBrain
     {
         heard = 0f;
         hasNoise = false;
+        queuedRaidDecoy = false;
         runToNoise = false;
         newNoise = false;
         weakNoiseAt = float.NegativeInfinity;
@@ -262,6 +268,13 @@ public sealed partial class NpcBrain
         var current = Machine.Current;
         if (current is ChaseState || current is HoldState || current is RecoverState) return;
         if (current is DoorState && doorResume == 1 && simTime - lastSeenAt < lostSightDelay) return;
+        if (queuedRaidDecoy && SquirrelTakesPriority(noisePosition))
+        {
+            ClearInvestigationNoise();
+            if (current is InvestigateState || current is DoorState && doorResume == 3)
+                ResumeDailyLife(keepAwareness: true);
+            return;
+        }
         if (current is InvestigateState) return; // it follows newNoise itself
         if (!phaseSearchPending && simTime - queuedNoiseAt > 2f &&
             !(current is DoorState && doorResume == 3))
@@ -277,20 +290,55 @@ public sealed partial class NpcBrain
         BeginInvestigate();
     }
 
-    private bool TryGetPriorityDistraction(out Vector3 position) =>
-        RaidUtilityDecoy.TryGetPriorityDistraction(this, out position) ||
-        PlacedInteriorItem.TryGetJackDistraction(this, out position);
-
-    private bool TickPriorityDistraction(float dt)
+    internal bool CanHearDistraction(Vector3 position, float loudness)
     {
-        if (TryGetPriorityDistraction(out var position))
+        Vector3 ear = transform.position + Vector3.up * 1.6f;
+        float distance = Vector3.Distance(ear, position);
+        float range = CurrentHearingRange;
+        float threshold = IsSleeping ? Mathf.Max(6f, hearingThreshold) : hearingThreshold;
+        return distance < range && loudness * Falloff(distance, range) * Occlusion(ear, position) >= threshold;
+    }
+
+    private bool TryGetDistraction(out Vector3 position)
+    {
+        bool hasBurst = RaidUtilityDecoy.TryGetDistraction(this, out position);
+        if (!PlacedInteriorItem.TryGetJackDistraction(this, out Vector3 jack)) return hasBurst;
+        if (!hasBurst || (jack - transform.position).sqrMagnitude < (position - transform.position).sqrMagnitude)
+            position = jack;
+        return true;
+    }
+
+    private bool TryGetKnownSquirrelPosition(out Vector3 position)
+    {
+        position = default;
+        if (squirrel == null || !squirrel.isActiveAndEnabled || capture == null || !capture.CanBeCaught) return false;
+        if (seesSquirrel)
         {
-            if (!priorityDistractionActive || priorityDistractionGoal != position)
+            position = squirrel.transform.position;
+            return true;
+        }
+
+        // A briefly lost target is compared at the last sighting, not through obstacles.
+        if (simTime - lastSeenAt >= lostSightDelay ||
+            !(visibility >= .22f || Machine.Current is ChaseState || doorResume == 1 ||
+              followingDistraction && interruptedPursuit)) return false;
+        position = lastSeenPosition;
+        return true;
+    }
+
+    private bool SquirrelTakesPriority(Vector3 distraction) => TryGetKnownSquirrelPosition(out Vector3 known) &&
+        (known - transform.position).sqrMagnitude <= (distraction - transform.position).sqrMagnitude;
+
+    private bool TickDistraction(float dt)
+    {
+        if (Machine.Current is HoldState or RecoverState) return false;
+        if (TryGetDistraction(out var position) && !SquirrelTakesPriority(position))
+        {
+            if (!followingDistraction || distractionGoal != position)
             {
-                priorityDistractionActive = true;
-                priorityDistractionGoal = position;
-                seesSquirrel = false;
-                visibility = 0f;
+                if (!followingDistraction) interruptedPursuit = Machine.Current is ChaseState || doorResume == 1;
+                followingDistraction = true;
+                distractionGoal = position;
                 if (IsSleeping) SetAlertLevel(NpcAlertLevel.Awake);
                 phaseSearchPending = false;
                 QueueNoise(position, Mathf.Max(runThreshold, hearingThreshold), true, precise: true);
@@ -299,10 +347,12 @@ public sealed partial class NpcBrain
             Machine.Tick(dt);
             return true;
         }
-        if (priorityDistractionActive)
+        if (followingDistraction)
         {
-            priorityDistractionActive = false;
-            ResumeDailyLife();
+            bool resumePursuit = interruptedPursuit && TryGetKnownSquirrelPosition(out _);
+            followingDistraction = false;
+            if (resumePursuit) BeginPursuit();
+            else ResumeDailyLife(keepAwareness: true);
         }
         return false;
     }
@@ -382,7 +432,7 @@ public sealed partial class NpcBrain
             o.SetAnimation("LookAround", NpcPosture.Stand);
             lookTime += dt;
             o.LookAround(lookTime, 75f, 1.8f, o.noisePosition - o.transform.position, dt);
-            if (o.priorityDistractionActive || lookTime < o.investigateLookTime) return;
+            if (o.followingDistraction || lookTime < o.investigateLookTime) return;
             o.Note("found nothing, going back");
             o.ResumeDailyLife();
         }

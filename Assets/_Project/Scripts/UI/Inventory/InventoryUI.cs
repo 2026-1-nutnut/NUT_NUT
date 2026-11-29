@@ -11,8 +11,14 @@ public sealed class InventoryUI : MonoBehaviour
 
     public PlayerInventory Inventory => playerInventory != null ? playerInventory : InventoryProvider.Current as PlayerInventory;
 
+    internal RectTransform EquipmentMenuBoundary => designFrame != null ? designFrame :
+        transform.Find("InventoryFrame_TEMP") as RectTransform ?? (RectTransform)transform;
+
     private void OnEnable()
     {
+        if (bagGrid != null)
+            bagGrid.DropBoundary = designFrame != null ? designFrame : transform.Find("InventoryFrame_TEMP") as RectTransform;
+
         var canvas = GetComponentInParent<Canvas>();
         ConfigurePixelCanvas(canvas);
         Canvas.willRenderCanvases += FitToScreen;

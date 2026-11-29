@@ -22,6 +22,7 @@ public sealed class PlacedInteriorItem : MonoBehaviour
     private AudioSource jackSound;
     private AudioClip jackTune;
     private bool jackArmed = true;
+    private bool jackSingleUse;
     private float jackStarted = float.NegativeInfinity;
     private Transform mirrorRotor;
     private LineRenderer[] beams;
@@ -38,6 +39,7 @@ public sealed class PlacedInteriorItem : MonoBehaviour
                 break;
             case "jack_in_the_box":
                 var jack = item.GetComponent<PlacedInteriorItem>() ?? item.gameObject.AddComponent<PlacedInteriorItem>();
+                jack.jackSingleUse = !item.CanBePickedUp;
                 jack.PrepareJack(inRaid);
                 break;
             case "mirror_ball":
@@ -107,21 +109,25 @@ public sealed class PlacedInteriorItem : MonoBehaviour
             SetJackPose(0f);
         }
 
+        if (jackSingleUse && !float.IsNegativeInfinity(jackStarted)) return;
         foreach (var resident in residents)
-            if (IsWithinJackRadius(resident)) return;
+        {
+            if (!IsWithinJackRadius(resident)) continue;
+            if (jackArmed) TriggerJack();
+            return;
+        }
         jackArmed = true;
     }
 
     private bool IsWithinJackRadius(NpcBrain resident) => resident != null && resident.isActiveAndEnabled &&
         (resident.transform.position - transform.position).sqrMagnitude <= JackRadius * JackRadius;
 
-    private void TriggerJack(NpcBrain resident)
+    private void TriggerJack()
     {
         jackArmed = false;
         distracted.Clear();
-        distracted.Add(resident);
-        foreach (var other in residents)
-            if (IsWithinJackRadius(other)) distracted.Add(other);
+        foreach (var resident in residents)
+            if (IsWithinJackRadius(resident)) distracted.Add(resident);
         jackStarted = Time.time;
         if (jackTune == null) jackTune = CreateJackTune();
         jackSound.PlayOneShot(jackTune);
@@ -129,29 +135,17 @@ public sealed class PlacedInteriorItem : MonoBehaviour
 
     internal static bool TryGetJackDistraction(NpcBrain resident, out Vector3 position)
     {
-        PlacedInteriorItem nearest = null;
+        position = default;
         float distance = float.PositiveInfinity;
         foreach (var jack in RaidJacks)
         {
-            if (Time.time - jack.jackStarted < JackDuration && jack.distracted.Contains(resident))
-            {
-                position = jack.transform.position;
-                return true;
-            }
-            if (!jack.jackArmed || !jack.IsWithinJackRadius(resident)) continue;
+            if (Time.time - jack.jackStarted >= JackDuration || !jack.distracted.Contains(resident)) continue;
             float candidate = (jack.transform.position - resident.transform.position).sqrMagnitude;
             if (candidate >= distance) continue;
-            nearest = jack;
             distance = candidate;
+            position = jack.transform.position;
         }
-        if (nearest != null)
-        {
-            nearest.TriggerJack(resident);
-            position = nearest.transform.position;
-            return true;
-        }
-        position = default;
-        return false;
+        return distance < float.PositiveInfinity;
     }
 
     private static AudioClip CreateJackTune()

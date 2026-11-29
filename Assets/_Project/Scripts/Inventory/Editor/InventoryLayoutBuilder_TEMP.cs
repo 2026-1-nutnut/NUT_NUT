@@ -70,7 +70,6 @@ public static class InventoryLayoutBuilder_TEMP
             var leafTwo = ImageAt("LeafTwo", frame, 41, 20, 8, 15, new Color(.50f,.69f,.43f), false);
             leafTwo.transform.localEulerAngles = new Vector3(0,0,30);
             Label("Title", frame, "소지품", 24, 58, 11, 112, 38, Ink);
-            Label("Subtitle", frame, "칸 밖 드래그로 버리기 · R 회전", 16, 192, 18, 368, 26, Muted);
             var close = ButtonAt("Close", frame, "닫기  Esc", 588, 14, 112, 32);
             var toggle = root.GetComponentInChildren<InventoryToggle>(true);
             if (toggle != null) UnityEventTools.AddPersistentListener(close.onClick, toggle.Close);
@@ -82,7 +81,7 @@ public static class InventoryLayoutBuilder_TEMP
             var detailMeta = Label("DetailMeta", details, "마우스를 올려 확인", 16, 104, 72, 216, 24, Muted);
             var detail = Label("ItemDetails", details, "아이템에 마우스를 올려 확인", 16, 16, 104, 304, 88, Ink);
             ImageAt("FeedbackPill", details, 12, 202, 312, 58, new Color(.87f,.93f,.79f));
-            var feedback = Label("DropFeedback", details, "위 슬롯에 놓기 · 장비 착용\n칸 밖에 놓기 · 묶음 버리기", 16, 24, 206, 288, 50, Ink);
+            var feedback = Label("DropFeedback", details, "위 슬롯에 놓기 · 장비 착용\n창 밖에 놓기 · 묶음 버리기", 16, 24, 206, 288, 50, Ink);
             feedback.alignment = TextAnchor.MiddleLeft;
 
             var pocket = (RectTransform)pouch.transform;

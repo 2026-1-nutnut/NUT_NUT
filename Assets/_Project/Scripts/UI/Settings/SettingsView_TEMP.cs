@@ -33,8 +33,11 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         FullScreenMode.Windowed
     };
 
-    private static readonly int[] SampleCounts = { 1, 2, 4, 8 };
-    private static readonly int[] FpsLimits = { -1, 30, 60, 120, 144, 165, 240 };
+    private static readonly string[] KeyboardCaptions =
+    {
+        "앞으로 이동", "뒤로 이동", "왼쪽으로 이동", "오른쪽으로 이동", "점프", "조용히 이동", "상호작용 / 줍기 / 배치",
+        "인벤토리", "아이템 회전", "아이템 사용", "퀵슬롯 1", "퀵슬롯 2", "퀵슬롯 3", "퀵슬롯 4", "퀵슬롯 5"
+    };
 
     private GameObject overlay;
     private Font font;
@@ -51,23 +54,17 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     private Slider sfxSlider;
     private Slider alertSlider;
     private Slider sensitivitySlider;
-    private Slider renderScaleSlider;
-    private Slider shadowDistanceSlider;
     private Text masterValue;
     private Text bgmValue;
     private Text sfxValue;
     private Text alertValue;
     private Text sensitivityValue;
-    private Text renderScaleValue;
-    private Text shadowDistanceValue;
     private Dropdown screenModeDropdown;
     private Dropdown resolutionDropdown;
     private Dropdown graphicsPresetDropdown;
-    private Dropdown antiAliasingDropdown;
-    private Dropdown textureQualityDropdown;
-    private Dropdown frameRateDropdown;
-    private SettingsSwitch vSyncSwitch;
     private SettingsSwitch muteSwitch;
+    private readonly Text[] keyLabels = new Text[KeyboardBindings.ActionCount];
+    private readonly Button[] keyButtons = new Button[KeyboardBindings.ActionCount];
     private Button applyButton;
     private Button saveButton;
     private Button closeButton;
@@ -84,13 +81,8 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     public event Action<FullScreenMode> ScreenModeChanged;
     public event Action<Vector2Int> ResolutionChanged;
     public event Action<int> GraphicsPresetChanged;
-    public event Action<float> RenderScaleChanged;
-    public event Action<float> ShadowDistanceChanged;
-    public event Action<int> AntiAliasingChanged;
-    public event Action<int> TextureQualityChanged;
-    public event Action<bool> VSyncChanged;
-    public event Action<int> FrameRateLimitChanged;
     public event Action<bool> MuteAllChanged;
+    public event Action<KeyboardAction?> KeyBindingRequested;
     public event Action ResetRequested;
     public event Action ApplyRequested;
     public event Action SaveRequested;
@@ -140,19 +132,11 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         resolutionDropdown.SetValueWithoutNotify(resolutionIndex >= 0 ? resolutionIndex : resolutions.IndexOf(current));
     }
 
-    public void RefreshGraphics(int preset, float renderScale, float shadowDistance, int antiAliasing, int textureQuality,
-        bool vSync, int frameRateLimit)
+    public void RefreshGraphics(int preset)
     {
         EnsureBuilt();
         shownGraphicsPreset = Mathf.Clamp(preset, 0, CustomPreset);
         graphicsPresetDropdown.SetValueWithoutNotify(shownGraphicsPreset);
-        ShowSlider(renderScaleSlider, renderScaleValue, renderScale, Percent);
-        ShowSlider(shadowDistanceSlider, shadowDistanceValue, shadowDistance, Meters);
-        antiAliasingDropdown.SetValueWithoutNotify(Mathf.Max(0, Array.IndexOf(SampleCounts, antiAliasing)));
-        textureQualityDropdown.SetValueWithoutNotify(Mathf.Clamp(textureQuality, 0, 2));
-        frameRateDropdown.SetValueWithoutNotify(Mathf.Max(0, Array.IndexOf(FpsLimits, frameRateLimit)));
-        frameRateDropdown.interactable = !vSync;
-        vSyncSwitch.Show(vSync);
     }
 
     public void RefreshSound(bool muted, float alertVolume)
@@ -160,6 +144,19 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         EnsureBuilt();
         muteSwitch.Show(muted);
         ShowSlider(alertSlider, alertValue, alertVolume, Percent);
+    }
+
+    public void RefreshKeyBindings(KeyboardBindings bindings, KeyboardAction? capturing)
+    {
+        EnsureBuilt();
+        for (int i = 0; i < keyLabels.Length; i++)
+        {
+            var action = (KeyboardAction)i;
+            bool waiting = capturing == action;
+            keyLabels[i].text = waiting ? "키 입력 대기" : bindings.Label(action);
+            keyLabels[i].color = waiting ? Paper : Ink;
+            keyButtons[i].targetGraphic.color = waiting ? Leaf : Mint;
+        }
     }
 
     public void RefreshExit(bool canReturnToTitle)
@@ -275,19 +272,6 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
             }
             GraphicsPresetChanged?.Invoke(index);
         });
-        renderScaleSlider = SliderRow(page, 3, "Render Scale", "렌더링 해상도", .5f, 1.5f, Percent,
-            value => RenderScaleChanged?.Invoke(value), out renderScaleValue);
-        shadowDistanceSlider = SliderRow(page, 4, "Shadow Distance", "그림자 거리", 0f, 120f, Meters,
-            value => ShadowDistanceChanged?.Invoke(value), out shadowDistanceValue);
-
-        antiAliasingDropdown = ChoiceRow(page, 5, "Anti Aliasing", "안티앨리어싱", "끄기", "MSAA 2×", "MSAA 4×", "MSAA 8×");
-        antiAliasingDropdown.onValueChanged.AddListener(index => AntiAliasingChanged?.Invoke(SampleCounts[index]));
-        textureQualityDropdown = ChoiceRow(page, 6, "Texture Quality", "텍스처 품질", "높음", "보통", "낮음");
-        textureQualityDropdown.onValueChanged.AddListener(index => TextureQualityChanged?.Invoke(index));
-        vSyncSwitch = SwitchRow(page, 7, "VSync", "수직 동기화", enabled => VSyncChanged?.Invoke(enabled));
-        frameRateDropdown = ChoiceRow(page, 8, "Frame Rate Limit", "최대 프레임", FpsLimits
-            .Select(value => value < 0 ? "제한 없음" : $"{value} FPS").ToArray());
-        frameRateDropdown.onValueChanged.AddListener(index => FrameRateLimitChanged?.Invoke(FpsLimits[index]));
     }
 
     private void BuildSound(Transform page)
@@ -307,6 +291,26 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     {
         sensitivitySlider = SliderRow(page, 0, "Mouse sensitivity", "마우스 감도", .25f, 2f, Multiplier,
             value => MouseSensitivityChanged?.Invoke(value), out sensitivityValue);
+        Label("Keyboard instructions", page, "키를 선택한 뒤 새 키를 누르세요. 이미 쓰는 키는 두 동작의 키를 맞바꿉니다.",
+            18, 16f, 53f, ContentWidth - 32f, 32f);
+
+        const float gap = 12f;
+        const float rowHeight = 40f;
+        float columnWidth = (ContentWidth - gap) * .5f;
+        int firstColumnCount = (int)KeyboardAction.Inventory;
+        for (int i = 0; i < keyLabels.Length; i++)
+        {
+            var action = (KeyboardAction)i;
+            bool rightColumn = i >= firstColumnCount;
+            int rowIndex = rightColumn ? i - firstColumnCount : i;
+            var row = Rect(action + " Row", page, rightColumn ? columnWidth + gap : 0f,
+                90f + rowIndex * rowHeight, columnWidth, rowHeight - 3f);
+            Surface(row, rowIndex % 2 == 0 ? RowA : RowB);
+            Label(action + " Label", row, KeyboardCaptions[i], 19, 13f, 0f, 226f, rowHeight - 3f);
+            keyButtons[i] = ButtonAt(row, action + " Key", "", columnWidth - 167f, 2f, 159f,
+                rowHeight - 7f, Mint, Ink, out keyLabels[i]);
+            keyButtons[i].onClick.AddListener(() => KeyBindingRequested?.Invoke(action));
+        }
     }
 
     private void BuildExit(Transform page)
@@ -326,6 +330,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
 
     private void SelectTab(int index)
     {
+        if (index != 2) KeyBindingRequested?.Invoke(null);
         activeTab = index;
         for (int page = 0; page < pages.Length; page++)
         {
@@ -570,7 +575,6 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
 
     private static string Percent(float value) => $"{Mathf.RoundToInt(value * 100f)}%";
     private static string Multiplier(float value) => $"{value:F2}배";
-    private static string Meters(float value) => $"{Mathf.RoundToInt(value)} m";
 
     private Font ResolveFont()
     {

@@ -1,6 +1,6 @@
 using UnityEngine;
 
-// TEMP: 선택된 상호작용 지점이 있으면 화면 하단 중앙에 "[E] 이름"을 보여준다.
+// TEMP: 선택된 지점의 상호작용 키와 이름을 화면 하단에 보여준다.
 // 가장 단순한 OnGUI 방식이며, 이 컴포넌트를 꺼도 이동·카메라·상호작용은 그대로 동작한다.
 // 기본 폰트에서 한글이 깨질 수 있어 라벨은 영문 기본값을 쓴다. 나중에 교체하거나 지운다.
 public class TownPromptHud_TEMP : MonoBehaviour
@@ -29,6 +29,6 @@ public class TownPromptHud_TEMP : MonoBehaviour
         const float width = 280f;
         const float height = 46f;
         var rect = new Rect((Screen.width - width) * 0.5f, Screen.height - height - 40f, width, height);
-        GUI.Box(rect, $"[E] {interactor.Current.Label}", style);
+        GUI.Box(rect, $"[{KeyboardBindings.Current.Label(KeyboardAction.Interact)}] {interactor.Current.Label}", style);
     }
 }

@@ -9,6 +9,12 @@ public sealed class WorldItem : MonoBehaviour
     private float minimumPickupFeetY = float.NegativeInfinity;
 
     public ItemData Item => item;
+    internal int RemainingUses { get; set; } = -1;
+    internal bool CanBePickedUp { get; set; } = true;
+
+    internal bool TryCollect(IInventory inventory) => CanBePickedUp &&
+        (inventory is PlayerInventory bag && RemainingUses >= 0
+            ? bag.TryAdd(item, RemainingUses) : inventory?.TryAdd(item) == true);
     internal float MinimumPickupFeetY => minimumPickupFeetY;
     internal void RequireStandingHeight(float feetY) => minimumPickupFeetY = feetY;
 

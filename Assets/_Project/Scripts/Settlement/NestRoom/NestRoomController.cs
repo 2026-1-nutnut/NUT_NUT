@@ -80,7 +80,7 @@ public class NestRoomController : MonoBehaviour
         }
 
         Keyboard keyboard = Keyboard.current;
-        if (keyboard != null && keyboard.nKey.wasPressedThisFrame)
+        if (keyboard != null && keyboard.nKey.wasPressedThisFrame && KeyboardBindings.AllowsDebugShortcut(Key.N))
         {
             if (insideNest)
             {

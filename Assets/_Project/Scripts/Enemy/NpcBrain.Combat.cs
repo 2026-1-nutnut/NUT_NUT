@@ -94,12 +94,12 @@ public sealed partial class NpcBrain
     }
 
     private bool CanCatchSquirrel() => !IsSleeping && capture != null && capture.CanBeCaught &&
-        Machine.Current is not HoldState && OccupiedUtilityBox is not { IsOpenForGrab: false } &&
-        !TryGetPriorityDistraction(out _);
+        Machine.Current is not HoldState && OccupiedUtilityBox is not { IsOpenForGrab: false };
 
     private bool CompleteCatch()
     {
         if (!CanCatchSquirrel() || !capture.TryCatch(this)) return false;
+        followingDistraction = false;
         ReleaseActivity();
         Machine.ChangeState<HoldState>();
         RaiseCaught();
@@ -136,7 +136,11 @@ public sealed partial class NpcBrain
     {
         if (squirrel == null)
             squirrel = FindFirstObjectByType<PlayerController>();
-        if (squirrel == null || !squirrel.isActiveAndEnabled) return;
+        if (squirrel == null || !squirrel.isActiveAndEnabled)
+        {
+            seesSquirrel = false;
+            return;
+        }
         if (capture == null) BindSquirrel(squirrel);
         TrackSquirrel(dt);
 
@@ -164,19 +168,19 @@ public sealed partial class NpcBrain
             float gain = sightGain;
             if (simTime < calmUntil) gain *= 0.5f;
             visibility = Mathf.MoveTowards(visibility, 1f, dt * gain / time);
-            // Half-noticed and in front of him: he stops and turns to look first (a warning for the player).
-            // Never spins round for something only "felt" behind him.
-            if (visibility < 1f && !sightByProximity && Posture == NpcPosture.Stand && !(Machine.Current is DoorState) &&
-                !(Machine.Current is ChaseState) && !(Machine.Current is HoldState))
-                FacePoint(SquirrelPosition, dt);
         }
         else visibility = Mathf.MoveTowards(visibility, 0f, dt / 1.2f);
 
         if (visibility < 0.12f) visualNoticeShown = false;
-        if (Machine.Current is HoldState || Machine.Current is RecoverState)
-            return;
-        if (!seesSquirrel || Machine.Current is ChaseState ||
+    }
+
+    private void ReactToSquirrel(float dt)
+    {
+        if (!seesSquirrel || Machine.Current is HoldState or RecoverState or ChaseState ||
             (Machine.Current is DoorState && doorResume == 1)) return;
+        // A glance warns the player before a chase. Feeling movement from behind does not turn him.
+        if (visibility < 1f && !sightByProximity && Posture == NpcPosture.Stand && Machine.Current is not DoorState)
+            FacePoint(SquirrelPosition, dt);
         if (!visualNoticeShown && visibility >= 0.22f)
         {
             visualNoticeShown = true;
@@ -308,11 +312,14 @@ public sealed partial class NpcBrain
     }
 
     // Lost the squirrel (or dealt with it): go back to what he was doing; Think if that is no longer possible.
-    private void ResumeDailyLife()
+    private void ResumeDailyLife(bool keepAwareness = false)
     {
-        visibility = 0f;
-        visualNoticeShown = false;
-        lastSeenDirection = Vector3.zero;
+        if (!keepAwareness)
+        {
+            visibility = 0f;
+            visualNoticeShown = false;
+            lastSeenDirection = Vector3.zero;
+        }
         doorResume = 0;
         if (!phaseSearchPending) ClearInvestigationNoise();
         var spot = WantsToSleep ? startingBed : interruptedSpot;

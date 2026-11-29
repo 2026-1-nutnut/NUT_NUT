@@ -8,7 +8,7 @@ public sealed class RaidUtilityItems : MonoBehaviour
 {
     internal static RaidUtilityItems Current { get; private set; }
     internal string LastUseFailure => message;
-    private const string PracticeScenePath = "Assets/_Project/Scenes/Sandbox/Sandbox_HouseRaid_Backup.unity";
+    internal const string PracticeScenePath = "Assets/_Project/Scenes/Sandbox/Sandbox_HouseRaid_Backup.unity";
     private RaidUtilityHideBox activeBox;
     private bool practiceLayout;
     private PlayerController player;
@@ -31,6 +31,7 @@ public sealed class RaidUtilityItems : MonoBehaviour
     {
         new(-.7f, 0f, 1.2f), new(-4.7f, 0f, -.95f), new(5f, 0f, -1f)
     };
+    private static readonly Vector3 PracticeSupplyOrigin = new(2.6f, 0f, 0f);
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Register()
@@ -81,6 +82,8 @@ public sealed class RaidUtilityItems : MonoBehaviour
             !ReferenceEquals(inventory, InventoryProvider.Current) || placement.Count != 1)
             return Fail("지금은 아이템을 사용할 수 없어요.");
         bool hideBox = item.kind == RaidUtilityItemData.UtilityKind.HideBox;
+        if (!inventory.TryGetPlacement(placement.Id, out var current) || !current.Equals(placement) || current.Item != item)
+            return Fail("아이템 상태가 바뀌었어요.");
         if (item.model == null || (!hideBox && !inventory.CanDiscardPlacement(placement.Id)))
             return Fail("아이템을 사용할 수 없어요.");
         if (GetOccupiedBox(player) != null)
@@ -113,6 +116,12 @@ public sealed class RaidUtilityItems : MonoBehaviour
             {
                 Destroy(device);
                 return Fail("상자에 들어갈 수 없어요.");
+            }
+            if (placement.RemainingUses >= 0 && !inventory.TrySpendUse(placement.Id))
+            {
+                box.TryExit();
+                Destroy(device);
+                return Fail("사용할 수 있는 상자가 없어요.");
             }
             activeBox = box;
             inventory.StartHideBoxCooldown(item.reuseCooldown);
@@ -174,12 +183,13 @@ public sealed class RaidUtilityItems : MonoBehaviour
     private void PlaceAvailableSupplies()
     {
         var supplies = Resources.LoadAll<RaidUtilityItemData>("RaidUtilities");
+        var rooms = FindObjectsByType<RoomZone>(FindObjectsSortMode.None);
         Array.Sort(supplies, (left, right) => left.kind.CompareTo(right.kind));
         Vector3 forward = Vector3.ProjectOnPlane(player.transform.forward, Vector3.up).normalized;
         if (forward == Vector3.zero) forward = Vector3.forward;
         Vector3 right = Vector3.Cross(Vector3.up, forward);
         Quaternion rotation = Quaternion.LookRotation(forward);
-        Vector3 feet = new(player.transform.position.x, body.bounds.min.y, player.transform.position.z);
+        Vector3 feet = PracticeSupplyOrigin;
         for (int i = 0; i < supplies.Length; i++)
         {
             var item = supplies[i];
@@ -191,15 +201,15 @@ public sealed class RaidUtilityItems : MonoBehaviour
                 int placed = 0;
                 foreach (var anchor in PracticeBoxPositions)
                 {
-                    if (!TryGround(anchor, anchor.y, Quaternion.identity, half, out var position)) continue;
+                    if (!TryGround(anchor, anchor.y, Quaternion.identity, half, out var position, rooms)) continue;
                     Instantiate(item.pickup, position, Quaternion.identity, transform).name = item.displayName;
                     placed++;
                 }
                 if (placed > 0) continue;
             }
             Vector3 offset = forward * (.85f + i * .31f) + right * ((i - 1) * .55f);
-            if (TryGround(feet + offset, feet.y, rotation, half, out var point) ||
-                TryPlaceNear(feet + right * (i - 1) * .45f, forward, rotation, half, out point))
+            if (TryGround(feet + offset, feet.y, rotation, half, out var point, rooms) ||
+                TryPlaceNear(feet + right * (i - 1) * .45f, forward, rotation, half, out point, rooms))
                 Instantiate(item.pickup, point, rotation, transform).name = item.displayName + " · 획득";
         }
     }
@@ -216,21 +226,23 @@ public sealed class RaidUtilityItems : MonoBehaviour
             resident.transform.SetPositionAndRotation(floor.position, Quaternion.LookRotation(Vector3.left));
     }
 
-    private bool TryPlaceNear(Vector3 feet, Vector3 forward, Quaternion rotation, Vector3 half, out Vector3 position)
+    private bool TryPlaceNear(Vector3 feet, Vector3 forward, Quaternion rotation, Vector3 half, out Vector3 position,
+        RoomZone[] indoorRooms = null)
     {
         Vector3 right = Vector3.Cross(Vector3.up, forward);
         foreach (var offset in GroundOffsets)
         {
             Vector3 candidate = feet + right * offset.x + forward * offset.y;
-            if (TryGround(candidate, feet.y, rotation, half, out position) &&
-                !BlockedBetween(body.bounds.center, position + Vector3.up * half.y, player.transform))
+            if (TryGround(candidate, feet.y, rotation, half, out position, indoorRooms) &&
+                (indoorRooms != null || !BlockedBetween(body.bounds.center, position + Vector3.up * half.y, player.transform)))
                 return true;
         }
         position = default;
         return false;
     }
 
-    private bool TryGround(Vector3 point, float feetY, Quaternion rotation, Vector3 half, out Vector3 position)
+    private bool TryGround(Vector3 point, float feetY, Quaternion rotation, Vector3 half, out Vector3 position,
+        RoomZone[] indoorRooms = null)
     {
         position = default;
         if (!Physics.Raycast(point + Vector3.up * .5f, Vector3.down, out var ground, 1.2f,
@@ -239,10 +251,22 @@ public sealed class RaidUtilityItems : MonoBehaviour
             Mathf.Abs(ground.point.y - feetY) > .48f)
             return false;
         position = ground.point + Vector3.up * .035f;
+        if (indoorRooms != null && !IsInsideHouse(position, rotation, half, indoorRooms)) return false;
         foreach (var overlap in Physics.OverlapBox(position + Vector3.up * (half.y + .022f), half,
                      rotation, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
             if (!overlap.isTrigger || overlap.GetComponentInParent<WorldItem>() != null) return false;
         return true;
+    }
+
+    private bool IsInsideHouse(Vector3 position, Quaternion rotation, Vector3 half, RoomZone[] rooms)
+    {
+        Vector3 side = rotation * (Vector3.right * half.x);
+        Vector3 depth = rotation * (Vector3.forward * half.z);
+        foreach (var room in rooms)
+            if (room.gameObject.scene == gameObject.scene && room.Contains(position + side + depth) &&
+                room.Contains(position + side - depth) && room.Contains(position - side + depth) &&
+                room.Contains(position - side - depth)) return true;
+        return false;
     }
 
     internal static bool BlockedBetween(Vector3 from, Vector3 to, Transform ignore, Transform alsoIgnore = null)
@@ -270,7 +294,11 @@ public sealed class RaidUtilityItems : MonoBehaviour
         if (string.IsNullOrEmpty(text) && CanInteract())
         {
             var occupied = GetOccupiedBox(player);
-            if (occupied != null) text = occupied.OpenedByResident ? "들켰어요 · [E] 상자에서 나오기" : "[E] 상자에서 나오기";
+            if (occupied != null)
+            {
+                string exit = $"[{KeyboardBindings.Current.Label(KeyboardAction.Interact)}] 상자에서 나오기";
+                text = occupied.OpenedByResident ? $"들켰어요 · {exit}" : exit;
+            }
         }
         if (string.IsNullOrEmpty(text)) return;
         if (promptStyle == null)

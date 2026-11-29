@@ -16,6 +16,8 @@ public class RaidSignpostController : MonoBehaviour
     [SerializeField] private TownInteractable signpostPoint;
     [Tooltip("상점이 열리면 이정표를 닫아 두 화면이 동시에 열리지 않게 한다(선택).")]
     [SerializeField] private ShopController shop;
+    [Tooltip("켜면 밤(EveningSort)에는 E로 말을 걸어도 이정표 UI를 열지 않는다. 밤 대사는 같은 지점의 RentTalk_TEMP(onlyAtNight)가 띄운다.")]
+    [SerializeField] private bool blockAtNight = true;
 
     [Header("문구")]
     [SerializeField] private string difficultyPrefix = "난이도 ";
@@ -128,7 +130,7 @@ public class RaidSignpostController : MonoBehaviour
             return;
         }
 
-        if (debugToggleKey && keyboard.mKey.wasPressedThisFrame)
+        if (debugToggleKey && keyboard.mKey.wasPressedThisFrame && KeyboardBindings.AllowsDebugShortcut(Key.M))
         {
             if (isOpen)
             {
@@ -145,7 +147,15 @@ public class RaidSignpostController : MonoBehaviour
         }
     }
 
-    private void HandleInteracted(TownInteractable _) => Open();
+    private void HandleInteracted(TownInteractable _)
+    {
+        if (blockAtNight && GameManager.Instance != null && GameManager.Instance.CurrentPhase == DayPhase.EveningSort)
+        {
+            return;
+        }
+
+        Open();
+    }
 
     private void HandleZoneClicked(int index)
     {
