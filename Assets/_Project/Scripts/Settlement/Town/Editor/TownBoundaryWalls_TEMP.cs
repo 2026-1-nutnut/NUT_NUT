@@ -50,19 +50,32 @@ public static class TownBoundaryWalls_TEMP
             throw new System.InvalidOperationException($"{SceneFileName}을 열고 실행하세요. 현재 씬: {scene.path}");
         }
 
+        // 이름을 바꿔도 찾을 수 있게 BoundaryGizmo_TEMP가 붙은 오브젝트(없으면 RootName 루트)를 기존 경계벽으로 본다.
         GameObject existing = null;
-        foreach (GameObject root in scene.GetRootGameObjects())
+        foreach (BoundaryGizmo_TEMP gizmo in Object.FindObjectsByType<BoundaryGizmo_TEMP>(FindObjectsInactive.Include, FindObjectsSortMode.None))
         {
-            if (root.name == RootName)
+            if (gizmo.gameObject.scene == scene)
             {
-                existing = root;
+                existing = gizmo.gameObject;
                 break;
+            }
+        }
+
+        if (existing == null)
+        {
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                if (root.name == RootName)
+                {
+                    existing = root;
+                    break;
+                }
             }
         }
 
         if (existing != null && confirmOverwrite &&
             !EditorUtility.DisplayDialog("마을 경계벽 다시 만들기",
-                $"기존 {RootName}(벽 {existing.GetComponentsInChildren<BoxCollider>(true).Length}개)를 지우고 다시 만들까요?\n직접 조정한 위치·크기는 사라집니다(Undo로 되돌릴 수 있어요).",
+                $"기존 {existing.name}(벽 {existing.GetComponentsInChildren<BoxCollider>(true).Length}개)를 지우고 다시 만들까요?\n직접 조정한 위치·크기는 사라집니다(Undo로 되돌릴 수 있어요).",
                 "지우고 다시 만들기", "취소"))
         {
             return null;
