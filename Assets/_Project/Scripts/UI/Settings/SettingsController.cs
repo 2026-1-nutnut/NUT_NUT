@@ -17,6 +17,11 @@ public sealed class SettingsController : MonoBehaviour
     private readonly List<NestSleepController> sleepControllers = new List<NestSleepController>();
     private ISettingsView view;
     private SettingsValues draft;
+    private KeyboardBindings draftBindings;
+    private KeyboardAction? capturingKey;
+    private int captureStartedFrame;
+    private EventSystem captureEventSystem;
+    private bool previousNavigationEnabled;
     private GameObject fallbackEventSystem;
     private GameObject previousSelection;
     private bool cachePending = true;
@@ -29,6 +34,7 @@ public sealed class SettingsController : MonoBehaviour
     private bool previousCursorVisible;
 
     public static bool IsOpen => instance != null && instance.isOpen;
+    internal static bool IsCapturingKey => IsOpen && instance.capturingKey.HasValue;
 
     // Explicit UI entry point, with the same modal priority as the Escape shortcut.
     public static bool TryOpen()
@@ -84,13 +90,8 @@ public sealed class SettingsController : MonoBehaviour
         view.ScreenModeChanged += value => { draft.ScreenMode = value; RefreshView(); };
         view.ResolutionChanged += value => { draft.Resolution = value; RefreshView(); };
         view.GraphicsPresetChanged += value => { draft.SetGraphicsPreset(value); RefreshView(); };
-        view.RenderScaleChanged += value => { draft.RenderScale = value; RefreshView(); };
-        view.ShadowDistanceChanged += value => { draft.ShadowDistance = value; RefreshView(); };
-        view.AntiAliasingChanged += value => { draft.AntiAliasing = value; RefreshView(); };
-        view.TextureQualityChanged += value => { draft.TextureQuality = value; RefreshView(); };
-        view.VSyncChanged += value => { draft.VSync = value; RefreshView(); };
-        view.FrameRateLimitChanged += value => { draft.FrameRateLimit = value; RefreshView(); };
         view.MuteAllChanged += value => { draft.MuteAll = value; RefreshView(); };
+        view.KeyBindingRequested += SetKeyCapture;
         view.ResetRequested += ResetDraft;
         view.ApplyRequested += ApplyDraft;
         view.SaveRequested += SaveDraft;
@@ -121,6 +122,7 @@ public sealed class SettingsController : MonoBehaviour
 
     private void Update()
     {
+        if (capturingKey.HasValue) return;
         if (Keyboard.current?.escapeKey.wasPressedThisFrame != true) return;
 
         if (isOpen)
@@ -135,6 +137,7 @@ public sealed class SettingsController : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (capturingKey.HasValue) CaptureKey();
         if (cachePending) CacheSceneReferences();
 
         // Update consumes the previous snapshot. Also respect panels opened
@@ -203,6 +206,7 @@ public sealed class SettingsController : MonoBehaviour
         }
 
         draft = GameSettings.CurrentValues;
+        draftBindings = KeyboardBindings.Current;
         view.Show();
         RefreshView();
     }
@@ -212,6 +216,7 @@ public sealed class SettingsController : MonoBehaviour
         openRequested = false;
         if (!isOpen) return;
 
+        EndKeyCapture();
         isOpen = false;
         Time.timeScale = previousTimeScale;
         Cursor.lockState = previousCursorLock;
@@ -279,43 +284,101 @@ public sealed class SettingsController : MonoBehaviour
 
     private void ResetDraft()
     {
+        EndKeyCapture();
         draft = GameSettings.DefaultValues;
+        draftBindings = KeyboardBindings.Default;
         RefreshView();
+    }
+
+    private void SetKeyCapture(KeyboardAction? action)
+    {
+        if (!isOpen || action == capturingKey) return;
+        EndKeyCapture();
+        capturingKey = action;
+        if (action.HasValue)
+        {
+            captureStartedFrame = Time.frameCount;
+            captureEventSystem = EventSystem.current;
+            if (captureEventSystem != null)
+            {
+                previousNavigationEnabled = captureEventSystem.sendNavigationEvents;
+                captureEventSystem.sendNavigationEvents = false;
+            }
+        }
+        RefreshView(action.HasValue ? "새 키를 누르세요. Esc로 취소할 수 있습니다." : null);
+    }
+
+    private void CaptureKey()
+    {
+        var keyboard = Keyboard.current;
+        if (keyboard == null || Time.frameCount == captureStartedFrame) return;
+        if (keyboard.escapeKey.wasPressedThisFrame)
+        {
+            EndKeyCapture();
+            RefreshView();
+            return;
+        }
+
+        foreach (var key in keyboard.allKeys)
+        {
+            if (!key.wasPressedThisFrame) continue;
+            if (!KeyboardBindings.CanBind(key.keyCode))
+            {
+                RefreshView("이 키는 변경할 수 없습니다. 다른 키를 누르세요.");
+                return;
+            }
+            draftBindings = draftBindings.WithKey(capturingKey.Value, key.keyCode);
+            EndKeyCapture();
+            RefreshView();
+            return;
+        }
+    }
+
+    private void EndKeyCapture()
+    {
+        if (captureEventSystem != null) captureEventSystem.sendNavigationEvents = previousNavigationEnabled;
+        captureEventSystem = null;
+        capturingKey = null;
     }
 
     private void ApplyDraft()
     {
         if (!isOpen) return;
         GameSettings.Apply(draft);
+        KeyboardBindings.Apply(draftBindings);
         draft = GameSettings.CurrentValues;
-        RefreshView(GameSettings.HasUnsavedChanges ? "적용했습니다. 다음 실행에도 유지하려면 저장하세요." : "설정을 적용했습니다.");
+        RefreshView(HasUnsavedChanges ? "적용했습니다. 다음 실행에도 유지하려면 저장하세요." : "설정을 적용했습니다.");
     }
 
     private void SaveDraft()
     {
         if (!isOpen) return;
         GameSettings.Apply(draft);
+        KeyboardBindings.Apply(draftBindings);
+        KeyboardBindings.Save();
         GameSettings.Save();
         draft = GameSettings.CurrentValues;
         RefreshView("설정을 저장했습니다.");
     }
+
+    private static bool HasUnsavedChanges => GameSettings.HasUnsavedChanges || KeyboardBindings.HasUnsavedChanges;
 
     private void RefreshView(string status = null)
     {
         if (!isOpen) return;
         view.Refresh(draft.MasterVolume, draft.BgmVolume, draft.SfxVolume,
             draft.MouseSensitivity, draft.ScreenMode, draft.Resolution);
-        view.RefreshGraphics(draft.GraphicsPreset, draft.RenderScale, draft.ShadowDistance,
-            draft.AntiAliasing, draft.TextureQuality, draft.VSync, draft.FrameRateLimit);
+        view.RefreshGraphics(draft.GraphicsPreset);
         view.RefreshSound(draft.MuteAll, draft.AlertVolume);
+        view.RefreshKeyBindings(draftBindings, capturingKey);
 
         var game = GameManager.Instance;
         view.RefreshExit(game != null && game.CanReturnToTitle);
 
-        bool canApply = !draft.Equals(GameSettings.CurrentValues);
-        bool canSave = canApply || GameSettings.HasUnsavedChanges;
+        bool canApply = !draft.Equals(GameSettings.CurrentValues) || !draftBindings.HasSameKeys(KeyboardBindings.Current);
+        bool canSave = canApply || HasUnsavedChanges;
         if (status == null && canApply) status = "적용할 변경 사항이 있습니다.";
         else if (status == null && canSave) status = "다음 실행에도 유지하려면 저장하세요.";
-        view.RefreshActions(canApply, canSave, status ?? string.Empty);
+        view.RefreshActions(!capturingKey.HasValue && canApply, !capturingKey.HasValue && canSave, status ?? string.Empty);
     }
 }

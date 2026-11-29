@@ -13,6 +13,7 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
 
     [Header("Lives per raid")]
     [SerializeField, Min(1)] private int startingLives = 2;
+    [SerializeField, Min(0.05f)] private float defeatFadeSeconds = .8f;
 
     private PlayerController player;
     private CharacterController character;
@@ -90,6 +91,13 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         character.enabled = false;
         ragdollShape.enabled = false;
         capturesTaken++;
+        if (RemainingLives == 0)
+        {
+            if (extraction == null) extraction = FindFirstObjectByType<RaidExtraction>();
+            if (extraction != null && !extraction.HasFrontDoor)
+                returningToTown = extraction.TryReturnToTown(RaidEndReason.Caught, DiscardBagContents, AllowRecovery,
+                    Mathf.Max(.05f, defeatFadeSeconds));
+        }
         return true;
     }
 
@@ -185,8 +193,6 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         // and repeated references represent multiple items in a stack.
         var items = new List<ItemData>(inventory.GetItems());
         foreach (var item in items) inventory.Remove(item);
-        if (inventory is PlayerInventory bag && bag.TryGetQuickItem(out var held))
-            bag.TryDiscardPlacement(held.Id, out _);
     }
 
     private void OnDisable()

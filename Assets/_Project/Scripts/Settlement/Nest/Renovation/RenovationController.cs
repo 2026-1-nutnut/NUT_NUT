@@ -168,7 +168,7 @@ public class RenovationController : MonoBehaviour
             return;
         }
 
-        if (debugToggleKey && keyboard.bKey.wasPressedThisFrame)
+        if (debugToggleKey && keyboard.bKey.wasPressedThisFrame && KeyboardBindings.AllowsDebugShortcut(Key.B))
         {
             if (isOpen)
             {

@@ -130,7 +130,7 @@ public class RaidSignpostController : MonoBehaviour
             return;
         }
 
-        if (debugToggleKey && keyboard.mKey.wasPressedThisFrame)
+        if (debugToggleKey && keyboard.mKey.wasPressedThisFrame && KeyboardBindings.AllowsDebugShortcut(Key.M))
         {
             if (isOpen)
             {

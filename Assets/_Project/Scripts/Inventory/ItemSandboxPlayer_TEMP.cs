@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 [RequireComponent(typeof(CharacterController), typeof(ItemEquipment))]
 public sealed class ItemSandboxPlayer_TEMP : MonoBehaviour
@@ -51,18 +50,14 @@ public sealed class ItemSandboxPlayer_TEMP : MonoBehaviour
         var bag = InventoryProvider.Current as PlayerInventory;
         pickupStatus = bag != null && item != null &&
             (item.iconSize.x > bag.BagWidth || item.iconSize.y > bag.BagHeight) ?
-            "이 아이템은 더 큰 가방이 필요해요." : "가방 공간이 부족해요. I키로 빈 칸을 확인하세요.";
+            "이 아이템은 더 큰 가방이 필요해요." : "가방 공간이 부족해요. 인벤토리에서 빈 칸을 확인하세요.";
     }
 
     private void Update()
     {
         if (TitleMenu_TEMP.IsVisible || SettingsController.IsOpen) return;
-        var keyboard = Keyboard.current;
-        if (keyboard == null) return;
-        Vector3 direction = new Vector3(
-            (keyboard.dKey.isPressed ? 1f : 0f) - (keyboard.aKey.isPressed ? 1f : 0f), 0f,
-            (keyboard.wKey.isPressed ? 1f : 0f) - (keyboard.sKey.isPressed ? 1f : 0f));
-        Move(direction, Time.deltaTime);
+        Vector2 direction = KeyboardBindings.ReadMovement();
+        Move(new Vector3(direction.x, 0f, direction.y), Time.deltaTime);
     }
 
     public void Move(Vector3 direction, float deltaTime)
@@ -83,11 +78,13 @@ public sealed class ItemSandboxPlayer_TEMP : MonoBehaviour
         }
         GUILayout.BeginArea(new Rect(16, 16, 260, Mathf.Min(Screen.height - 32, 340)), GUI.skin.box);
         GUILayout.Label("아이템 실험실", labelStyle);
-        GUILayout.Label("WASD 이동 · E 길게 눌러 줍기 (0.5~5초)\nI 인벤토리 · 휠 확대/축소", labelStyle);
+        var keys = KeyboardBindings.Current;
+        string interact = keys.Label(KeyboardAction.Interact);
+        GUILayout.Label($"[{interact}] 길게 눌러 줍기\n[{keys.Label(KeyboardAction.Inventory)}] 인벤토리 · 휠 확대/축소", labelStyle);
         GUILayout.Label($"속도 {CurrentSpeed:F1} · 소음 배율 {equipment.NoiseMultiplier:F1}", labelStyle);
         GUILayout.Label("착용 · " + (equipment.Equipped != null ? equipment.Equipped.item.displayName : "없음"), labelStyle);
         if (interactor.Target != null && GetComponent<ItemPickupFeedback>() == null)
-            GUILayout.Label($"[E] 길게 눌러 {interactor.Target.Item.displayName} 줍기", labelStyle);
+            GUILayout.Label($"[{interact}] 길게 눌러 {interactor.Target.Item.displayName} 줍기", labelStyle);
         if (!string.IsNullOrEmpty(pickupStatus)) GUILayout.Label(pickupStatus, labelStyle);
         var inventory = InventoryProvider.Current;
         if (inventory != null)

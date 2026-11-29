@@ -2,7 +2,8 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 
-public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler, IPointerEnterHandler, IPointerExitHandler
+public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler, IPointerEnterHandler,
+    IPointerExitHandler, IPointerClickHandler
 {
     [SerializeField] private Image background;
     [SerializeField] private Text itemLabel;
@@ -19,6 +20,7 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     private Canvas floatingCanvas;
     private GraphicRaycaster floatingRaycaster;
     private Text stackLabel;
+    private Text remainingUsesLabel;
     private RectTransform stackBadge;
     private InventoryCooldownRing cooldownRing;
     private Material regularIconMaterial;
@@ -112,6 +114,12 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
         SetFloating(false);
     }
 
+    public void OnPointerClick(PointerEventData pointer)
+    {
+        if (pointer.button == PointerEventData.InputButton.Right && owner != null)
+            owner.OpenEquipmentMenu(PlacementId, pointer);
+    }
+
     public void OnBeginDrag(PointerEventData eventData)
     {
         if (eventData.button == PointerEventData.InputButton.Left && owner != null)
@@ -131,6 +139,7 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     public void Show(ItemData item)
     {
         SetCooldownVisible(false);
+        ShowRemainingUses(-1);
         Item = item;
         SetHover(false);
         if (cellFrame != null) cellFrame.SetActive(false);
@@ -154,6 +163,47 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
             footprintLabel.enabled = item != null;
         }
         ShowStackCount(1);
+    }
+
+    internal void ShowRemainingUses(int remaining) => remainingUsesLabel = UpdateUsesBadge(remainingUsesLabel,
+        transform, itemLabel != null ? itemLabel.font : null, remaining);
+
+    internal static Text UpdateUsesBadge(Text label, Transform parent, Font font, int remaining)
+    {
+        if (label == null && remaining > 0)
+        {
+            label = new GameObject("Remaining Uses", typeof(RectTransform), typeof(Text), typeof(Outline)).GetComponent<Text>();
+            label.transform.SetParent(parent, false);
+            var rect = label.rectTransform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one;
+            rect.sizeDelta = new Vector2(24f, 26f);
+            rect.anchoredPosition = new Vector2(-4f, -3f);
+            label.alignment = TextAnchor.MiddleRight;
+            label.font = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            label.fontSize = 17;
+            label.fontStyle = FontStyle.Bold;
+            label.verticalOverflow = VerticalWrapMode.Overflow;
+            label.color = Color.white;
+            label.raycastTarget = false;
+            var outline = label.GetComponent<Outline>();
+            outline.effectColor = InventoryTheme.Ink;
+            outline.effectDistance = new Vector2(1f, -1f);
+        }
+        if (label != null)
+        {
+            label.gameObject.SetActive(remaining > 0);
+            label.text = remaining > 0 ? remaining.ToString() : string.Empty;
+            label.transform.SetAsLastSibling();
+        }
+        return label;
+    }
+
+    internal void ShowQuickSelection(bool isSelected)
+    {
+        if (background == null) return;
+        background.color = isSelected ? new Color32(255, 207, 97, 255) : InventoryTheme.Card;
+        InventoryTheme.ApplyBorder(background);
+        if (Item != null && DisplayIcon == null && itemLabel != null) itemLabel.enabled = true;
     }
 
     public void ShowStackCount(int count)

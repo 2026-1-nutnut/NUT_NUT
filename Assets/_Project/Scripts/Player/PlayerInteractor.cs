@@ -1,11 +1,13 @@
 using System;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 [DisallowMultipleComponent]
 public sealed class PlayerInteractor : MonoBehaviour
 {
     private const float DefaultPickupWeightScale = 1f;
+    private const float MinimumPickupDuration = 0.5f;
+    private const float HideBoxTapSeconds = 0.24f;
+    private const float DefaultMaximumPickupDuration = 5f;
     private const float DefaultPickupReach = 0.10f;
 
     [SerializeField, Min(0.01f), Tooltip("Radius for finding nearby item colliders.")]
@@ -13,8 +15,10 @@ public sealed class PlayerInteractor : MonoBehaviour
     [SerializeField, Range(0.01f, DefaultPickupReach), Tooltip("Maximum gap between the body and an item in world meters.")]
     private float pickupReach = DefaultPickupReach;
     [SerializeField] private LayerMask itemMask = ~0;
-    [SerializeField, Min(0.01f), Tooltip("Weight at the 2.75-second midpoint. Duration starts at 0.5 seconds and approaches 5 seconds as weight increases.")]
+    [SerializeField, Min(0.01f), Tooltip("Weight at the midpoint between minimum and maximum pickup duration.")]
     private float pickupWeightScale = DefaultPickupWeightScale;
+    [SerializeField, Min(MinimumPickupDuration), Tooltip("Upper limit approached as item weight increases.")]
+    private float maximumPickupDuration = DefaultMaximumPickupDuration;
     [SerializeField, Tooltip("TEMP: show the pickup target without a UI canvas.")]
     private bool showDebugPrompt = true;
     [SerializeField, Tooltip("Let the town interaction controller choose between item pickups and stations.")]
@@ -22,7 +26,6 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     private readonly Collider[] nearbyColliders = new Collider[128];
     private readonly RaycastHit[] pickupObstructions = new RaycastHit[24];
-    private InputAction interactAction;
     private CharacterController character;
     private PlayerController player;
     private PlayerPusher pusher;
@@ -50,26 +53,32 @@ public sealed class PlayerInteractor : MonoBehaviour
         : 0f;
     internal float PickupReach => PickupBodyRadius(PickupBody) + PickupContactGap;
     public float PickupDuration => IsPicking ? pickingDuration :
-        Target != null && Target.Item != null ? CalculatePickupDuration(Target.Item.weight, pickupWeightScale) : 0f;
+        Target != null && Target.Item != null ? CalculateConfiguredPickupDuration(Target.Item.weight) : 0f;
 
     public static float CalculatePickupDuration(float weight) =>
-        CalculatePickupDuration(weight, DefaultPickupWeightScale);
+        CalculatePickupDuration(weight, DefaultPickupWeightScale, DefaultMaximumPickupDuration);
 
-    private static float CalculatePickupDuration(float weight, float weightScale)
+    internal float CalculateConfiguredPickupDuration(float weight) =>
+        CalculatePickupDuration(weight, pickupWeightScale, maximumPickupDuration);
+
+    private static float CalculatePickupDuration(float weight, float weightScale, float maximumDuration)
     {
-        if (float.IsNaN(weight) || weight <= 0f) return 0.5f;
-        if (float.IsPositiveInfinity(weight)) return 5f;
+        if (float.IsNaN(weight) || weight <= 0f) return MinimumPickupDuration;
+        if (float.IsNaN(maximumDuration) || float.IsInfinity(maximumDuration) || maximumDuration < MinimumPickupDuration)
+            maximumDuration = DefaultMaximumPickupDuration;
+        if (float.IsPositiveInfinity(weight)) return maximumDuration;
         if (float.IsNaN(weightScale) || float.IsInfinity(weightScale) || weightScale <= 0f)
             weightScale = DefaultPickupWeightScale;
-        // No finite weight cutoff: t(0)=0.5, t(infinity)=5.
-        // Use double arithmetic to avoid overflow for large finite weights.
-        return (float)(0.5d + 4.5d * ((double)weight / ((double)weight + weightScale)));
+        double fraction = (double)weight / ((double)weight + weightScale);
+        return (float)(MinimumPickupDuration + (maximumDuration - (double)MinimumPickupDuration) * fraction);
     }
 
     public event Action<WorldItem> OnTargetChanged;
     public event Action<float> OnPickupProgress;
     public event Action<ItemData> OnPickedUp;
     public event Action<ItemData, string> OnPickupFailed;
+    private WorldItem pendingHideBox;
+    private float hideBoxPressedAt;
 
     private void Awake()
     {
@@ -83,59 +92,81 @@ public sealed class PlayerInteractor : MonoBehaviour
             gameObject.AddComponent<ItemPickupFeedback>();
     }
 
-    private void OnEnable()
-    {
-        if (interactAction == null)
-        {
-            interactAction = new InputAction("Interact", InputActionType.Button, "<Keyboard>/e");
-            interactAction.canceled += CancelReleasedPickup;
-        }
-        interactAction.Enable();
-        CacheInventoryToggle();
-    }
+    private void OnEnable() => CacheInventoryToggle();
 
     private void OnDisable()
     {
-        interactAction?.Disable();
+        pendingHideBox = null;
         heldPushTarget = null;
         CanShowPushPrompt = false;
         ResetPickup();
         SetTarget(null);
     }
 
-    private void OnDestroy() => interactAction?.Dispose();
-
-    private void CancelReleasedPickup(InputAction.CallbackContext context)
+    private void CancelReleasedPickup()
     {
-        if (IsPicking) ResetPickup();
+        if (IsPicking && KeyboardBindings.Control(KeyboardAction.Interact)?.wasReleasedThisFrame == true)
+            ResetPickup();
     }
 
     private void Update()
     {
         CanShowPushPrompt = false;
         if (externalInput) return;
+        CancelReleasedPickup();
         if (player?.Machine?.Current is PlayerDoorHangState ||
             player?.Machine?.Current is PlayerCapturedState || IsInteractionBlocked())
         {
+            pendingHideBox = null;
             heldPushTarget = null;
             ResetPickup();
             SetTarget(null);
             return;
         }
 
-        // One E press owns a single interaction until the key is released.
-        if (heldPushTarget != null && interactAction.IsPressed())
+        // One press owns a single interaction until the key is released.
+        bool held = KeyboardBindings.Held(KeyboardAction.Interact);
+        bool pressed = KeyboardBindings.Pressed(KeyboardAction.Interact);
+        var raid = RaidUtilityItems.Current;
+        if (raid?.GetOccupiedBox(player) != null)
+        {
+            pendingHideBox = null;
+            ResetPickup();
+            SetTarget(null);
+            if (pressed) raid.TryHandleWorldInteraction(this);
+            return;
+        }
+
+        if (heldPushTarget != null && held)
             return;
         heldPushTarget = null;
 
         var nearbyItem = FindNearestTarget();
+        if (pendingHideBox != null)
+        {
+            var box = pendingHideBox;
+            TrackTarget(nearbyItem);
+            if (box != nearbyItem)
+            {
+                pendingHideBox = null;
+                return;
+            }
+            if (held && Time.time - hideBoxPressedAt < HideBoxTapSeconds) return;
+
+            pendingHideBox = null;
+            if (held) BeginPickup(hideBoxPressedAt);
+            else if (KeyboardBindings.Control(KeyboardAction.Interact)?.wasReleasedThisFrame == true &&
+                     Time.time - hideBoxPressedAt < HideBoxTapSeconds && raid?.TryEnterWorldBox(this, box) == true)
+                SetTarget(null);
+            return;
+        }
         if (IsPicking)
         {
             TrackTarget(nearbyItem);
             return;
         }
 
-        bool pressed = interactAction.WasPressedThisFrame();
+        bool canHideHere = raid != null && RaidUtilityItems.IsWorldHideBox(nearbyItem);
         Pushable pushTarget = null;
         Vector3 pushDirection = default;
         bool canPush = player?.Machine?.Current is PlayerGroundedState && pusher != null &&
@@ -143,18 +174,27 @@ public sealed class PlayerInteractor : MonoBehaviour
         Vector3 origin = character != null ? character.bounds.center : transform.position;
         var door = pressed || canPush ? FindReachableDoor(origin) : null;
         if ((pressed || canPush) && raidExit == null) raidExit = FindFirstObjectByType<RaidExtraction>();
-        bool pushHasPriority = canPush && door == null &&
-            RaidUtilityItems.Current?.GetOccupiedBox(player) == null &&
+        bool pushHasPriority = canPush && !canHideHere && door == null &&
             raidExit?.CanReachClosedFrontDoor(transform.position) != true;
-        CanShowPushPrompt = pushHasPriority && !interactAction.IsPressed();
+        CanShowPushPrompt = pushHasPriority && !held;
         TrackTarget(pushHasPriority ? null : nearbyItem);
 
         if (!pressed ||
-            RaidUtilityItems.Current?.TryHandleWorldInteraction(this, nearbyItem) == true ||
+            raid?.TryHandleWorldInteraction(this) == true ||
             TryOpenDoor(door, origin))
             return;
 
-        if (canPush)
+        if (canHideHere)
+        {
+            if (held)
+            {
+                pendingHideBox = nearbyItem;
+                hideBoxPressedAt = Time.time;
+            }
+            else if (raid.TryEnterWorldBox(this, nearbyItem))
+                SetTarget(null);
+        }
+        else if (canPush)
         {
             heldPushTarget = pushTarget;
             heldPushDirection = pushDirection;
@@ -167,6 +207,7 @@ public sealed class PlayerInteractor : MonoBehaviour
     internal bool SelectNearbyPickup(float nearerThanSquared)
     {
         if (!externalInput || !isActiveAndEnabled) return false;
+        CancelReleasedPickup();
         TrackTarget(nearerThanSquared > 0f && !IsTownPickupBlocked() ? FindNearestTarget(nearerThanSquared) : null);
         return Target != null;
     }
@@ -185,7 +226,7 @@ public sealed class PlayerInteractor : MonoBehaviour
     {
         target = heldPushTarget;
         direction = heldPushDirection;
-        return target != null && target.CanPush && interactAction != null && interactAction.IsPressed() &&
+        return target != null && target.CanPush && KeyboardBindings.Held(KeyboardAction.Interact) &&
                !IsInteractionBlocked();
     }
 
@@ -193,7 +234,7 @@ public sealed class PlayerInteractor : MonoBehaviour
     {
         if (!IsPicking) return;
         // Check the final frame state before advancing or collecting.
-        if (!interactAction.IsPressed())
+        if (!KeyboardBindings.Held(KeyboardAction.Interact))
         {
             ResetPickup();
             return;
@@ -271,7 +312,7 @@ public sealed class PlayerInteractor : MonoBehaviour
                 continue;
 
             WorldItem candidate = candidateCollider.GetComponentInParent<WorldItem>();
-            if (candidate == null || !candidate.isActiveAndEnabled || candidate.Item == null ||
+            if (candidate == null || !candidate.isActiveAndEnabled || !candidate.CanBePickedUp || candidate.Item == null ||
                 candidate.transform.IsChildOf(transform))
                 continue;
 
@@ -360,9 +401,9 @@ public sealed class PlayerInteractor : MonoBehaviour
         return true;
     }
 
-    private void BeginPickup()
+    private void BeginPickup(float heldSince = -1f)
     {
-        if (!interactAction.IsPressed()) return;
+        if (!KeyboardBindings.Held(KeyboardAction.Interact)) return;
         ItemData item = Target.Item;
         IInventory inventory = InventoryProvider.Current;
         if (inventory == null)
@@ -378,8 +419,8 @@ public sealed class PlayerInteractor : MonoBehaviour
 
         pickingTarget = Target;
         pickingItem = item;
-        pickupStartedAt = Time.time;
-        pickingDuration = CalculatePickupDuration(item.weight, pickupWeightScale);
+        pickupStartedAt = heldSince < 0f ? Time.time : heldSince;
+        pickingDuration = CalculateConfiguredPickupDuration(item.weight);
         IsPicking = true;
         if (noiseEmitter != null) noiseEmitter.ResetPickupNoise();
         SetProgress(0f);
@@ -402,7 +443,7 @@ public sealed class PlayerInteractor : MonoBehaviour
             ReportMissingInventory(item);
             return;
         }
-        if (!inventory.TryAdd(item))
+        if (!worldItem.TryCollect(inventory))
         {
             FailPickup(item, "Inventory rejected the item at pickup completion.");
             return;
@@ -471,6 +512,6 @@ public sealed class PlayerInteractor : MonoBehaviour
         if (!showDebugPrompt || GetComponent<ItemPickupFeedback>() != null || Target == null || Target.Item == null)
             return;
         GUI.Box(new Rect(16f, 70f, 440f, 56f),
-            $"TEMP Pickup: {Target.Item.displayName}\nHold E to pick up");
+            $"TEMP Pickup: {Target.Item.displayName}\nHold {KeyboardBindings.Current.Label(KeyboardAction.Interact)} to pick up");
     }
 }

@@ -77,7 +77,7 @@ public sealed class InteriorMusicPlayer : MonoBehaviour
         var keyboard = Keyboard.current;
         if (IsMenuOpen)
         {
-            if (keyboard?.escapeKey.wasPressedThisFrame == true || keyboard?.iKey.wasPressedThisFrame == true ||
+            if (keyboard?.escapeKey.wasPressedThisFrame == true || KeyboardBindings.Pressed(KeyboardAction.Inventory) ||
                 SettingsController.IsOpen || actor == null ||
                 (actor.transform.position - transform.position).sqrMagnitude > 9f)
                 Close();
@@ -85,7 +85,7 @@ public sealed class InteriorMusicPlayer : MonoBehaviour
         }
         if (openMenu != null || actor == null || inventoryToggle == null || inventoryToggle.IsVisible ||
             actor.IsPicking || TownInputLock.IsLocked || SettingsController.IsOpen || DebugPanel_TEMP.BlocksEscape ||
-            keyboard?.eKey.wasPressedThisFrame != true || FindNearby(actor) != this)
+            !KeyboardBindings.Pressed(KeyboardAction.Interact) || FindNearby(actor) != this)
             return;
 
         if (tracks == null)

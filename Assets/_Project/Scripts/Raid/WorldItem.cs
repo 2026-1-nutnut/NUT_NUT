@@ -9,6 +9,39 @@ public sealed class WorldItem : MonoBehaviour
     private float minimumPickupFeetY = float.NegativeInfinity;
 
     public ItemData Item => item;
+    internal int RemainingUses { get; set; } = -1;
+    internal bool CanBePickedUp { get; set; } = true;
+
+    internal bool TryCollect(IInventory inventory)
+    {
+        if (!CanBePickedUp) return false;
+        return inventory switch
+        {
+            PlayerInventory bag => bag.TryAdd(item, RemainingUses, MeasureWorldSize()),
+            GridInventory grid => grid.TryAdd(item, RemainingUses, MeasureWorldSize()),
+            _ => inventory?.TryAdd(item) == true
+        };
+    }
+
+    private Vector3? MeasureWorldSize() =>
+        TryGetModelBounds(gameObject, transform.lossyScale, out var bounds) && IsUsableSize(bounds.size)
+            ? bounds.size : null;
+
+    internal Vector3 ScaleForWorldSize(Vector3? worldSize)
+    {
+        var scale = transform.localScale;
+        if (!worldSize.HasValue || !IsUsableSize(worldSize.Value) ||
+            !TryGetModelBounds(gameObject, scale, out var bounds) || !IsUsableSize(bounds.size))
+            return scale;
+
+        Vector3 desired = worldSize.Value;
+        Vector3 actual = bounds.size;
+        return Vector3.Scale(scale, new Vector3(desired.x / actual.x, desired.y / actual.y, desired.z / actual.z));
+    }
+
+    private static bool IsUsableSize(Vector3 size) =>
+        size.x > .00001f && size.y > .00001f && size.z > .00001f && !float.IsInfinity(size.sqrMagnitude);
+
     internal float MinimumPickupFeetY => minimumPickupFeetY;
     internal void RequireStandingHeight(float feetY) => minimumPickupFeetY = feetY;
 

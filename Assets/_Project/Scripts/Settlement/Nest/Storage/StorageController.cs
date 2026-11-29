@@ -152,7 +152,7 @@ public class StorageController : MonoBehaviour
             return;
         }
 
-        if (debugToggleKey && keyboard.vKey.wasPressedThisFrame)
+        if (debugToggleKey && keyboard.vKey.wasPressedThisFrame && KeyboardBindings.AllowsDebugShortcut(Key.V))
         {
             if (isOpen)
             {

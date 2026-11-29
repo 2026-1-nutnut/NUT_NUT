@@ -248,7 +248,7 @@ public class DebugPanel_TEMP : MonoBehaviour
         Keyboard keyboard = Keyboard.current;
         if (keyboard != null)
         {
-            if (keyboard.f1Key.wasPressedThisFrame)
+            if (keyboard.f1Key.wasPressedThisFrame && !SettingsController.IsCapturingKey)
             {
                 if (isOpen)
                 {

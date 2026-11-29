@@ -4,11 +4,12 @@ using UnityEngine;
 public sealed class RaidUtilityDecoy : MonoBehaviour
 {
     private const float TimerDelay = 20f;
-    private const float AlarmDuration = 3f;
     private const float FireworkDelay = 3f;
-    private const float PriorityDuration = 1f;
+    private const float DistractionDuration = 1f;
+    private const float FireworkLoudness = 26f;
+    private const float AlarmLoudness = 22f;
     private const float TravelSpeed = 5.5f;
-    private static readonly List<RaidUtilityDecoy> PriorityDecoys = new();
+    private static readonly List<RaidUtilityDecoy> ActiveBursts = new();
     private readonly RaycastHit[] travelHits = new RaycastHit[16];
     private RaidUtilityItemData data;
     private NpcBrain[] residents;
@@ -35,7 +36,7 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         direction = forward;
         hand = transform.Find("Hand");
         sound = gameObject.AddComponent<AudioSource>();
-        sound.spatialBlend = 1f;
+        sound.spatialBlend = IsFirework ? .5f : 1f;
         sound.minDistance = 1.6f;
         sound.maxDistance = 24f;
         sound.playOnAwake = false;
@@ -44,6 +45,12 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         {
             CreateSparks();
             if (data.fuse != null) sound.PlayOneShot(data.fuse);
+        }
+        else if (data.fuse != null)
+        {
+            sound.clip = data.fuse;
+            sound.loop = true;
+            sound.Play();
         }
     }
 
@@ -72,11 +79,10 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         else
         {
             float sinceFire = Time.time - firedAt;
-            if (sinceFire >= PriorityDuration) PriorityDecoys.Remove(this);
-            if (!IsFirework && sinceFire >= AlarmDuration && sound.isPlaying) sound.Stop();
-            if (elapsed >= nextPulse && sinceFire < (IsFirework ? .7f : AlarmDuration))
+            if (sinceFire >= DistractionDuration) ActiveBursts.Remove(this);
+            if (elapsed >= nextPulse && (!IsFirework || sinceFire < .7f))
             {
-                Emit(IsFirework ? 18f : 22f, .5f, IsFirework ? "FireworkBurst" : "TimerAlarm");
+                Emit(IsFirework ? 18f : AlarmLoudness, .5f, IsFirework ? "FireworkBurst" : "TimerAlarm");
                 nextPulse = elapsed + .55f;
             }
         }
@@ -105,7 +111,8 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         fired = true;
         firedAt = Time.time;
         burstPosition = transform.position;
-        PriorityDecoys.Add(this);
+        ActiveBursts.Add(this);
+        if (!IsFirework) sound.Stop();
         if (data.report != null)
         {
             if (IsFirework) sound.PlayOneShot(data.report);
@@ -134,27 +141,30 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
             emission.rateOverTime = 8f;
             sparks.Emit(18);
         }
-        Emit(IsFirework ? 26f : 22f, .7f, IsFirework ? "FireworkBurst" : "TimerAlarm");
+        Emit(IsFirework ? FireworkLoudness : AlarmLoudness, .7f, IsFirework ? "FireworkBurst" : "TimerAlarm");
         // Repeat after a simulation tick so a resident who just woke can investigate.
         nextPulse = elapsed + .18f;
-        Destroy(gameObject, IsFirework ? 1.25f : AlarmDuration + .15f);
+        if (IsFirework) Destroy(gameObject, 1.25f);
     }
 
-    internal static bool TryGetPriorityDistraction(NpcBrain resident, out Vector3 position)
+    internal static bool TryGetDistraction(NpcBrain resident, out Vector3 position)
     {
-        for (int i = PriorityDecoys.Count - 1; i >= 0; i--)
-        {
-            var decoy = PriorityDecoys[i];
-            if (decoy == null || Time.time - decoy.firedAt >= PriorityDuration ||
-                System.Array.IndexOf(decoy.residents, resident) < 0) continue;
-            position = decoy.burstPosition;
-            return true;
-        }
         position = default;
-        return false;
+        float closest = float.PositiveInfinity;
+        foreach (var decoy in ActiveBursts)
+        {
+            if (decoy == null || Time.time - decoy.firedAt >= DistractionDuration ||
+                System.Array.IndexOf(decoy.residents, resident) < 0) continue;
+            float distance = (decoy.burstPosition - resident.transform.position).sqrMagnitude;
+            if (distance >= closest || !resident.CanHearDistraction(decoy.burstPosition + Vector3.up * .16f,
+                    decoy.IsFirework ? FireworkLoudness : AlarmLoudness)) continue;
+            closest = distance;
+            position = decoy.burstPosition;
+        }
+        return closest < float.PositiveInfinity;
     }
 
-    private void OnDisable() => PriorityDecoys.Remove(this);
+    private void OnDisable() => ActiveBursts.Remove(this);
 
     private void Emit(float loudness, float duration, string kind)
     {

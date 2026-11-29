@@ -12,8 +12,21 @@ public readonly struct InventoryPlacement
     public Vector2Int Size { get; }
     public bool IsRotated { get; }
     public int Count { get; }
+    public int RemainingUses { get; }
+    private readonly Vector3?[] worldSizes;
 
-    internal InventoryPlacement(long id, ItemData item, Vector2Int position, Vector2Int size, bool isRotated = false, int count = 1)
+    internal Vector3? WorldSizeAt(int index) => worldSizes?[index];
+
+    internal InventoryPlacement(long id, ItemData item, Vector2Int position, Vector2Int size, bool isRotated = false,
+        int count = 1, int remainingUses = -1, Vector3? worldSize = null)
+        : this(id, item, position, size, isRotated, count, remainingUses,
+            worldSize.HasValue ? new Vector3?[count] : null)
+    {
+        if (worldSizes != null) worldSizes[0] = worldSize;
+    }
+
+    private InventoryPlacement(long id, ItemData item, Vector2Int position, Vector2Int size, bool isRotated,
+        int count, int remainingUses, Vector3?[] worldSizes)
     {
         Id = id;
         Item = item;
@@ -21,6 +34,34 @@ public readonly struct InventoryPlacement
         Size = size;
         IsRotated = isRotated;
         Count = count;
+        RemainingUses = remainingUses;
+        this.worldSizes = worldSizes;
+    }
+
+    internal InventoryPlacement At(Vector2Int position, Vector2Int size, bool rotated, long? id = null) =>
+        new InventoryPlacement(id ?? Id, Item, position, size, rotated, Count, RemainingUses, worldSizes);
+
+    internal InventoryPlacement WithUses(int remainingUses) =>
+        new InventoryPlacement(Id, Item, Position, Size, IsRotated, Count, remainingUses, worldSizes);
+
+    // A stack keeps each unit's dimensions in pickup order. Transfers take
+    // units from the end, so the sizes left behind stay in their original order.
+    internal InventoryPlacement WithCount(int count, Vector3? addedSize = null, InventoryPlacement? source = null)
+    {
+        Vector3?[] sizes = null;
+        var sourceSizes = source?.worldSizes;
+        if (worldSizes != null || addedSize.HasValue || sourceSizes != null)
+        {
+            sizes = new Vector3?[count];
+            if (worldSizes != null) Array.Copy(worldSizes, sizes, Math.Min(count, Count));
+            int added = count - Count;
+            if (added > 0)
+            {
+                if (sourceSizes != null) Array.Copy(sourceSizes, sourceSizes.Length - added, sizes, Count, added);
+                else sizes[Count] = addedSize;
+            }
+        }
+        return new InventoryPlacement(Id, Item, Position, Size, IsRotated, count, RemainingUses, sizes);
     }
 }
 
@@ -31,6 +72,7 @@ public sealed class GridInventory : IInventory
     private readonly IReadOnlyList<ItemData> itemView;
     private ItemData pouch;
     private InventoryPlacement? pouchPlacement;
+    private readonly bool practiceRules;
     private long nextPlacementId = 1;
 
     public int BagWidth { get; private set; }
@@ -40,12 +82,13 @@ public sealed class GridInventory : IInventory
     public InventoryPlacement? PouchPlacement => pouchPlacement;
     public event Action OnInventoryChanged;
 
-    public GridInventory(int bagWidth, int bagHeight)
+    public GridInventory(int bagWidth, int bagHeight, bool practiceRules = false)
     {
         BagWidth = Math.Max(1, bagWidth);
         BagHeight = Math.Max(1, bagHeight);
         itemView = items.AsReadOnly();
         Placements = placements.AsReadOnly();
+        this.practiceRules = practiceRules;
     }
 
     public bool CanResizeBag(int width, int height) => CanFitAfterRemoving(null, width, height);
@@ -61,12 +104,15 @@ public sealed class GridInventory : IInventory
 
     public bool CanAdd(ItemData item) => FindOpenStack(item) >= 0 || TryFindPosition(item, out _);
 
-    public bool TryAdd(ItemData item)
+    public bool TryAdd(ItemData item) => TryAdd(item, -1);
+
+    internal bool TryAdd(ItemData item, int remainingUses, Vector3? worldSize = null)
     {
+        if (remainingUses == 0) return false;
         int stack = FindOpenStack(item);
         if (stack >= 0)
         {
-            placements[stack] = WithCount(placements[stack], placements[stack].Count + 1);
+            placements[stack] = placements[stack].WithCount(placements[stack].Count + 1, worldSize);
             items.Add(item);
             OnInventoryChanged?.Invoke();
             return true;
@@ -74,7 +120,8 @@ public sealed class GridInventory : IInventory
         if (!TryFindPosition(item, out Vector2Int position))
             return false;
 
-        placements.Add(new InventoryPlacement(nextPlacementId++, item, position, item.iconSize));
+        placements.Add(new InventoryPlacement(nextPlacementId++, item, position, ItemSize(item),
+            remainingUses: InitialUses(item, remainingUses), worldSize: worldSize));
         items.Add(item);
         OnInventoryChanged?.Invoke();
         return true;
@@ -92,7 +139,7 @@ public sealed class GridInventory : IInventory
 
             items.Remove(item);
             if (placements[i].Count > 1)
-                placements[i] = WithCount(placements[i], placements[i].Count - 1);
+                placements[i] = placements[i].WithCount(placements[i].Count - 1);
             else placements.RemoveAt(i);
             OnInventoryChanged?.Invoke();
             return true;
@@ -150,7 +197,7 @@ public sealed class GridInventory : IInventory
         {
             var bag = returning.Value;
             long id = bag.Id == 0 ? nextPlacementId++ : bag.Id;
-            placements.Add(new InventoryPlacement(id, bag.Item, position, bag.Size, bag.IsRotated, bag.Count));
+            placements.Add(bag.At(position, bag.Size, bag.IsRotated, id));
             for (int i = 0; i < bag.Count; i++) items.Add(bag.Item);
         }
         BagWidth = width;
@@ -228,9 +275,6 @@ public sealed class GridInventory : IInventory
             p.Count < StackLimit(item) && (ignoredIndex < 0 || p.Id != placements[ignoredIndex].Id));
     }
 
-    private static InventoryPlacement WithCount(InventoryPlacement p, int count) =>
-        new InventoryPlacement(p.Id, p.Item, p.Position, p.Size, p.IsRotated, count);
-
     // Placement IDs distinguish separate copies of the same ItemData. Moving
     // never removes/re-adds an item or mutates its shared definition.
     public bool CanMove(long placementId, Vector2Int position, bool rotated)
@@ -254,15 +298,15 @@ public sealed class GridInventory : IInventory
         if (target >= 0)
         {
             int moved = Math.Min(placement.Count, StackLimit(placement.Item) - placements[target].Count);
-            placements[target] = WithCount(placements[target], placements[target].Count + moved);
+            placements[target] = placements[target].WithCount(placements[target].Count + moved, source: placement);
             if (moved == placement.Count) placements.RemoveAt(index);
-            else placements[index] = WithCount(placement, placement.Count - moved);
+            else placements[index] = placement.WithCount(placement.Count - moved);
             OnInventoryChanged?.Invoke();
             return true;
         }
         if (placement.Position == position && placement.IsRotated == rotated) return true;
         Vector2Int size = rotated == placement.IsRotated ? placement.Size : new Vector2Int(placement.Size.y, placement.Size.x);
-        placements[index] = new InventoryPlacement(placement.Id, placement.Item, position, size, rotated, placement.Count);
+        placements[index] = placement.At(position, size, rotated);
         OnInventoryChanged?.Invoke();
         return true;
     }
@@ -273,7 +317,8 @@ public sealed class GridInventory : IInventory
             return false;
 
         pouch = item;
-        pouchPlacement = new InventoryPlacement(nextPlacementId++, item, Vector2Int.zero, item.iconSize);
+        pouchPlacement = new InventoryPlacement(nextPlacementId++, item, Vector2Int.zero, ItemSize(item),
+            remainingUses: InitialUses(item, -1));
         OnInventoryChanged?.Invoke();
         return true;
     }
@@ -290,7 +335,8 @@ public sealed class GridInventory : IInventory
         OnInventoryChanged?.Invoke();
     }
 
-    public bool CanMoveToPouch(long placementId) => ReferenceEquals(pouch, null) && placements.Exists(p => p.Id == placementId);
+    public bool CanMoveToPouch(long placementId) => ReferenceEquals(pouch, null) &&
+        placements.Exists(p => p.Id == placementId);
 
     public bool TryMoveToPouch(long placementId, bool? rotated = null)
     {
@@ -301,8 +347,9 @@ public sealed class GridInventory : IInventory
         Vector2Int size = orientation == placement.IsRotated ? placement.Size : new Vector2Int(placement.Size.y, placement.Size.x);
         pouch = placement.Item;
         pouchPlacement = new InventoryPlacement(placement.Count > 1 ? nextPlacementId++ : placement.Id,
-            placement.Item, Vector2Int.zero, size, orientation);
-        if (placement.Count > 1) placements[index] = WithCount(placement, placement.Count - 1);
+            placement.Item, Vector2Int.zero, size, orientation, remainingUses: placement.RemainingUses,
+            worldSize: placement.WorldSizeAt(placement.Count - 1));
+        if (placement.Count > 1) placements[index] = placement.WithCount(placement.Count - 1);
         else placements.RemoveAt(index);
         items.Remove(placement.Item);
         OnInventoryChanged?.Invoke();
@@ -325,14 +372,33 @@ public sealed class GridInventory : IInventory
         InventoryPlacement placement = pouchPlacement.Value;
         Vector2Int size = rotated == placement.IsRotated ? placement.Size : new Vector2Int(placement.Size.y, placement.Size.x);
         int target = MergeTarget(placement.Item, position);
-        if (target >= 0) placements[target] = WithCount(placements[target], placements[target].Count + 1);
-        else placements.Add(new InventoryPlacement(placement.Id, placement.Item, position, size, rotated));
+        if (target >= 0) placements[target] = placements[target].WithCount(placements[target].Count + 1, source: placement);
+        else placements.Add(placement.At(position, size, rotated));
         items.Add(placement.Item);
         pouch = null;
         pouchPlacement = null;
         OnInventoryChanged?.Invoke();
         return true;
     }
+
+    internal bool TrySpendUse(long id)
+    {
+        if (!TryGetPlacement(id, out var source) || source.RemainingUses < 1) return false;
+        if (source.RemainingUses == 1) return TryRemovePlacement(id, BagWidth, BagHeight, out _);
+        var used = source.WithUses(source.RemainingUses - 1);
+        if (pouchPlacement?.Id == id) pouchPlacement = used;
+        else placements[placements.FindIndex(p => p.Id == id)] = used;
+        OnInventoryChanged?.Invoke();
+        return true;
+    }
+
+    private Vector2Int ItemSize(ItemData item) => item == null ? Vector2Int.zero :
+        practiceRules && item.id == "jack_in_the_box" ? new Vector2Int(2, 3) : item.iconSize;
+
+    private int InitialUses(ItemData item, int remainingUses) =>
+        practiceRules && item is RaidUtilityItemData { kind: RaidUtilityItemData.UtilityKind.HideBox }
+            ? remainingUses < 0 ? RaidUtilityItemData.HideBoxUses : Mathf.Min(RaidUtilityItemData.HideBoxUses, remainingUses)
+            : -1;
 
     public void AddAcorns(int amount)
     {
@@ -362,7 +428,7 @@ public sealed class GridInventory : IInventory
 
     private bool TryFindPosition(ItemData item, out Vector2Int position)
     {
-        return TryFindPosition(item != null ? item.iconSize : Vector2Int.zero, BagWidth, BagHeight, -1, out position);
+        return TryFindPosition(ItemSize(item), BagWidth, BagHeight, -1, out position);
     }
 
     private bool TryFindPosition(Vector2Int size, int width, int height, int ignoredIndex, out Vector2Int position)

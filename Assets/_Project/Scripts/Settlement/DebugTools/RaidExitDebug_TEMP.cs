@@ -28,7 +28,7 @@ public class RaidExitDebug_TEMP : MonoBehaviour
     private void Update()
     {
         Keyboard keyboard = Keyboard.current;
-        if (keyboard != null && keyboard[exitKey].wasPressedThisFrame)
+        if (keyboard != null && keyboard[exitKey].wasPressedThisFrame && KeyboardBindings.AllowsDebugShortcut(exitKey))
         {
             ExitRaid();
         }

@@ -181,7 +181,8 @@ public sealed class ItemEquipment : MonoBehaviour
             travelled = Mathf.Max(0f, travelled - distancePerStep);
             LastNoise = NoiseMultiplier;
             StepsEmitted++;
-            if (StepsEmitted % 2 == 0)
+            int soundInterval = Equipped != null && Equipped.item != null && Equipped.item.id == "squeaky_shoes" ? 4 : 2;
+            if (StepsEmitted % soundInterval == 0)
             {
                 var clip = Equipped != null && Equipped.footstepClip != null ? Equipped.footstepClip : NextDefaultFootstep();
                 if (clip != null) audioSource.PlayOneShot(clip, Mathf.Clamp01(NoiseMultiplier));

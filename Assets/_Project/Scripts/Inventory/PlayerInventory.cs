@@ -10,18 +10,18 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
     [SerializeField, Range(1, MaxUnequippedBagHeight)] private int bagHeight = MaxUnequippedBagHeight;
     [SerializeField] private BagData startingBag;
     [SerializeField] private bool sessionInventory;
+    [SerializeField] private bool practiceInventory;
     private GridInventory inventory;
     private BagData currentBag;
     private InventoryPlacement? equippedBagPlacement;
     private double hideBoxReadyAt;
+    private readonly long[] quickSlotPlacements = new long[QuickSlotCount];
     private int quickSlot = -1;
-    private InventoryPlacement? heldQuickItem;
     private InventoryPlacement? equippedShoe;
 
     internal bool IsSessionInventory => sessionInventory;
     internal float HideBoxCooldownRemaining => Mathf.Max(0f, (float)(hideBoxReadyAt - Time.timeAsDouble));
-    internal int SelectedQuickSlot =>
-        heldQuickItem.HasValue || !TryGetQuickSlotPlacement(quickSlot, out _) ? quickSlot : -1;
+    internal int SelectedQuickSlot => quickSlot;
     internal ItemData EquippedFootwear => equippedShoe?.Item;
     internal event Action OnFootwearChanged;
 
@@ -29,45 +29,39 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
 
     internal void SelectQuickSlot(int slot)
     {
-        if (slot < 0 || slot >= QuickSlotCount || slot >= BagWidth || slot == quickSlot && heldQuickItem.HasValue)
-            return;
-        InventoryPlacement? selected = TryGetQuickSlotPlacement(slot, out var placement) ? placement : null;
-        var previous = heldQuickItem;
-        int previousSlot = quickSlot;
-        heldQuickItem = selected;
-        quickSlot = slot;
-        if ((previous.HasValue || selected.HasValue) &&
-            !Inventory.TryExchangeBagItem(selected?.Id, previous, BagWidth, BagHeight, preferPreviousPosition: true))
-        {
-            heldQuickItem = previous;
-            quickSlot = previousSlot;
-        }
+        if (slot >= 0 && slot < QuickSlotCount) quickSlot = slot;
     }
 
-    internal bool TryGetQuickItem(out InventoryPlacement placement)
-    {
-        placement = heldQuickItem.GetValueOrDefault();
-        return heldQuickItem.HasValue;
-    }
+    internal bool TryGetQuickItem(out InventoryPlacement placement) => TryGetQuickSlotPlacement(quickSlot, out placement);
 
     internal bool TryGetQuickSlotPlacement(int slot, out InventoryPlacement placement)
     {
-        if (slot == quickSlot && TryGetQuickItem(out placement)) return true;
-        if (slot >= 0 && slot < QuickSlotCount && slot < BagWidth)
-        {
-            foreach (var candidate in Placements)
-                if (candidate.Position.y == 0 && candidate.Position.x <= slot &&
-                    slot < candidate.Position.x + candidate.Size.x)
-                {
-                    placement = candidate;
-                    return true;
-                }
-        }
-
         placement = default;
-        return false;
+        return slot >= 0 && slot < QuickSlotCount && quickSlotPlacements[slot] != 0 &&
+            Inventory.TryGetPlacement(quickSlotPlacements[slot], out placement);
     }
 
+    internal bool CanAssignQuickSlot(long placementId, int slot) =>
+        slot >= 0 && slot < QuickSlotCount && Inventory.TryGetPlacement(placementId, out _);
+
+    internal bool TryAssignQuickSlot(long placementId, int slot)
+    {
+        if (!CanAssignQuickSlot(placementId, slot)) return false;
+
+        int previousSlot = Array.IndexOf(quickSlotPlacements, placementId);
+        if (previousSlot >= 0) quickSlotPlacements[previousSlot] = quickSlotPlacements[slot];
+        quickSlotPlacements[slot] = placementId;
+        return true;
+    }
+
+    internal void ClearQuickSlot(int slot) => quickSlotPlacements[slot] = 0;
+
+    private void RemoveMissingQuickSlots()
+    {
+        for (int i = 0; i < quickSlotPlacements.Length; i++)
+            if (quickSlotPlacements[i] != 0 && !inventory.TryGetPlacement(quickSlotPlacements[i], out _))
+                ClearQuickSlot(i);
+    }
     // Older scenes and prefabs serialized a three-row fallback.
     private int UnequippedBagHeight => Mathf.Clamp(bagHeight, 1, MaxUnequippedBagHeight);
 
@@ -80,7 +74,8 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
             {
                 currentBag = startingBag;
                 inventory = new GridInventory(BagData.ColumnCount,
-                    startingBag != null ? startingBag.height : UnequippedBagHeight);
+                    startingBag != null ? startingBag.height : UnequippedBagHeight, practiceInventory);
+                inventory.OnInventoryChanged += RemoveMissingQuickSlots;
                 if (startingBag != null && startingBag.item != null)
                     equippedBagPlacement = new InventoryPlacement(0, startingBag.item, Vector2Int.zero, startingBag.item.iconSize);
             }
@@ -245,7 +240,7 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
         {
 #if UNITY_EDITOR
             // The item room uses a local bag while the town's bag stays in Services.
-            if (gameObject.scene.path == GameManager.DebugItemRoomScenePath &&
+            if ((practiceInventory || gameObject.scene.path == GameManager.DebugItemRoomScenePath) &&
                 InventoryProvider.Current is PlayerInventory { IsSessionInventory: true } session)
                 InventoryProvider.Unregister(session);
 #endif
@@ -282,22 +277,19 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
 
     public bool CanAdd(ItemData item) => Inventory.CanAdd(item);
     public bool TryAdd(ItemData item) => Inventory.TryAdd(item);
+    internal bool TryAdd(ItemData item, int remainingUses, Vector3? worldSize = null) =>
+        Inventory.TryAdd(item, remainingUses, worldSize);
     public bool Remove(ItemData item) => Inventory.Remove(item);
 
     public bool TryGetPlacement(long placementId, out InventoryPlacement placement) =>
-        (TryGetQuickItem(out placement) && placement.Id == placementId) ||
         Inventory.TryGetPlacement(placementId, out placement);
 
     public bool CanDiscardPlacement(long placementId) =>
-        heldQuickItem?.Id == placementId || Inventory.CanRemovePlacement(placementId, BagWidth, BagHeight);
+        Inventory.CanRemovePlacement(placementId, BagWidth, BagHeight);
 
-    public bool TryDiscardPlacement(long placementId, out InventoryPlacement removed)
-    {
-        if (!TryGetQuickItem(out removed) || removed.Id != placementId)
-            return Inventory.TryRemovePlacement(placementId, BagWidth, BagHeight, out removed);
-        heldQuickItem = null;
-        return true;
-    }
+    public bool TryDiscardPlacement(long placementId, out InventoryPlacement removed) =>
+        Inventory.TryRemovePlacement(placementId, BagWidth, BagHeight, out removed);
+    internal bool TrySpendUse(long id) => Inventory.TrySpendUse(id);
 
     public bool CanMove(long placementId, Vector2Int position, bool rotated) => Inventory.CanMove(placementId, position, rotated);
     public bool TryMove(long placementId, Vector2Int position, bool rotated) => Inventory.TryMove(placementId, position, rotated);
