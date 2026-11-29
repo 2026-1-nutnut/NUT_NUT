@@ -172,7 +172,7 @@ public partial class PlayerController : MonoBehaviour
     internal void BeginJump()
     {
         AirborneSpeed = GroundedSpeed;
-        VerticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
+        VerticalVelocity = Mathf.Sqrt(jumpHeight * CarriedWeightEffects.JumpHeight * -2f * gravity);
         if (VerticalVelocity > 0f)
         {
             jumpAwaitingLanding = true;
@@ -323,6 +323,7 @@ public partial class PlayerController : MonoBehaviour
         var activeEquipment = equipment != null && equipment.isActiveAndEnabled ? equipment : null;
         if (applyEquipmentSpeed && activeEquipment != null)
             horizontalVelocity *= activeEquipment.SpeedMultiplier;
+        if (applyEquipmentSpeed) horizontalVelocity *= CarriedWeightEffects.Speed;
         var before = transform.position;
         var flags = character.Move((horizontalVelocity + Vector3.up * verticalMoveVelocity) * deltaTime);
         if (activeEquipment != null)

@@ -1,6 +1,35 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
+// Shared load tuning. Ten weight units reaches the capped effect; equipment bonuses remain separate.
+internal static class CarriedWeightEffects
+{
+    private static float Weight(ItemData item) => item != null && !float.IsNaN(item.weight) &&
+        !float.IsInfinity(item.weight) ? Mathf.Max(0f, item.weight) : 0f;
+
+    internal static float Load
+    {
+        get
+        {
+            var inventory = InventoryProvider.Current;
+            if (inventory == null) return 0f;
+            float total = Weight(inventory.GetPouch());
+            foreach (var item in inventory.GetItems()) total += Weight(item);
+            if (inventory is PlayerInventory player)
+            {
+                total += Weight(player.EquippedFootwear);
+                total += Weight(player.CurrentBag != null ? player.CurrentBag.item : null);
+            }
+            return Mathf.Clamp01(total / 10f);
+        }
+    }
+
+    internal static float Speed => 1f - 0.3f * Load;
+    internal static float JumpHeight => 1f - 0.3f * Load;
+    internal static float Noise => 1f + 0.5f * Load;
+    internal static float AudioVolume => 0.65f + 0.35f * Load;
+}
+
 internal static class JumpSounds
 {
     private static AudioClip[] startClips;
@@ -46,7 +75,7 @@ internal static class JumpSounds
         var profile = equipment != null ? equipment.Equipped : null;
         if (profile != null && profile.item != null && profile.item.id == "squeaky_shoes" && profile.footstepClip != null)
         {
-            if (SoundManager.Instance != null) SoundManager.Instance.PlaySfx(profile.footstepClip);
+            if (SoundManager.Instance != null) SoundManager.Instance.PlaySfx(profile.footstepClip, CarriedWeightEffects.AudioVolume);
             return;
         }
 
@@ -67,6 +96,6 @@ internal static class JumpSounds
         var clip = clips[next];
         next = (next + 1) % clips.Length;
         if (clip != null && SoundManager.Instance != null)
-            SoundManager.Instance.PlaySfx(clip);
+            SoundManager.Instance.PlaySfx(clip, CarriedWeightEffects.AudioVolume);
     }
 }
