@@ -402,6 +402,13 @@ public static class SettlementTerrainGenerator
 
     // ---------------------------------------------------------------- 마을 영역
 
+    // 언덕이 시작되는 마을 평지 영역(건물·상호작용 지점·스폰 위치 + villageMargin). 경계벽 생성(TownBoundaryWalls_TEMP)이 쓴다.
+    internal static Rect VillageFlatRect(SettlementTerrainSettings s, Scene scene)
+    {
+        CollectVillage(s, scene, out Rect raw, out _, out _, out _);
+        return Rect.MinMaxRect(raw.xMin - s.villageMargin, raw.yMin - s.villageMargin, raw.xMax + s.villageMargin, raw.yMax + s.villageMargin);
+    }
+
     private static void CollectVillage(SettlementTerrainSettings s, Scene scene, out Rect rect,
         out List<Bounds> structures, out List<Vector3> points, out int structureCount)
     {
@@ -823,6 +830,9 @@ public static class SettlementTerrainGenerator
             child.gameObject.SetActive(!showTerrain);
         }
 
+        // 로우폴리 충돌체는 메시와 함께 꺼지므로, 원본을 보는 동안에는 Terrain 충돌을 켠다.
+        SetTerrainColliderEnabled(terrain, showTerrain || child == null);
+
         EditorSceneManager.MarkSceneDirty(terrain.gameObject.scene);
         return showTerrain ? "Terrain 원본 보기(브러시 작업용). 끝나면 [로우폴리 메시 다시 만들기]를 누르세요." : "로우폴리 메시 보기";
     }
@@ -852,7 +862,10 @@ public static class SettlementTerrainGenerator
 
             Undo.RecordObject(terrain, "Settlement Terrain");
             terrain.drawHeightmap = true;
-            log.AppendLine("로우폴리 메시 끔: Terrain 바닥을 그대로 보여 줍니다.");
+            SetTerrainColliderEnabled(terrain, true);
+            TerrainData heightData = terrain.terrainData;
+            SnapTreesToHeights(terrain, (x, z) => heightData.GetInterpolatedHeight(x / heightData.size.x, z / heightData.size.z));
+            log.AppendLine("로우폴리 메시 끔: Terrain 바닥·충돌을 그대로 쓰고 나무를 높이맵에 맞춥니다.");
             return;
         }
 
@@ -991,8 +1004,137 @@ public static class SettlementTerrainGenerator
         Undo.RecordObject(terrain, "Settlement Terrain");
         terrain.drawHeightmap = false;
 
+        // 충돌도 보이는 로우폴리 면으로 한다. 높이맵 충돌을 쓰면 면이 각진 만큼(최대 2m 남짓) 캐릭터가 뜨거나 파묻힌다.
+        MeshCollider meshCollider = child.GetComponent<MeshCollider>();
+        if (meshCollider == null)
+        {
+            meshCollider = Undo.AddComponent<MeshCollider>(child);
+        }
+
+        Undo.RecordObject(meshCollider, "Settlement Terrain");
+        meshCollider.sharedMesh = filter.sharedMesh;
+        SetTerrainColliderEnabled(terrain, false);
+
+        // 나무도 로우폴리 면 높이에 맞춰 세우고, 꺼진 TerrainCollider 대신 나무 충돌체를 따로 만든다.
+        int snapped = SnapTreesToHeights(terrain, (x, z) => LowPolyHeightAt(vertices, x, z, data, size));
+        int treeColliders = BuildTreeColliders(terrain, child.transform);
+
         log.AppendLine($"로우폴리 메시: 칸 {cellsX}x{cellsZ} ({cellX:0.##}x{cellZ:0.##}m), 면 {faceCounts[0] + faceCounts[1] + faceCounts[2]}개 " +
-            $"(마을 {faceCounts[0]}, 언덕 {faceCounts[1]}, 경사 {faceCounts[2]}), 꼭짓점 {vertices.Count}. Terrain 바닥 그리기 끔(충돌·나무는 Terrain 유지).");
+            $"(마을 {faceCounts[0]}, 언덕 {faceCounts[1]}, 경사 {faceCounts[2]}), 꼭짓점 {vertices.Count}. Terrain 바닥 그리기·충돌 끔(MeshCollider 사용). " +
+            $"나무 {snapped}그루를 로우폴리 높이에 맞춤, 나무 충돌체 {treeColliders}개.");
+    }
+
+    private const string TreeCollidersName = "TreeColliders";
+
+    private static void SetTerrainColliderEnabled(Terrain terrain, bool enabled)
+    {
+        TerrainCollider terrainCollider = terrain.GetComponent<TerrainCollider>();
+        if (terrainCollider != null && terrainCollider.enabled != enabled)
+        {
+            Undo.RecordObject(terrainCollider, "Settlement Terrain");
+            terrainCollider.enabled = enabled;
+        }
+    }
+
+    // 로우폴리 메시(Terrain 로컬, 면마다 꼭짓점 3개) 위 (x, z)의 높이. 면 밖이면 높이맵 값을 쓴다.
+    private static float LowPolyHeightAt(List<Vector3> vertices, float x, float z, TerrainData data, Vector3 size)
+    {
+        for (int i = 0; i + 2 < vertices.Count; i += 3)
+        {
+            Vector3 a = vertices[i], b = vertices[i + 1], c = vertices[i + 2];
+            if (x < Mathf.Min(a.x, b.x, c.x) - 0.001f || x > Mathf.Max(a.x, b.x, c.x) + 0.001f ||
+                z < Mathf.Min(a.z, b.z, c.z) - 0.001f || z > Mathf.Max(a.z, b.z, c.z) + 0.001f)
+            {
+                continue;
+            }
+
+            float det = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+            if (Mathf.Abs(det) < 1e-6f)
+            {
+                continue;
+            }
+
+            float w1 = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / det;
+            float w2 = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / det;
+            float w3 = 1f - w1 - w2;
+            const float eps = -0.0001f;
+            if (w1 >= eps && w2 >= eps && w3 >= eps)
+            {
+                return w1 * a.y + w2 * b.y + w3 * c.y;
+            }
+        }
+
+        return data.GetInterpolatedHeight(x / size.x, z / size.z);
+    }
+
+    // 나무 높이를 heightAt(Terrain 로컬 x, z → 로컬 높이)에 맞춘다.
+    private static int SnapTreesToHeights(Terrain terrain, System.Func<float, float, float> heightAt)
+    {
+        TerrainData data = terrain.terrainData;
+        Vector3 size = data.size;
+        TreeInstance[] trees = data.treeInstances;
+        for (int i = 0; i < trees.Length; i++)
+        {
+            Vector3 p = trees[i].position;
+            p.y = heightAt(p.x * size.x, p.z * size.z) / size.y;
+            trees[i].position = p;
+        }
+
+        Undo.RecordObject(data, "Settlement Terrain");
+        data.SetTreeInstances(trees, false);
+        EditorUtility.SetDirty(data);
+        return trees.Length;
+    }
+
+    // TerrainCollider를 끄면 나무 충돌도 사라지므로, 나무 프리팹의 충돌체를 나무마다 복사해 parent 아래에 둔다.
+    private static int BuildTreeColliders(Terrain terrain, Transform parent)
+    {
+        Transform old = parent.Find(TreeCollidersName);
+        if (old != null)
+        {
+            Undo.DestroyObjectImmediate(old.gameObject);
+        }
+
+        var root = new GameObject(TreeCollidersName);
+        Undo.RegisterCreatedObjectUndo(root, "Settlement Terrain");
+        root.transform.SetParent(parent, false);
+        root.layer = terrain.gameObject.layer;
+
+        TerrainData data = terrain.terrainData;
+        Vector3 size = data.size;
+        TreePrototype[] prototypes = data.treePrototypes;
+        int count = 0;
+        foreach (TreeInstance tree in data.treeInstances)
+        {
+            if (tree.prototypeIndex < 0 || tree.prototypeIndex >= prototypes.Length || prototypes[tree.prototypeIndex].prefab == null)
+            {
+                continue;
+            }
+
+            GameObject prefab = prototypes[tree.prototypeIndex].prefab;
+            Vector3 position = terrain.transform.position + Vector3.Scale(tree.position, size);
+            Matrix4x4 treeMatrix = Matrix4x4.TRS(position, Quaternion.Euler(0f, tree.rotation * Mathf.Rad2Deg, 0f),
+                new Vector3(tree.widthScale, tree.heightScale, tree.widthScale));
+            foreach (Collider source in prefab.GetComponentsInChildren<Collider>(true))
+            {
+                if (source is TerrainCollider)
+                {
+                    continue;
+                }
+
+                Matrix4x4 m = treeMatrix * prefab.transform.worldToLocalMatrix * source.transform.localToWorldMatrix;
+                var go = new GameObject($"{prefab.name}_{count}");
+                go.layer = root.layer;
+                go.transform.SetParent(root.transform, false);
+                go.transform.SetPositionAndRotation(m.GetColumn(3), m.rotation);
+                go.transform.localScale = m.lossyScale;
+                Collider copy = (Collider)go.AddComponent(source.GetType());
+                EditorUtility.CopySerialized(source, copy);
+                count++;
+            }
+        }
+
+        return count;
     }
 
     // 알파맵 0번 레이어(마을 바닥) 비율. 알파맵이 없으면 0.
