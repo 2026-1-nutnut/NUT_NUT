@@ -99,7 +99,7 @@ public sealed class RaidLootStepRoute : MonoBehaviour
         var rb = step.GetComponent<Rigidbody>();
         foreach (var box in step.GetComponentsInChildren<BoxCollider>())
         {
-            if (!box.enabled || box.isTrigger || box.attachedRigidbody != rb) continue;
+            if (!step.IsSweepShape(box)) continue;
             var half = Vector3.Scale(box.size, Abs(box.transform.lossyScale)) * 0.5f;
             half.y = Mathf.Max(0.002f, half.y - 0.01f);
             foreach (var hit in Physics.BoxCastAll(box.transform.TransformPoint(box.center), half,
