@@ -952,6 +952,9 @@ public static class SettlementTerrainGenerator
         var mesh = new Mesh { name = "Settlement_TerrainLowPoly", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
         mesh.SetVertices(vertices);
         mesh.SetNormals(normals);
+        // Meter-based UVs keep the painted paths aligned when the terrain is resculpted or resized.
+        Vector3 origin = terrain.transform.position;
+        mesh.SetUVs(0, vertices.ConvertAll(v => new Vector2(origin.x + v.x, origin.z + v.z)));
         mesh.subMeshCount = 3;
         for (int i = 0; i < 3; i++)
         {
@@ -1163,7 +1166,11 @@ public static class SettlementTerrainGenerator
             AssetDatabase.CreateAsset(material, path);
         }
 
-        material.SetColor("_BaseColor", color);
+        // Textured materials retain their authored tint; untextured materials use the palette.
+        if (material.GetTexture("_BaseMap") == null)
+        {
+            material.SetColor("_BaseColor", color);
+        }
         material.SetFloat("_Smoothness", 0f);
         material.SetFloat("_Metallic", 0f);
         material.SetFloat("_SpecularHighlights", 0f);
