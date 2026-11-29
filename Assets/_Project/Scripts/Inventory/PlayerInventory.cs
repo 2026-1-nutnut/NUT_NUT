@@ -277,7 +277,8 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
 
     public bool CanAdd(ItemData item) => Inventory.CanAdd(item);
     public bool TryAdd(ItemData item) => Inventory.TryAdd(item);
-    internal bool TryAdd(ItemData item, int remainingUses) => Inventory.TryAdd(item, remainingUses);
+    internal bool TryAdd(ItemData item, int remainingUses, Vector3? worldSize = null) =>
+        Inventory.TryAdd(item, remainingUses, worldSize);
     public bool Remove(ItemData item) => Inventory.Remove(item);
 
     public bool TryGetPlacement(long placementId, out InventoryPlacement placement) =>

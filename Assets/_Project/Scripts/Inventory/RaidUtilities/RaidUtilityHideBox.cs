@@ -5,7 +5,7 @@ public sealed class RaidUtilityHideBox : MonoBehaviour
 {
     private static readonly Quaternion LidOpen = Quaternion.Euler(-106f, 0f, 0f);
     private readonly HashSet<NpcBrain> witnesses = new();
-    private readonly List<Collider> ignoredResidentColliders = new();
+    private readonly List<Collider> ignoredColliders = new();
     private PlayerController player;
     private CharacterController body;
     private PlayerCaptureResponse capture;
@@ -13,6 +13,7 @@ public sealed class RaidUtilityHideBox : MonoBehaviour
     private NpcBrain[] residents;
     private Transform lid;
     private HidingSpot hiding;
+    private WorldItem worldItem;
     private bool entered;
     private Vector3 entryPoint;
 
@@ -23,13 +24,15 @@ public sealed class RaidUtilityHideBox : MonoBehaviour
     private Vector3 InteractionPoint => transform.TransformPoint(Vector3.up * .45f);
     private Vector3 PlayerPoint => capture != null ? capture.BodyPosition : body.bounds.center;
 
-    internal void Initialize(PlayerController controller, CharacterController character, ThirdPersonCamera camera, NpcBrain[] knownResidents)
+    internal void Initialize(PlayerController controller, CharacterController character, ThirdPersonCamera camera,
+        NpcBrain[] knownResidents, WorldItem source = null)
     {
         player = controller;
         body = character;
         raidCamera = camera;
         capture = player.GetComponent<PlayerCaptureResponse>();
         residents = knownResidents;
+        worldItem = source;
         lid = transform.Find("Lid");
 
         var inside = new GameObject("Box hiding volume");
@@ -47,7 +50,8 @@ public sealed class RaidUtilityHideBox : MonoBehaviour
         if (!ContainsPlayer) return;
         if (Physics.Raycast(entryPoint + Vector3.up * .55f, Vector3.down, out var hit, 1.2f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
-            hit.normal.y >= .65f && !RaidUtilityItems.BlockedBetween(PlayerPoint, entryPoint + Vector3.up * .45f, player.transform))
+            hit.normal.y >= .65f && !RaidUtilityItems.BlockedBetween(PlayerPoint, entryPoint + Vector3.up * .45f,
+                player.transform, worldItem != null ? worldItem.transform : transform))
         {
             MovePlayer(hit.point);
             LeaveBox();
@@ -57,14 +61,24 @@ public sealed class RaidUtilityHideBox : MonoBehaviour
     internal bool TryEnter()
     {
         if (entered || body == null || !body.enabled ||
-            RaidUtilityItems.BlockedBetween(PlayerPoint, InteractionPoint, player.transform)) return false;
+            RaidUtilityItems.BlockedBetween(PlayerPoint, InteractionPoint, player.transform,
+                worldItem != null ? worldItem.transform : transform)) return false;
         // Record who saw the squirrel at the entrance, before the box hides it or moves it.
         witnesses.Clear();
         foreach (var resident in residents)
             if (resident != null && resident.CanWitnessBoxEntry(player)) witnesses.Add(resident);
         entryPoint = new Vector3(player.transform.position.x, body.bounds.min.y, player.transform.position.z);
         MovePlayer(transform.position);
-        IgnoreResidentCollisions();
+        if (!hiding.Contains(PlayerPoint))
+        {
+            MovePlayer(entryPoint);
+            witnesses.Clear();
+            return false;
+        }
+        if (worldItem != null) IgnoreCollisionsWith(worldItem.transform);
+        // A resident must not push a hidden squirrel out of the box.
+        foreach (var resident in residents)
+            if (resident != null) IgnoreCollisionsWith(resident.transform);
         entered = true;
         OpenedByResident = false;
         if (lid != null) lid.localRotation = Quaternion.identity;
@@ -96,7 +110,7 @@ public sealed class RaidUtilityHideBox : MonoBehaviour
             {
                 if (!IsClose(resident)) continue;
                 if (RaidUtilityItems.BlockedBetween(resident.transform.position + Vector3.up, InteractionPoint,
-                        resident.transform, player.transform)) continue;
+                        resident.transform, player.transform, worldItem != null ? worldItem.transform : null)) continue;
                 OpenedByResident = true;
                 break;
             }
@@ -104,7 +118,7 @@ public sealed class RaidUtilityHideBox : MonoBehaviour
 
         if (lid != null)
         {
-            Quaternion destination = OpenedByResident || !entered ? LidOpen : Quaternion.identity;
+            Quaternion destination = OpenedByResident || (!entered && worldItem == null) ? LidOpen : Quaternion.identity;
             lid.localRotation = Quaternion.RotateTowards(lid.localRotation, destination, 260f * Time.deltaTime);
         }
         if (IsOpenForGrab) hiding.enabled = false;
@@ -113,7 +127,8 @@ public sealed class RaidUtilityHideBox : MonoBehaviour
     private void LeaveBox()
     {
         ClearOccupant();
-        Destroy(gameObject);
+        if (worldItem == null) Destroy(gameObject);
+        else if (worldItem.RemainingUses == 0) worldItem.RemoveFromWorld();
     }
 
     private void OnDisable() => ClearOccupant();
@@ -122,32 +137,23 @@ public sealed class RaidUtilityHideBox : MonoBehaviour
     {
         if (!entered) return;
         entered = false;
+        OpenedByResident = false;
         hiding.enabled = false;
         witnesses.Clear();
-        RestoreResidentCollisions();
+        foreach (var collider in ignoredColliders)
+            if (body != null && collider != null) Physics.IgnoreCollision(body, collider, false);
+        ignoredColliders.Clear();
         if (raidCamera != null) raidCamera.SetHideBoxView(false);
     }
 
-    private void IgnoreResidentCollisions()
+    private void IgnoreCollisionsWith(Transform root)
     {
-        // A resident walking over the box must not push a hidden squirrel out of its hiding volume.
-        foreach (var resident in residents)
+        foreach (var collider in root.GetComponentsInChildren<Collider>())
         {
-            if (resident == null) continue;
-            foreach (var collider in resident.GetComponentsInChildren<Collider>())
-            {
-                if (!collider.enabled || collider.isTrigger || Physics.GetIgnoreCollision(body, collider)) continue;
-                Physics.IgnoreCollision(body, collider);
-                ignoredResidentColliders.Add(collider);
-            }
+            if (!collider.enabled || collider.isTrigger || Physics.GetIgnoreCollision(body, collider)) continue;
+            Physics.IgnoreCollision(body, collider);
+            ignoredColliders.Add(collider);
         }
-    }
-
-    private void RestoreResidentCollisions()
-    {
-        foreach (var collider in ignoredResidentColliders)
-            if (body != null && collider != null) Physics.IgnoreCollision(body, collider, false);
-        ignoredResidentColliders.Clear();
     }
 
     private bool IsClose(NpcBrain resident) => resident != null && resident.isActiveAndEnabled &&
