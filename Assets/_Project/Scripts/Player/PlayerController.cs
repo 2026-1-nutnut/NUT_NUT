@@ -1,7 +1,7 @@
 using UnityEngine;
 
 [RequireComponent(typeof(CharacterController), typeof(PlayerInputReader))]
-public class PlayerController : MonoBehaviour
+public partial class PlayerController : MonoBehaviour
 {
     [SerializeField, Min(0f)] private float moveSpeed = 5.5f;
     [SerializeField, Min(0f)] private float sneakSpeed = 3f;
@@ -12,6 +12,8 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private Transform movementReference;
     [SerializeField, Tooltip("Face the camera's horizontal direction during free movement, including while idle.")]
     private bool faceCameraDirection = true;
+    [SerializeField, Min(0f), Tooltip("Maximum automatic step height in world meters. Keep this small so furniture requires a jump.")]
+    private float automaticStepHeightLimit = 0.05f;
 
     [Header("Acceleration")]
     [SerializeField, Min(0.01f), Tooltip("m/s² towards the input speed on the ground.")]
@@ -58,6 +60,25 @@ public class PlayerController : MonoBehaviour
     public float GroundedSpeed => CurrentInput.SneakHeld ? sneakSpeed : moveSpeed;
     public float GroundStickVelocity => groundStickVelocity;
     internal float JumpHeight => jumpHeight;
+    internal float JumpHorizontalRange(float rise)
+        => moveSpeed * JumpFlightTime(rise);
+
+    internal float JumpFlightTime(float rise)
+    {
+        if (rise > jumpHeight || gravity >= 0f) return 0f;
+        float upTime = Mathf.Sqrt(2f * jumpHeight / -gravity);
+        float downTime = Mathf.Sqrt(2f * Mathf.Max(0f, jumpHeight - rise) /
+            (-gravity * Mathf.Max(1f, fallGravityMultiplier)));
+        return upTime + downTime;
+    }
+    internal float JumpRiseAt(float elapsed)
+    {
+        float upTime = Mathf.Sqrt(2f * jumpHeight / -gravity);
+        if (elapsed <= upTime)
+            return Mathf.Sqrt(-2f * gravity * jumpHeight) * elapsed + gravity * elapsed * elapsed * 0.5f;
+        float descent = elapsed - upTime;
+        return jumpHeight + gravity * fallGravityMultiplier * descent * descent * 0.5f;
+    }
     public float VerticalVelocity { get; internal set; }
     public float AirborneSpeed { get; internal set; }
     // Planar velocity carried between frames (before the equipment speed multiplier).
@@ -111,10 +132,13 @@ public class PlayerController : MonoBehaviour
     private void Awake()
     {
         character = GetComponent<CharacterController>();
+        character.stepOffset = Mathf.Min(character.stepOffset, automaticStepHeightLimit);
         inputReader = GetComponent<PlayerInputReader>();
         playerPusher = GetComponent<PlayerPusher>();
         playerClimber = GetComponent<PlayerClimber>();
         interactor = GetComponent<PlayerInteractor>();
+        if (GetComponent<PlayerDoorGripFeedback>() == null)
+            gameObject.AddComponent<PlayerDoorGripFeedback>();
         equipment = GetComponent<ItemEquipment>();
         noiseEmitter = GetComponent<PlayerNoiseEmitter>();
         AirborneSpeed = moveSpeed;
@@ -137,6 +161,7 @@ public class PlayerController : MonoBehaviour
         CurrentInput = inputReader.Read();
         // Jump buffer: remember a press briefly so a press just before landing still jumps.
         float dt = Time.deltaTime;
+        UpdateDoorGripRecovery(dt);
         if (CurrentInput.JumpPressed)
             jumpBufferTimer = jumpBufferTime;
         else
@@ -374,6 +399,12 @@ public class PlayerController : MonoBehaviour
 
     internal void BeginClimb(ClimbableSurface target, Vector3 direction)
     {
+        var door = target != null ? target.GetComponentInParent<RaidDoor>() : null;
+        if (door != null && !CanStartDoorGrip(door))
+        {
+            LeaveClimb(-direction * 0.7f, 0f);
+            return;
+        }
         ClearJump();
         climbState.SetTarget(target, direction);
         if (noiseEmitter != null) noiseEmitter.ResetClimbNoise();
@@ -394,6 +425,8 @@ public class PlayerController : MonoBehaviour
 
     internal void HangFromDoor(RaidDoor door, bool positiveSide)
     {
+        if (!CanStartDoorGrip(door)) return;
+        ClearJump();
         doorHangState.SetHandle(door, positiveSide);
         Machine.ChangeState<PlayerDoorHangState>();
     }

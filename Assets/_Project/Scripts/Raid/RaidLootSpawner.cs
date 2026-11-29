@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 [DefaultExecutionOrder(-10), DisallowMultipleComponent]
-public sealed class RaidLootSpawner : MonoBehaviour
+public sealed partial class RaidLootSpawner : MonoBehaviour
 {
     [Serializable]
     private struct Surface
@@ -14,6 +14,9 @@ public sealed class RaidLootSpawner : MonoBehaviour
         public bool includeLowerShelves;
         [Tooltip("Use this surface for room decor only.")]
         public bool decorOnly;
+        [Tooltip("Reserved for loot, not random room decorations.")]
+        public bool lootOnly;
+        [NonSerialized] public float? floorSampleY;
     }
 
     [Serializable]
@@ -36,12 +39,14 @@ public sealed class RaidLootSpawner : MonoBehaviour
         public readonly GameObject Source;
         public readonly Vector3 Scale;
         public readonly Bounds Bounds;
+        public readonly int Value;
 
-        public Model(GameObject source, Vector3 scale, Bounds bounds)
+        public Model(GameObject source, Vector3 scale, Bounds bounds, int value = 0)
         {
             Source = source;
             Scale = scale;
             Bounds = bounds;
+            Value = value;
         }
     }
 
@@ -49,7 +54,12 @@ public sealed class RaidLootSpawner : MonoBehaviour
     [SerializeField] private Loot[] items = Array.Empty<Loot>();
     [SerializeField] private RoomDecor[] roomDecor = Array.Empty<RoomDecor>();
     [SerializeField] private CharacterController playerBody;
-    [SerializeField, Min(0)] private int itemCount = 8;
+    [SerializeField] private RaidLootStepRoute[] stepRoutes = Array.Empty<RaidLootStepRoute>();
+    private readonly Dictionary<RaidLootStepRoute, bool> validRoutes = new Dictionary<RaidLootStepRoute, bool>();
+    [SerializeField, Min(1), Tooltip("Minimum total ItemData.baseValue spawned per raid, before shop price changes.")]
+    private int minimumLootValue = 500;
+    [SerializeField, Min(1), Tooltip("Maximum total ItemData.baseValue spawned per raid. Item count is variable.")]
+    private int maximumLootValue = 600;
     [SerializeField, Tooltip("Use 0 for a different seed each raid.")]
     private int fixedSeed;
 
@@ -57,53 +67,99 @@ public sealed class RaidLootSpawner : MonoBehaviour
     private const float SurfaceTolerance = 0.025f;
     private const float GroundClearance = 0.012f;
     private const int PreferredTypeAttempts = 48;
-    private const int AttemptsPerLoot = 320;
     private const int AttemptsPerProp = 96;
     private const int SolidLayers = Physics.DefaultRaycastLayers;
 
     private static readonly float[] StandReachFractions = { 0.38f, 0.64f, 0.9f };
+    private readonly RaycastHit[] visibilityHits = new RaycastHit[24];
 
-    private void Start() => Spawn(fixedSeed != 0 ? fixedSeed : Guid.NewGuid().GetHashCode());
+    private void Start()
+    {
+        Spawn(fixedSeed != 0 ? fixedSeed : Guid.NewGuid().GetHashCode());
+    }
+
+    private Surface[] GetSpawnSurfaces()
+    {
+        var all = new List<Surface>(surfaces);
+        foreach (var route in stepRoutes)
+        {
+            if (route == null || !validRoutes.TryGetValue(route, out bool valid) || !valid) continue;
+            int index = all.FindIndex(s => s.collider == route.Surface && s.room == route.Room && !s.decorOnly);
+            if (index < 0)
+                index = all.FindIndex(s => s.collider == route.Surface && s.room == route.Room);
+            var destination = index >= 0 ? all[index] : new Surface
+                { collider = route.Surface, room = route.Room, lootOnly = true };
+            destination.decorOnly = false;
+            if (route.LandingFeet.y + SurfaceTolerance < route.Surface.bounds.max.y)
+                destination.includeLowerShelves = true;
+            if (index >= 0) all[index] = destination;
+            else all.Add(destination);
+        }
+
+        // Include the floor of each room even when that room already has a tabletop or shelf.
+        var rooms = FindObjectsByType<RoomZone>(FindObjectsSortMode.None);
+        Array.Sort(rooms, (a, b) => string.CompareOrdinal(a.RoomId, b.RoomId));
+        foreach (var room in rooms)
+        {
+            if (room.gameObject.scene != gameObject.scene) continue;
+            var bounds = room.GetComponent<Collider>().bounds;
+            float expectedFloor = bounds.min.y + 0.16f;
+            var known = new HashSet<Collider>();
+            foreach (var surface in all)
+                if (surface.room == room && surface.collider != null) known.Add(surface.collider);
+            for (int x = -2; x <= 2; x++)
+            for (int z = -2; z <= 2; z++)
+            {
+                var above = new Vector3(bounds.center.x + bounds.extents.x * x * 0.36f,
+                    expectedFloor + 0.25f, bounds.center.z + bounds.extents.z * z * 0.36f);
+                var hits = Physics.RaycastAll(above, Vector3.down, 0.50f, SolidLayers,
+                    QueryTriggerInteraction.Ignore);
+                Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+                foreach (var hit in hits)
+                {
+                    if (hit.normal.y < 0.95f || !RaidLootStepRoute.IsFloor(hit.collider) ||
+                        !room.Contains(hit.point + Vector3.up * 0.04f)) continue;
+                    if (known.Add(hit.collider)) all.Add(new Surface
+                        { collider = hit.collider, room = room, lootOnly = true, floorSampleY = hit.point.y });
+                    break;
+                }
+            }
+        }
+        return all.ToArray();
+    }
 
     private void Spawn(int seed)
     {
-        if (surfaces.Length == 0) return;
-
         Physics.SyncTransforms();
-        var available = new List<Surface>();
-        foreach (var surface in surfaces)
-        {
-            var collider = surface.collider;
-            if (collider == null || !collider.enabled || !collider.gameObject.activeInHierarchy) continue;
-            available.Add(surface);
-        }
-        if (available.Count == 0) return;
-
-        var options = new List<Model>();
-        foreach (var item in items)
-        {
-            if (item.prefab == null || item.prefab.Item == null || item.scale <= 0f) continue;
-            Vector3 scale = item.prefab.transform.localScale * item.scale;
-            if (WorldItem.TryGetModelBounds(item.prefab.gameObject, scale, out var bounds))
-                options.Add(new Model(item.prefab.gameObject, scale, bounds));
-        }
-
+        RefreshValidRoutes();
+        var available = GetAvailableSurfaces(GetSpawnSurfaces());
+        var candidates = GetLootCandidates(available, GetLootOptions());
         var random = new System.Random(seed);
+        var loot = new List<LootCandidate>();
+        if (!PlanLoot(random, candidates, loot))
+        {
+            Debug.LogError($"Could not place raid loot worth {minimumLootValue}–{maximumLootValue} " +
+                $"with the configured items and reachable space (seed {seed}).", this);
+            return;
+        }
+
         var occupied = new List<Bounds>();
         var lootAccess = new List<Bounds>();
-        var planned = new List<(Model model, Vector3 position, Quaternion rotation)>();
-        if (playerBody != null)
-            PlanPlacements(random, itemCount, options, available.FindAll(surface => !surface.decorOnly),
-                occupied, planned, lootAccess);
-        if (planned.Count < itemCount)
-            Debug.LogWarning($"Placed {planned.Count} of {itemCount} raid items (seed {seed}).", this);
+        var planned = new List<(Model model, Vector3 position, Quaternion rotation, float minimumFeetY)>();
+        foreach (var item in loot)
+        {
+            planned.Add((item.Model, item.Center - item.Rotation * item.Model.Bounds.center,
+                item.Rotation, item.MinimumFeetY));
+            occupied.Add(item.Space);
+            lootAccess.Add(item.Access);
+        }
 
         // Keep the space needed to reach a pickup clear when adding decorative objects.
         occupied.AddRange(lootAccess);
         foreach (var decor in roomDecor)
         {
             if (decor.room == null || decor.count == 0 || decor.props == null) continue;
-            var roomSurfaces = available.FindAll(surface => surface.room == decor.room);
+            var roomSurfaces = available.FindAll(surface => surface.room == decor.room && !surface.lootOnly);
             var roomOptions = new List<Model>(decor.props.Length);
             foreach (var prop in decor.props)
             {
@@ -112,7 +168,7 @@ public sealed class RaidLootSpawner : MonoBehaviour
                 if (WorldItem.TryGetModelBounds(prop, scale, out var bounds))
                     roomOptions.Add(new Model(prop, scale, bounds));
             }
-            PlanPlacements(random, decor.count, roomOptions, roomSurfaces, occupied, planned);
+            PlanDecorations(random, decor.count, roomOptions, roomSurfaces, occupied, planned);
         }
 
         // Instantiate after planning so newly created colliders cannot affect the seeded queries.
@@ -120,23 +176,110 @@ public sealed class RaidLootSpawner : MonoBehaviour
         {
             var instance = Instantiate(placement.model.Source, placement.position, placement.rotation, transform);
             instance.transform.localScale = placement.model.Scale;
+            if (instance.TryGetComponent(out WorldItem worldItem))
+                worldItem.RequireStandingHeight(placement.minimumFeetY);
+            if (instance.TryGetComponent(out ItemWorldLabel_TEMP debugLabel))
+                debugLabel.enabled = false;
             instance.SetActive(true);
         }
     }
 
-    private void PlanPlacements(System.Random random, int count, List<Model> options, List<Surface> available,
-        List<Bounds> occupied, List<(Model model, Vector3 position, Quaternion rotation)> planned,
-        List<Bounds> lootAccess = null)
+    private void RefreshValidRoutes()
+    {
+        validRoutes.Clear();
+        foreach (var route in stepRoutes)
+            if (route != null) validRoutes[route] = route.Validate(playerBody, out _);
+    }
+
+    private static List<Surface> GetAvailableSurfaces(Surface[] candidates)
+    {
+        var available = new List<Surface>();
+        foreach (var surface in candidates)
+        {
+            var collider = surface.collider;
+            if (collider != null && collider.enabled && collider.gameObject.activeInHierarchy)
+                available.Add(surface);
+        }
+        return available;
+    }
+
+    private List<Model> GetLootOptions()
+    {
+        var options = new List<Model>();
+        foreach (var item in items)
+        {
+            if (item.prefab == null || item.prefab.Item == null || item.scale <= 0f) continue;
+            Vector3 scale = item.prefab.transform.localScale * item.scale;
+            int value = item.prefab.Item.baseValue;
+            if (value > 0 && WorldItem.TryGetModelBounds(item.prefab.gameObject, scale, out var bounds))
+                options.Add(new Model(item.prefab.gameObject, scale, bounds, value));
+        }
+        return options;
+    }
+
+#if UNITY_EDITOR
+    public readonly struct SpawnPreviewPatch
+    {
+        public readonly Vector3 Center;
+        public readonly Vector2 Size;
+        public readonly Quaternion Rotation;
+        public readonly bool RequiresPush;
+        public readonly int Seed;
+        public readonly int Value;
+        public readonly string RoomId;
+        public readonly int Floor;
+
+        public SpawnPreviewPatch(Vector3 center, Vector2 size, Quaternion rotation, bool requiresPush,
+            int seed, int value, string roomId, int floor)
+        {
+            Center = center;
+            Size = size;
+            Rotation = rotation;
+            RequiresPush = requiresPush;
+            Seed = seed;
+            Value = value;
+            RoomId = roomId;
+            Floor = floor;
+        }
+    }
+
+    public int CollectSpawnPreview(int sampleCount, List<SpawnPreviewPatch> output)
+    {
+        output.Clear();
+        if (!isActiveAndEnabled || playerBody == null || sampleCount <= 0) return 0;
+
+        Physics.SyncTransforms();
+        RefreshValidRoutes();
+        var candidates = GetLootCandidates(GetAvailableSurfaces(GetSpawnSurfaces()), GetLootOptions());
+        var placed = new List<LootCandidate>();
+        int layouts = 0;
+        int seeds = fixedSeed != 0 ? 1 : sampleCount;
+        for (int index = 0; index < seeds; index++)
+        {
+            int seed = fixedSeed != 0 ? fixedSeed : index;
+            if (!PlanLoot(new System.Random(seed), candidates, placed)) continue;
+            layouts++;
+            foreach (var item in placed)
+            {
+                var bounds = item.Model.Bounds;
+                var center = item.Center - Vector3.up * (bounds.extents.y + GroundClearance);
+                output.Add(new SpawnPreviewPatch(center, new Vector2(bounds.size.x, bounds.size.z),
+                    item.Rotation, item.RequiresPush, seed, item.Model.Value, item.Room.RoomId, item.Room.Floor));
+            }
+        }
+        return layouts;
+    }
+#endif
+
+    private void PlanDecorations(System.Random random, int count, List<Model> options, List<Surface> available,
+        List<Bounds> occupied, List<(Model model, Vector3 position, Quaternion rotation, float minimumFeetY)> planned)
     {
         if (options.Count == 0 || available.Count == 0) return;
-        bool decorative = lootAccess == null;
-        int attempts = decorative ? AttemptsPerProp : AttemptsPerLoot;
         for (int i = 0; i < count && options.Count > 0; i++)
         {
             int preferred = random.Next(options.Count);
-            for (int attempt = 0; attempt < attempts; attempt++)
+            for (int attempt = 0; attempt < AttemptsPerProp; attempt++)
             {
-                // Give the type drawn for this slot time to find room before trying other types.
                 int optionIndex = attempt < PreferredTypeAttempts ? preferred : random.Next(options.Count);
                 var item = options[optionIndex];
                 var surface = available[random.Next(available.Count)];
@@ -150,14 +293,9 @@ public sealed class RaidLootSpawner : MonoBehaviour
                     Physics.CheckBox(center, item.Bounds.extents, rotation, SolidLayers, QueryTriggerInteraction.Ignore))
                     continue;
 
-                if (!decorative)
-                {
-                    if (!TryGetAccess(center, out var access)) continue;
-                    lootAccess.Add(access);
-                }
-                planned.Add((item, center - rotation * item.Bounds.center, rotation));
+                planned.Add((item, center - rotation * item.Bounds.center, rotation, float.NegativeInfinity));
                 occupied.Add(space);
-                if (decorative) options.RemoveAt(optionIndex);
+                options.RemoveAt(optionIndex);
                 break;
             }
         }
@@ -181,27 +319,48 @@ public sealed class RaidLootSpawner : MonoBehaviour
         if (!surface.Raycast(new Ray(above, Vector3.down), out var support, SurfaceTolerance * 2f +
                 (lowerShelves ? surfaceBounds.size.y : 0f)) || support.normal.y < 0.95f) return false;
 
+        return TryGetSupportedCenter(surface, support.point, rotation, extents, out center);
+    }
+
+    private static bool TryGetSupportedCenter(Collider surface, Vector3 support, Quaternion rotation,
+        Vector3 extents, out Vector3 center)
+    {
+        center = default;
         var right = rotation * Vector3.right * (extents.x + EdgeClearance);
         var forward = rotation * Vector3.forward * (extents.z + EdgeClearance);
         for (int x = -1; x <= 1; x += 2)
         for (int z = -1; z <= 1; z += 2)
         {
-            var corner = support.point + right * x + forward * z + Vector3.up * SurfaceTolerance;
+            var corner = support + right * x + forward * z + Vector3.up * SurfaceTolerance;
             if (!surface.Raycast(new Ray(corner, Vector3.down), out var edge, 2f * SurfaceTolerance) ||
-                edge.normal.y < 0.95f) return false;
+                edge.normal.y < 0.95f || Mathf.Abs(edge.point.y - support.y) > 0.012f) return false;
         }
 
-        center = support.point + Vector3.up * (extents.y + GroundClearance);
+        center = support + Vector3.up * (extents.y + GroundClearance);
         return true;
     }
 
-    private bool TryGetAccess(Vector3 target, out Bounds access)
+    private bool TryGetAccess(Surface surface, float surfaceY, Vector3 target, Vector3 visiblePoint,
+        out Bounds access, out float minimumFeetY)
     {
         access = default;
+        minimumFeetY = float.NegativeInfinity;
         if (!playerBody.TryGetComponent(out PlayerInteractor pickup)) return false;
         var scale = playerBody.transform.lossyScale;
         float radius = playerBody.radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.z));
         float height = Mathf.Max(playerBody.height * Mathf.Abs(scale.y), 2f * radius);
+        foreach (var route in stepRoutes)
+        {
+            if (route == null || route.Surface != surface.collider || route.Room != surface.room ||
+                !validRoutes.TryGetValue(route, out bool valid) || !valid ||
+                !route.TryAccess(target, playerBody, pickup, out var routeAccess, out float routeMinimum,
+                    validated: true) || !CanSeeLoot(route.LandingFeet + Vector3.up * (height * 0.8f), visiblePoint))
+                continue;
+            access = routeAccess;
+            access.Encapsulate(visiblePoint);
+            minimumFeetY = routeMinimum;
+            return true;
+        }
         float jumpHeight = playerBody.TryGetComponent(out PlayerController player) ? player.JumpHeight : 0f;
         float groundSearchDepth = pickup.PickupReach + jumpHeight + height * 0.5f + 0.08f;
         for (int i = 0; i < 8; i++)
@@ -212,7 +371,11 @@ public sealed class RaidLootSpawner : MonoBehaviour
                 var above = target + direction * (reachFraction * pickup.PickupReach) + Vector3.up * 0.08f;
                 if (!Physics.Raycast(above, Vector3.down, out var ground, groundSearchDepth, SolidLayers,
                         QueryTriggerInteraction.Ignore) || ground.normal.y < 0.75f ||
-                    !IsStandingSurface(ground.collider)) continue;
+                    !RaidLootStepRoute.IsFloor(ground.collider)) continue;
+
+                // Above a normal jump, require a validated movable-step route.
+                // A long pickup radius must not bypass the climbing puzzle.
+                if (surfaceY - ground.point.y > jumpHeight - 0.035f) continue;
 
                 var feet = ground.point + Vector3.up * 0.03f;
                 Vector3 capsuleBottom = feet + Vector3.up * radius;
@@ -221,29 +384,41 @@ public sealed class RaidLootSpawner : MonoBehaviour
                     continue;
 
                 var origin = feet + Vector3.up * (height * 0.5f);
-                if (!pickup.CanReachPickup(origin, target))
-                {
-                    float rise = target.y - origin.y + 0.06f;
-                    if (rise <= 0f || rise >= jumpHeight ||
-                        Physics.CapsuleCast(capsuleBottom, capsuleTop, radius, Vector3.up, rise, SolidLayers,
-                            QueryTriggerInteraction.Ignore)) continue;
-                    origin += Vector3.up * rise;
-                    if (!pickup.CanReachPickup(origin, target)) continue;
-                }
+                // Pickup holds last up to five seconds: an instant at the jump
+                // apex is not a usable standing/pickup position.
+                var eyes = feet + Vector3.up * (height * 0.8f);
+                if (!pickup.CanReachPickup(origin, target) || !CanSeeLoot(eyes, visiblePoint)) continue;
 
-                access = new Bounds((origin + target) * 0.5f, Abs(origin - target) + Vector3.one * 0.05f);
+                // Leave a short clear way into the standing position, not just enough room to teleport there.
+                float approach = Mathf.Max(0.16f, radius * 1.7f);
+                if (Physics.CapsuleCast(capsuleBottom, capsuleTop, radius, direction, approach,
+                        SolidLayers, QueryTriggerInteraction.Ignore)) continue;
+                var approachFeet = feet + direction * approach;
+                if (!Physics.Raycast(approachFeet + Vector3.up * 0.025f, Vector3.down, 0.12f,
+                        SolidLayers, QueryTriggerInteraction.Ignore)) continue;
+
+                access = new Bounds(origin, new Vector3(radius * 2f, height, radius * 2f));
+                access.Encapsulate(origin + direction * approach + Vector3.one * radius);
+                access.Encapsulate(origin + direction * approach - Vector3.one * radius);
+                access.Encapsulate(visiblePoint);
+                access.Expand(0.025f);
                 return true;
             }
         }
         return false;
     }
 
-    private static bool IsStandingSurface(Collider ground)
+    private bool CanSeeLoot(Vector3 eyes, Vector3 target)
     {
-        if (ground.GetComponentInParent<ClimbableSurface>() != null) return true;
-        for (var parent = ground.transform; parent != null; parent = parent.parent)
-            if (parent.name == "Floor") return true;
-        return false;
+        Vector3 offset = target - eyes;
+        float distance = offset.magnitude;
+        if (distance < 0.001f) return true;
+        int hits = Physics.RaycastNonAlloc(eyes, offset / distance, visibilityHits, distance,
+            SolidLayers, QueryTriggerInteraction.Ignore);
+        if (hits == visibilityHits.Length) return false;
+        for (int i = 0; i < hits; i++)
+            if (!visibilityHits[i].collider.transform.IsChildOf(playerBody.transform)) return false;
+        return true;
     }
 
     private static Vector3 RotatedExtents(Quaternion rotation, Vector3 extents) =>

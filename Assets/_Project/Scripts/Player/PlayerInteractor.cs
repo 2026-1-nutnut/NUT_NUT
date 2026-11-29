@@ -6,11 +6,11 @@ using UnityEngine.InputSystem;
 public sealed class PlayerInteractor : MonoBehaviour
 {
     private const float DefaultPickupWeightScale = 1f;
-    private const float DefaultPickupReach = 0.9f;
+    private const float DefaultPickupReach = 0.10f;
 
     [SerializeField, Min(0.01f), Tooltip("Radius for finding nearby item colliders.")]
     private float interactRadius = 1.5f;
-    [SerializeField, Min(0.01f), Tooltip("Maximum distance from the player's body to an item's pickup point.")]
+    [SerializeField, Range(0.01f, DefaultPickupReach), Tooltip("Maximum gap between the body and an item in world meters.")]
     private float pickupReach = DefaultPickupReach;
     [SerializeField] private LayerMask itemMask = ~0;
     [SerializeField, Min(0.01f), Tooltip("Weight at the 2.75-second midpoint. Duration starts at 0.5 seconds and approaches 5 seconds as weight increases.")]
@@ -39,7 +39,16 @@ public sealed class PlayerInteractor : MonoBehaviour
     public WorldItem Target { get; private set; }
     public float Progress { get; private set; }
     public bool IsPicking { get; private set; }
-    internal float PickupReach => pickupReach;
+    internal bool CanShowPushPrompt { get; private set; }
+    internal bool IsPushBlocked => player?.Machine?.Current is PlayerPushState push &&
+        push.IsBlocked && TryGetHeldPush(out _, out _);
+    private float PickupContactGap => float.IsNaN(pickupReach) || float.IsInfinity(pickupReach)
+        ? DefaultPickupReach : Mathf.Clamp(pickupReach, 0.01f, DefaultPickupReach);
+    private CharacterController PickupBody => character != null ? character : GetComponent<CharacterController>();
+    private static float PickupBodyRadius(CharacterController body) => body != null
+        ? body.radius * Mathf.Max(Mathf.Abs(body.transform.lossyScale.x), Mathf.Abs(body.transform.lossyScale.z))
+        : 0f;
+    internal float PickupReach => PickupBodyRadius(PickupBody) + PickupContactGap;
     public float PickupDuration => IsPicking ? pickingDuration :
         Target != null && Target.Item != null ? CalculatePickupDuration(Target.Item.weight, pickupWeightScale) : 0f;
 
@@ -89,6 +98,7 @@ public sealed class PlayerInteractor : MonoBehaviour
     {
         interactAction?.Disable();
         heldPushTarget = null;
+        CanShowPushPrompt = false;
         ResetPickup();
         SetTarget(null);
     }
@@ -102,9 +112,10 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     private void Update()
     {
+        CanShowPushPrompt = false;
         if (externalInput) return;
         if (player?.Machine?.Current is PlayerDoorHangState ||
-            player?.Machine?.Current is PlayerCapturedState || IsInventoryOpen())
+            player?.Machine?.Current is PlayerCapturedState || IsInteractionBlocked())
         {
             heldPushTarget = null;
             ResetPickup();
@@ -117,15 +128,38 @@ public sealed class PlayerInteractor : MonoBehaviour
             return;
         heldPushTarget = null;
 
-        TrackTarget(FindNearestTarget());
+        var nearbyItem = FindNearestTarget();
+        if (IsPicking)
+        {
+            TrackTarget(nearbyItem);
+            return;
+        }
 
-        if (IsPicking || !interactAction.WasPressedThisFrame() ||
-            RaidUtilityItems.Current?.TryHandleWorldInteraction(this, Target) == true || TryOpenDoor())
+        bool pressed = interactAction.WasPressedThisFrame();
+        Pushable pushTarget = null;
+        Vector3 pushDirection = default;
+        bool canPush = player?.Machine?.Current is PlayerGroundedState && pusher != null &&
+            pusher.TrySelectTarget(transform.forward, out pushTarget, out pushDirection);
+        Vector3 origin = character != null ? character.bounds.center : transform.position;
+        var door = pressed || canPush ? FindReachableDoor(origin) : null;
+        if ((pressed || canPush) && raidExit == null) raidExit = FindFirstObjectByType<RaidExtraction>();
+        bool pushHasPriority = canPush && door == null &&
+            RaidUtilityItems.Current?.GetOccupiedBox(player) == null &&
+            raidExit?.CanReachClosedFrontDoor(transform.position) != true;
+        CanShowPushPrompt = pushHasPriority && !interactAction.IsPressed();
+        TrackTarget(pushHasPriority ? null : nearbyItem);
+
+        if (!pressed ||
+            RaidUtilityItems.Current?.TryHandleWorldInteraction(this, nearbyItem) == true ||
+            TryOpenDoor(door, origin))
             return;
 
-        if (player?.Machine?.Current is PlayerGroundedState && pusher != null &&
-            pusher.TrySelectTarget(transform.forward, out heldPushTarget, out heldPushDirection))
+        if (canPush)
+        {
+            heldPushTarget = pushTarget;
+            heldPushDirection = pushDirection;
             SetTarget(null);
+        }
         else if (Target != null)
             BeginPickup();
     }
@@ -143,14 +177,16 @@ public sealed class PlayerInteractor : MonoBehaviour
             BeginPickup();
     }
 
-    private bool IsTownPickupBlocked() => IsInventoryOpen() || TownInputLock.IsLocked || SettingsController.IsOpen;
+    private bool IsInteractionBlocked() => SettingsController.IsOpen || IsInventoryOpen();
+
+    private bool IsTownPickupBlocked() => TownInputLock.IsLocked || IsInteractionBlocked();
 
     internal bool TryGetHeldPush(out Pushable target, out Vector3 direction)
     {
         target = heldPushTarget;
         direction = heldPushDirection;
         return target != null && target.CanPush && interactAction != null && interactAction.IsPressed() &&
-               !IsInventoryOpen();
+               !IsInteractionBlocked();
     }
 
     private void LateUpdate()
@@ -162,7 +198,7 @@ public sealed class PlayerInteractor : MonoBehaviour
             ResetPickup();
             return;
         }
-        if (IsInventoryOpen())
+        if (IsInteractionBlocked())
         {
             ResetPickup();
             SetTarget(null);
@@ -255,9 +291,26 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     internal bool CanReachPickup(Vector3 origin, Vector3 point, WorldItem item = null)
     {
-        Vector3 offset = point - origin;
+        if (item != null && !item.HasPickupSupport(character, player)) return false;
+        var body = PickupBody;
+        float radius = PickupBodyRadius(body);
+        float height = body != null ? Mathf.Max(body.height * Mathf.Abs(body.transform.lossyScale.y),
+            radius * 2f) : 0f;
+        float halfSegment = Mathf.Max(0f, height * 0.5f - radius);
+        Vector3 axis = origin;
+        axis.y = Mathf.Clamp(point.y, origin.y - halfSegment, origin.y + halfSegment);
+        var contact = item != null ? item.ClosestPickupPoint(axis) : point;
+        axis.y = Mathf.Clamp(contact.y, origin.y - halfSegment, origin.y + halfSegment);
+        float reach = radius + PickupContactGap;
+        if ((contact - axis).sqrMagnitude > reach * reach) return false;
+        // Placement queries have no item yet and may choose their facing later.
+        // Live pickups must touch the front of the squirrel, not its back/sides.
+        var facing = Vector3.ProjectOnPlane(point - origin, Vector3.up);
+        if (item != null && facing.sqrMagnitude > 0.000001f &&
+            Vector3.Dot(transform.forward, facing.normalized) < 0.5f) return false;
+
+        Vector3 offset = contact - origin;
         float distanceSquared = offset.sqrMagnitude;
-        if (distanceSquared > pickupReach * pickupReach) return false;
         if (distanceSquared <= 0.000001f) return true;
 
         float distance = Mathf.Sqrt(distanceSquared);
@@ -275,11 +328,8 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     private RaidExtraction raidExit;
 
-    private bool TryOpenDoor()
+    private RaidDoor FindReachableDoor(Vector3 origin)
     {
-        if (raidExit == null) raidExit = FindFirstObjectByType<RaidExtraction>();
-        if (raidExit != null && raidExit.TryOpenForPlayer(transform.position)) return true;
-        Vector3 origin = character != null ? character.bounds.center : transform.position;
         int count = Physics.OverlapSphereNonAlloc(origin, RaidDoor.HandleReach + 0.12f, nearbyColliders,
             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         RaidDoor nearest = null;
@@ -296,11 +346,17 @@ public sealed class PlayerInteractor : MonoBehaviour
             nearestDistance = distance;
         }
 
-        if (nearest == null || !nearest.TryOpen(origin, out bool positiveSide))
+        return nearest;
+    }
+
+    private bool TryOpenDoor(RaidDoor door, Vector3 origin)
+    {
+        if (raidExit != null && raidExit.TryOpenForPlayer(transform.position)) return true;
+        if (door == null || !door.TryOpen(origin, out bool positiveSide))
             return false;
 
         if (player != null)
-            player.HangFromDoor(nearest, positiveSide);
+            player.HangFromDoor(door, positiveSide);
         return true;
     }
 
@@ -334,7 +390,7 @@ public sealed class PlayerInteractor : MonoBehaviour
         WorldItem worldItem = pickingTarget;
         ItemData item = pickingItem;
         IsPicking = false;
-        if (IsInventoryOpen() || worldItem == null || !worldItem.isActiveAndEnabled || worldItem.Item != item ||
+        if (IsInteractionBlocked() || worldItem == null || !worldItem.isActiveAndEnabled || worldItem.Item != item ||
             !ReferenceEquals(worldItem, Target) || !ReferenceEquals(worldItem, FindNearestTarget()))
         {
             ResetPickup();

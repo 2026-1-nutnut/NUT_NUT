@@ -2,8 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // A place the squirrel can hide in (under a dining table or a desk): a trigger box covering the space under the
-// furniture. Residents cannot see a squirrel inside one unless they saw it go in, or it moves right next to them
-// (NpcBrain.CanSeeSquirrel). Hiding never blocks a grab that is already under way.
+// furniture. A resident can spot the squirrel entering or hear it nearby, then try to reach into the opening.
 [DisallowMultipleComponent, RequireComponent(typeof(BoxCollider))]
 public sealed class HidingSpot : MonoBehaviour
 {
@@ -29,11 +28,13 @@ public sealed class HidingSpot : MonoBehaviour
         return Mathf.Abs(local.x) <= half.x && Mathf.Abs(local.y) <= half.y && Mathf.Abs(local.z) <= half.z;
     }
 
-    public static bool IsHidden(Vector3 point)
+    public static bool IsHidden(Vector3 point) => At(point) != null;
+
+    internal static HidingSpot At(Vector3 point)
     {
         for (int i = 0; i < active.Count; i++)
-            if (active[i] != null && active[i].Contains(point)) return true;
-        return false;
+            if (active[i] != null && active[i].Contains(point)) return active[i];
+        return null;
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

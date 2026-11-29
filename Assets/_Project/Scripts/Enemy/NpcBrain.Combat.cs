@@ -183,15 +183,16 @@ public sealed partial class NpcBrain
             PlayThreatCue(noticeCue, 0.55f);
         }
         if (visibility < 1f) return;
+        BeginPursuit();
+    }
+
+    private void BeginPursuit()
+    {
         spottedUntil = simTime + 0.55f;
         if (!phaseSearchPending) ClearInvestigationNoise();
-        if (Machine.Current is DoorState)
-        {
-            doorResume = 1;
-            return;
-        }
-        ReleaseActivity();
         doorResume = 1;
+        if (Machine.Current is DoorState or ChaseState) return;
+        ReleaseActivity();
         Machine.ChangeState<ChaseState>();
     }
 
@@ -231,15 +232,15 @@ public sealed partial class NpcBrain
         bool calm = simTime < calmUntil;
         if (calm) range = Mathf.Min(range, 5f); // just let it go: only something right in front of him
         if (delta.sqrMagnitude > range * range) return false;
-        // He watched it dive under the furniture: he knows where it is even though the table top is in the way.
-        if (!directSightOnly && SquirrelHidden && sawSquirrelHide && !calm)
+        // A sighting or a nearby sound can give away the space beneath the furniture.
+        if (!directSightOnly && SquirrelHidden && KnowsHiddenSquirrel && !calm)
         {
             sightByProximity = false;
             sightGain = 1f;
             return true;
         }
         // Hidden under furniture: invisible unless he saw it go in, or it moves right next to him.
-        if (!directSightOnly && SquirrelHidden && !sawSquirrelHide &&
+        if (!directSightOnly && SquirrelHidden && !KnowsHiddenSquirrel &&
             (flat.sqrMagnitude > hiddenRevealDistance * hiddenRevealDistance || squirrelVelocity.magnitude < 0.5f))
             return false;
         float halfAngle = calm ? 35f : sightAngle * 0.5f;
@@ -411,10 +412,39 @@ public sealed partial class NpcBrain
 
     [SerializeField, Min(0f), Tooltip("A hidden squirrel that moves this close to him is noticed anyway.")]
     private float hiddenRevealDistance = 1f;
+    [SerializeField, Min(0f), Tooltip("Distance at which an audible sound can give away a hiding place.")]
+    private float hiddenNoiseRevealDistance = 2.5f;
+    private const float HiddenNoiseMemory = 3f;
     private bool sawSquirrelHide;
-    // The squirrel is inside a HidingSpot; SawSquirrelHide = he saw it go in (so it is not hidden from him).
+    private HidingSpot heardHidingSpot;
+    private float heardHidingSpotUntil;
     public bool SquirrelHidden { get; private set; }
     public bool SawSquirrelHide => sawSquirrelHide;
+    internal bool KnowsHiddenSquirrel => sawSquirrelHide ||
+        (heardHidingSpot != null && heardHidingSpot.isActiveAndEnabled &&
+            simTime < heardHidingSpotUntil && heardHidingSpot.Contains(SquirrelPosition));
+
+    private bool RememberHiddenNoise(NoiseEvent noise, float directTransmission)
+    {
+        if (directTransmission < 1f || noise.Loudness <= 0f || noise.Source == null ||
+            Machine.Current is HoldState or RecoverState || simTime < calmUntil ||
+            (noise.Position - transform.position).sqrMagnitude > hiddenNoiseRevealDistance * hiddenNoiseRevealDistance ||
+            !noise.Source.TryGetComponent(out PlayerController intruder)) return false;
+
+        if (squirrel != intruder || capture == null) BindSquirrel(intruder);
+        if (!capture.CanBeCaught) return false;
+        if (OccupiedUtilityBox is { IsOpenForGrab: false }) return false;
+        var spot = HidingSpot.At(SquirrelPosition);
+        if (spot == null) return false;
+
+        heardHidingSpot = spot;
+        heardHidingSpotUntil = simTime + HiddenNoiseMemory;
+        lastSeenPosition = intruder.transform.position;
+        lastSeenDirection = Vector3.zero;
+        lastSeenAt = simTime;
+        visibility = 1f;
+        return true;
+    }
 
     private void RaiseGrabMoment(GrabMoment moment, Vector3 point) => GrabMomentRaised?.Invoke(this, moment, point);
 
