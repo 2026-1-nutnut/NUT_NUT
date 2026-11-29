@@ -75,11 +75,6 @@ public sealed class RaidLootSpawner : MonoBehaviour
 
     private void Start()
     {
-        if (stepRoutes.Length == 0)
-        {
-            var prefab = Resources.Load<GameObject>("HouseRaidPushLayout");
-            if (prefab != null) stepRoutes = Instantiate(prefab, transform).GetComponent<RaidLootLayout>().Install(this);
-        }
         EnsureGroundSurfaces();
         Spawn(fixedSeed != 0 ? fixedSeed : Guid.NewGuid().GetHashCode());
     }
@@ -91,7 +86,7 @@ public sealed class RaidLootSpawner : MonoBehaviour
         var all = new List<Surface>(surfaces);
         foreach (var route in stepRoutes)
         {
-            if (route == null) continue;
+            if (route == null || route.Surface == null) continue;
             int index = all.FindIndex(s => s.collider == route.Surface && s.room == route.Room);
             if (index < 0) continue;
             var destination = all[index];
@@ -110,7 +105,8 @@ public sealed class RaidLootSpawner : MonoBehaviour
             bool hasSurface = all.Exists(s => s.room == room && !s.decorOnly && s.collider != null &&
                 s.collider.bounds.max.y - expectedFloor <= player.JumpHeight - 0.035f && HasGroundPlacement(s));
             foreach (var route in stepRoutes)
-                if (route != null && route.Room == room) hasSurface = true;
+                if (route != null && route.Room == room && route.Validate(playerBody, out _))
+                    hasSurface = true;
             if (hasSurface) continue;
             Collider floor = null;
             foreach (float x in new[] { 0f, -0.35f, 0.35f })
