@@ -11,6 +11,7 @@ public sealed class RaidCountdownHud : MonoBehaviour
     private Canvas canvas;
     private Text clock;
     private RectTransform panel;
+    private RaidExtraction extraction;
     private double deadline;
     private bool running;
     private bool warningPlayed;
@@ -85,10 +86,16 @@ public sealed class RaidCountdownHud : MonoBehaviour
             warningPlayed = true;
             RaidSfx.PlayWarning();
         }
-        if (remaining == displayedSeconds) return;
+        if (remaining != displayedSeconds)
+        {
+            displayedSeconds = remaining;
+            clock.text = $"{remaining / 60:00}:{remaining % 60:00}";
+            clock.color = remaining <= WarningSeconds ? WarningColor : Color.white;
+        }
 
-        displayedSeconds = remaining;
-        clock.text = $"{remaining / 60:00}:{remaining % 60:00}";
-        clock.color = remaining <= WarningSeconds ? WarningColor : Color.white;
+        if (remaining != 0 || gameObject.scene.name != GameManager.DefaultRaidSceneName) return;
+
+        if (extraction == null) extraction = FindFirstObjectByType<RaidExtraction>();
+        if (extraction != null) extraction.TryReturnToTown(RaidEndReason.Fainted);
     }
 }
