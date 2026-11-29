@@ -4,6 +4,7 @@ Shader "NutNut/Settlement/Grass"
     {
         _RootColor ("Root Color", Color) = (0.22, 0.28, 0.13, 1)
         _TipColor ("Tip Color", Color) = (0.64, 0.69, 0.37, 1)
+        [NoScaleOffset] _BladeRibs ("Blade Veins and Fold", 2D) = "gray" {}
         _BladeBase ("Blade Base (Object Y)", Float) = -0.045
         _BladeHeight ("Blade Height (Object Units)", Float) = 0.30
         _WindStrength ("Wind Bend / Height", Range(0, 0.35)) = 0.13
@@ -32,6 +33,8 @@ Shader "NutNut/Settlement/Grass"
         {
             float3 positionOS : POSITION;
             float3 normalOS : NORMAL;
+            float2 bladeUV : TEXCOORD0;
+            half4 color : COLOR;
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
 
@@ -44,7 +47,9 @@ Shader "NutNut/Settlement/Grass"
             float time = _Time.y * _WindSpeed;
             float wave = 0.73 * sin(dot(positionWS.xz, float2(0.72, 0.36)) - time)
                        + 0.27 * sin(dot(positionWS.xz, float2(1.49, -0.91)) - time * 1.32);
-            positionWS.xz += float2(0.86, 0.51) * (worldHeight * _WindStrength * wave * height * height);
+            // Keep the stem fixed at the soil line, including clumps with a buried pivot.
+            float bend = saturate((positionOS.y - max(0.0, _BladeBase)) / bladeHeight);
+            positionWS.xz += float2(0.86, 0.51) * (worldHeight * _WindStrength * wave * bend * bend);
             return positionWS;
         }
 
@@ -74,6 +79,8 @@ Shader "NutNut/Settlement/Grass"
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            TEXTURE2D(_BladeRibs);
+            SAMPLER(sampler_BladeRibs);
 
             struct Varyings
             {
@@ -82,6 +89,7 @@ Shader "NutNut/Settlement/Grass"
                 half3 normalWS : TEXCOORD1;
                 half3 albedo : TEXCOORD2;
                 half fogFactor : TEXCOORD3;
+                float3 leafSurface : TEXCOORD5;
                 #ifdef _ADDITIONAL_LIGHTS_VERTEX
                     half3 vertexLight : TEXCOORD4;
                 #endif
@@ -103,6 +111,8 @@ Shader "NutNut/Settlement/Grass"
                 float hue = frac(dot(origin, float2(0.75488, 0.56984))) * 2.0 - 1.0;
                 output.albedo = lerp(_RootColor.rgb, _TipColor.rgb, smoothstep(0.0, 1.0, height));
                 output.albedo *= 1.0h + half3(0.065h, 0.018h, -0.052h) * hue;
+                // The folded blades have a longitudinal UV and a green vertex-color mask.
+                output.leafSurface = float3(input.bladeUV, saturate(input.color.g - input.color.r));
                 output.fogFactor = ComputeFogFactor(output.positionCS.z);
                 #ifdef _ADDITIONAL_LIGHTS_VERTEX
                     output.vertexLight = VertexLighting(output.positionWS, GrassNormal(output.normalWS, 1.0h));
@@ -128,6 +138,11 @@ Shader "NutNut/Settlement/Grass"
                 #endif
                 SurfaceData surface = (SurfaceData)0;
                 surface.albedo = input.albedo;
+                if (input.leafSurface.z > 0.5)
+                {
+                    half3 rib = SAMPLE_TEXTURE2D(_BladeRibs, sampler_BladeRibs, input.leafSurface.xy).rgb;
+                    surface.albedo *= 0.30h + 1.1h * rib;
+                }
                 surface.occlusion = 1.0h;
                 surface.alpha = 1.0h;
                 half3 color = UniversalFragmentBlinnPhong(lighting, surface).rgb;
