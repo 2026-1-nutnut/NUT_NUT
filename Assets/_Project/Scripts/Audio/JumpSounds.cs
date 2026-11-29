@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// Shared load tuning. Ten weight units reaches the capped effect; equipment bonuses remain separate.
+// Shared load tuning. Five weight units reaches the capped effect; equipment bonuses remain separate.
 internal static class CarriedWeightEffects
 {
     private static float Weight(ItemData item) => item != null && !float.IsNaN(item.weight) &&
@@ -20,13 +20,13 @@ internal static class CarriedWeightEffects
                 total += Weight(player.EquippedFootwear);
                 total += Weight(player.CurrentBag != null ? player.CurrentBag.item : null);
             }
-            return Mathf.Clamp01(total / 10f);
+            return Mathf.Clamp01(total / 5f);
         }
     }
 
-    internal static float Speed => 1f - 0.3f * Load;
-    internal static float JumpHeight => 1f - 0.3f * Load;
-    internal static float Noise => 1f + 0.5f * Load;
+    internal static float Speed => 1f - 0.5f * Load;
+    internal static float JumpHeight => 1f - 0.5f * Load;
+    internal static float Noise => 1f + Load;
     internal static float AudioVolume => 0.65f + 0.35f * Load;
 }
 
