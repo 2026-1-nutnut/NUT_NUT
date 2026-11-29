@@ -50,6 +50,7 @@ public sealed class ThreatHud : MonoBehaviour
     private Sprite arrowSprite;
     private AudioClip residentAlertClip;
     private AudioSource residentAlertSource;
+    private AudioSource foundMusicSource;
     private HeartbeatSfx heartbeat;
 
     public static int ShownCount { get; private set; } // for tests / debug
@@ -83,6 +84,19 @@ public sealed class ThreatHud : MonoBehaviour
         residentAlertSource.spatialBlend = 0f;
         residentAlertSource.pitch = 1f;
         SettingsAudioGain.Bind(residentAlertSource, SettingsAudioChannel.Sfx);
+        foundMusicSource = gameObject.AddComponent<AudioSource>();
+        foundMusicSource.playOnAwake = false;
+        foundMusicSource.spatialBlend = 0f;
+        foundMusicSource.volume = 0.5f;
+        foundMusicSource.clip = Resources.Load<AudioClip>("NutNutMusic/Music_heFound");
+        var mixer = Resources.Load<UnityEngine.Audio.AudioMixer>("Audio/MainMixer");
+        var bgm = mixer != null ? mixer.FindMatchingGroups("Master/BGM") : null;
+        if (bgm != null && bgm.Length == 1)
+        {
+            foundMusicSource.outputAudioMixerGroup = bgm[0];
+            foundMusicSource.ignoreListenerVolume = true;
+        }
+        else SettingsAudioGain.Bind(foundMusicSource, SettingsAudioChannel.Bgm);
         var heartbeatObject = new GameObject("Heartbeat SFX");
         heartbeatObject.transform.SetParent(transform, false);
         heartbeat = heartbeatObject.AddComponent<HeartbeatSfx>();
@@ -193,8 +207,12 @@ public sealed class ThreatHud : MonoBehaviour
             if (level == ThreatLevel.Alert && w.Shown != ThreatLevel.Alert)
             {
                 w.PopAt = Time.unscaledTime;
-                if (w.Source is NpcBrain && residentAlertClip != null)
-                    residentAlertSource.PlayOneShot(residentAlertClip, 0.25f * GameSettings.AlertVolume);
+                if (w.Source is NpcBrain)
+                {
+                    if (residentAlertClip != null)
+                        residentAlertSource.PlayOneShot(residentAlertClip, 0.25f * GameSettings.AlertVolume);
+                    if (foundMusicSource.clip != null) foundMusicSource.Play();
+                }
             }
             w.Shown = level;
             if (level == ThreatLevel.None || camera == null)
