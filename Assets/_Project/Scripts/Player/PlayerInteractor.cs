@@ -44,10 +44,11 @@ public sealed class PlayerInteractor : MonoBehaviour
         push.IsBlocked && TryGetHeldPush(out _, out _);
     private float PickupContactGap => float.IsNaN(pickupReach) || float.IsInfinity(pickupReach)
         ? DefaultPickupReach : Mathf.Clamp(pickupReach, 0.01f, DefaultPickupReach);
-    private float PickupBodyRadius => character != null
-        ? character.radius * Mathf.Max(Mathf.Abs(character.transform.lossyScale.x), Mathf.Abs(character.transform.lossyScale.z))
+    private CharacterController PickupBody => character != null ? character : GetComponent<CharacterController>();
+    private static float PickupBodyRadius(CharacterController body) => body != null
+        ? body.radius * Mathf.Max(Mathf.Abs(body.transform.lossyScale.x), Mathf.Abs(body.transform.lossyScale.z))
         : 0f;
-    internal float PickupReach => PickupBodyRadius + PickupContactGap;
+    internal float PickupReach => PickupBodyRadius(PickupBody) + PickupContactGap;
     public float PickupDuration => IsPicking ? pickingDuration :
         Target != null && Target.Item != null ? CalculatePickupDuration(Target.Item.weight, pickupWeightScale) : 0f;
 
@@ -291,8 +292,9 @@ public sealed class PlayerInteractor : MonoBehaviour
     internal bool CanReachPickup(Vector3 origin, Vector3 point, WorldItem item = null)
     {
         if (item != null && !item.HasPickupSupport(character, player)) return false;
-        float radius = PickupBodyRadius;
-        float height = character != null ? Mathf.Max(character.height * Mathf.Abs(character.transform.lossyScale.y),
+        var body = PickupBody;
+        float radius = PickupBodyRadius(body);
+        float height = body != null ? Mathf.Max(body.height * Mathf.Abs(body.transform.lossyScale.y),
             radius * 2f) : 0f;
         float halfSegment = Mathf.Max(0f, height * 0.5f - radius);
         Vector3 axis = origin;

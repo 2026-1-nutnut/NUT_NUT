@@ -75,13 +75,13 @@ public sealed class RaidLootSpawner : MonoBehaviour
 
     private void Start()
     {
-        EnsureGroundSurfaces();
+        surfaces = GetSpawnSurfaces();
         Spawn(fixedSeed != 0 ? fixedSeed : Guid.NewGuid().GetHashCode());
     }
 
-    private void EnsureGroundSurfaces()
+    private Surface[] GetSpawnSurfaces()
     {
-        if (playerBody == null || !playerBody.TryGetComponent(out PlayerController player)) return;
+        if (playerBody == null || !playerBody.TryGetComponent(out PlayerController player)) return surfaces;
         Physics.SyncTransforms();
         var all = new List<Surface>(surfaces);
         foreach (var route in stepRoutes)
@@ -125,7 +125,7 @@ public sealed class RaidLootSpawner : MonoBehaviour
             }
             if (floor != null) all.Add(new Surface { collider = floor, room = room, lootOnly = true });
         }
-        surfaces = all.ToArray();
+        return all.ToArray();
     }
 
     private bool HasGroundPlacement(Surface candidate)
@@ -155,28 +155,11 @@ public sealed class RaidLootSpawner : MonoBehaviour
         if (surfaces.Length == 0) return;
 
         Physics.SyncTransforms();
-        validRoutes.Clear();
-        foreach (var route in stepRoutes)
-            if (route != null) validRoutes[route] = route.Validate(playerBody, out _);
-        var available = new List<Surface>();
-        foreach (var surface in surfaces)
-        {
-            var collider = surface.collider;
-            if (collider == null || !collider.enabled || !collider.gameObject.activeInHierarchy) continue;
-            available.Add(surface);
-        }
+        RefreshValidRoutes();
+        var available = GetAvailableSurfaces(surfaces);
         if (available.Count == 0) return;
 
-        var options = new List<Model>();
-        foreach (var item in items)
-        {
-            if (item.prefab == null || item.prefab.Item == null || item.scale <= 0f) continue;
-            Vector3 scale = item.prefab.transform.localScale * item.scale;
-            int value = item.prefab.Item.baseValue;
-            if (value > 0 && WorldItem.TryGetModelBounds(item.prefab.gameObject, scale, out var bounds))
-                options.Add(new Model(item.prefab.gameObject, scale, bounds, value));
-        }
-
+        var options = GetLootOptions();
         var random = new System.Random(seed);
         var occupied = new List<Bounds>();
         var lootAccess = new List<Bounds>();
@@ -217,6 +200,92 @@ public sealed class RaidLootSpawner : MonoBehaviour
             instance.SetActive(true);
         }
     }
+
+    private void RefreshValidRoutes()
+    {
+        validRoutes.Clear();
+        foreach (var route in stepRoutes)
+            if (route != null) validRoutes[route] = route.Validate(playerBody, out _);
+    }
+
+    private static List<Surface> GetAvailableSurfaces(Surface[] candidates)
+    {
+        var available = new List<Surface>();
+        foreach (var surface in candidates)
+        {
+            var collider = surface.collider;
+            if (collider != null && collider.enabled && collider.gameObject.activeInHierarchy)
+                available.Add(surface);
+        }
+        return available;
+    }
+
+    private List<Model> GetLootOptions()
+    {
+        var options = new List<Model>();
+        foreach (var item in items)
+        {
+            if (item.prefab == null || item.prefab.Item == null || item.scale <= 0f) continue;
+            Vector3 scale = item.prefab.transform.localScale * item.scale;
+            int value = item.prefab.Item.baseValue;
+            if (value > 0 && WorldItem.TryGetModelBounds(item.prefab.gameObject, scale, out var bounds))
+                options.Add(new Model(item.prefab.gameObject, scale, bounds, value));
+        }
+        return options;
+    }
+
+#if UNITY_EDITOR
+    public readonly struct SpawnPreviewPatch
+    {
+        public readonly Vector3 Center;
+        public readonly Vector2 Size;
+        public readonly Quaternion Rotation;
+        public readonly bool RequiresPush;
+
+        public SpawnPreviewPatch(Vector3 center, Vector2 size, Quaternion rotation, bool requiresPush)
+        {
+            Center = center;
+            Size = size;
+            Rotation = rotation;
+            RequiresPush = requiresPush;
+        }
+    }
+
+    public int CollectSpawnPreview(int sampleCount, List<SpawnPreviewPatch> output)
+    {
+        output.Clear();
+        if (!isActiveAndEnabled || playerBody == null || sampleCount <= 0) return 0;
+
+        validRoutes.Clear();
+        var available = GetAvailableSurfaces(GetSpawnSurfaces());
+        RefreshValidRoutes();
+        var options = GetLootOptions();
+        if (available.Count == 0 || options.Count == 0) return 0;
+
+        var occupied = new List<Bounds>();
+        var planned = new List<(Model model, Vector3 position, Quaternion rotation, float minimumFeetY)>();
+        var access = new List<Bounds>();
+        int layouts = 0;
+        // A fixed gameplay seed has exactly one layout; otherwise preview a repeatable sample.
+        int seeds = fixedSeed != 0 ? 1 : sampleCount;
+        for (int seed = 0; seed < seeds; seed++)
+        {
+            if (!PlanLoot(new System.Random(fixedSeed != 0 ? fixedSeed : seed),
+                    options, available, occupied, planned, access)) continue;
+
+            layouts++;
+            foreach (var placement in planned)
+            {
+                var bounds = placement.model.Bounds;
+                var center = placement.position + placement.rotation * bounds.center;
+                center.y -= bounds.extents.y + GroundClearance;
+                output.Add(new SpawnPreviewPatch(center, new Vector2(bounds.size.x, bounds.size.z),
+                    placement.rotation, !float.IsNegativeInfinity(placement.minimumFeetY)));
+            }
+        }
+        return layouts;
+    }
+#endif
 
     private bool PlanLoot(System.Random random, List<Model> options, List<Surface> available,
         List<Bounds> occupied, List<(Model model, Vector3 position, Quaternion rotation, float minimumFeetY)> planned,
