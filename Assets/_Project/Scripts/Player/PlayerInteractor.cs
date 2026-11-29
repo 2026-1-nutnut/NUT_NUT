@@ -6,6 +6,7 @@ public sealed class PlayerInteractor : MonoBehaviour
 {
     private const float DefaultPickupWeightScale = 1f;
     private const float MinimumPickupDuration = 0.5f;
+    private const float HideBoxTapSeconds = 0.24f;
     private const float DefaultMaximumPickupDuration = 5f;
     private const float DefaultPickupReach = 0.10f;
 
@@ -76,6 +77,8 @@ public sealed class PlayerInteractor : MonoBehaviour
     public event Action<float> OnPickupProgress;
     public event Action<ItemData> OnPickedUp;
     public event Action<ItemData, string> OnPickupFailed;
+    private WorldItem pendingHideBox;
+    private float hideBoxPressedAt;
 
     private void Awake()
     {
@@ -93,6 +96,7 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     private void OnDisable()
     {
+        pendingHideBox = null;
         heldPushTarget = null;
         CanShowPushPrompt = false;
         ResetPickup();
@@ -113,6 +117,7 @@ public sealed class PlayerInteractor : MonoBehaviour
         if (player?.Machine?.Current is PlayerDoorHangState ||
             player?.Machine?.Current is PlayerCapturedState || IsInteractionBlocked())
         {
+            pendingHideBox = null;
             heldPushTarget = null;
             ResetPickup();
             SetTarget(null);
@@ -121,18 +126,47 @@ public sealed class PlayerInteractor : MonoBehaviour
 
         // One press owns a single interaction until the key is released.
         bool held = KeyboardBindings.Held(KeyboardAction.Interact);
+        bool pressed = KeyboardBindings.Pressed(KeyboardAction.Interact);
+        var raid = RaidUtilityItems.Current;
+        if (raid?.GetOccupiedBox(player) != null)
+        {
+            pendingHideBox = null;
+            ResetPickup();
+            SetTarget(null);
+            if (pressed) raid.TryHandleWorldInteraction(this);
+            return;
+        }
+
         if (heldPushTarget != null && held)
             return;
         heldPushTarget = null;
 
         var nearbyItem = FindNearestTarget();
+        if (pendingHideBox != null)
+        {
+            var box = pendingHideBox;
+            TrackTarget(nearbyItem);
+            if (box != nearbyItem)
+            {
+                pendingHideBox = null;
+                return;
+            }
+            if (held && Time.time - hideBoxPressedAt < HideBoxTapSeconds) return;
+
+            pendingHideBox = null;
+            if (held) BeginPickup(hideBoxPressedAt);
+            else if (KeyboardBindings.Control(KeyboardAction.Interact)?.wasReleasedThisFrame == true &&
+                     Time.time - hideBoxPressedAt < HideBoxTapSeconds && raid?.TryEnterWorldBox(this, box) == true)
+                SetTarget(null);
+            return;
+        }
         if (IsPicking)
         {
             TrackTarget(nearbyItem);
             return;
         }
 
-        bool pressed = KeyboardBindings.Pressed(KeyboardAction.Interact);
+        bool canHideHere = raid != null && RaidUtilityItems.IsWorldHideBox(nearbyItem);
         Pushable pushTarget = null;
         Vector3 pushDirection = default;
         bool canPush = player?.Machine?.Current is PlayerGroundedState && pusher != null &&
@@ -140,18 +174,27 @@ public sealed class PlayerInteractor : MonoBehaviour
         Vector3 origin = character != null ? character.bounds.center : transform.position;
         var door = pressed || canPush ? FindReachableDoor(origin) : null;
         if ((pressed || canPush) && raidExit == null) raidExit = FindFirstObjectByType<RaidExtraction>();
-        bool pushHasPriority = canPush && door == null &&
-            RaidUtilityItems.Current?.GetOccupiedBox(player) == null &&
+        bool pushHasPriority = canPush && !canHideHere && door == null &&
             raidExit?.CanReachClosedFrontDoor(transform.position) != true;
         CanShowPushPrompt = pushHasPriority && !held;
         TrackTarget(pushHasPriority ? null : nearbyItem);
 
         if (!pressed ||
-            RaidUtilityItems.Current?.TryHandleWorldInteraction(this, nearbyItem) == true ||
+            raid?.TryHandleWorldInteraction(this) == true ||
             TryOpenDoor(door, origin))
             return;
 
-        if (canPush)
+        if (canHideHere)
+        {
+            if (held)
+            {
+                pendingHideBox = nearbyItem;
+                hideBoxPressedAt = Time.time;
+            }
+            else if (raid.TryEnterWorldBox(this, nearbyItem))
+                SetTarget(null);
+        }
+        else if (canPush)
         {
             heldPushTarget = pushTarget;
             heldPushDirection = pushDirection;
@@ -358,7 +401,7 @@ public sealed class PlayerInteractor : MonoBehaviour
         return true;
     }
 
-    private void BeginPickup()
+    private void BeginPickup(float heldSince = -1f)
     {
         if (!KeyboardBindings.Held(KeyboardAction.Interact)) return;
         ItemData item = Target.Item;
@@ -376,7 +419,7 @@ public sealed class PlayerInteractor : MonoBehaviour
 
         pickingTarget = Target;
         pickingItem = item;
-        pickupStartedAt = Time.time;
+        pickupStartedAt = heldSince < 0f ? Time.time : heldSince;
         pickingDuration = CalculateConfiguredPickupDuration(item.weight);
         IsPicking = true;
         if (noiseEmitter != null) noiseEmitter.ResetPickupNoise();

@@ -8,6 +8,9 @@ internal sealed class SceneMusic : MonoBehaviour
     private GameManager manager;
     private SoundManager sound;
     private string currentResource;
+    private AudioSource raidAtmos, raidMusic;
+    private bool raidActive;
+    private float raidGain;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void Reset() => instance = null;
@@ -42,6 +45,15 @@ internal sealed class SceneMusic : MonoBehaviour
             currentResource = null;
             RefreshMusic();
         }
+        raidGain = Mathf.MoveTowards(raidGain, raidActive ? 0.4f : 0f,
+            0.4f * Time.unscaledDeltaTime / FadeSeconds);
+        if (raidAtmos != null) raidAtmos.volume = raidGain;
+        if (raidMusic != null) raidMusic.volume = raidGain;
+        if (!raidActive && raidGain <= 0f)
+        {
+            if (raidAtmos != null && raidAtmos.isPlaying) raidAtmos.Stop();
+            if (raidMusic != null && raidMusic.isPlaying) raidMusic.Stop();
+        }
     }
 
     private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
@@ -65,7 +77,17 @@ internal sealed class SceneMusic : MonoBehaviour
             resource = evening ? "NutNutMusic/Music_Nest" : "NutNutMusic/Music_Morning";
         }
         else if (scene == GameManager.DefaultRaidSceneName)
-            resource = "NutNutMusic/Music_HouseRaid_atmos1";
+        {
+            if (!raidActive)
+            {
+                player.StopBgm(FadeSeconds);
+                currentResource = null;
+                StartRaidMusic();
+            }
+            return;
+        }
+
+        raidActive = false;
 
         if (resource == currentResource) return;
         if (resource == null)
@@ -85,6 +107,42 @@ internal sealed class SceneMusic : MonoBehaviour
         }
         player.PlayBgm(clip, FadeSeconds);
         currentResource = resource;
+    }
+
+    private void StartRaidMusic()
+    {
+        var mixer = Resources.Load<UnityEngine.Audio.AudioMixer>("Audio/MainMixer");
+        var groups = mixer != null ? mixer.FindMatchingGroups("Master/BGM") : null;
+        if (groups == null || groups.Length != 1)
+        {
+            Debug.LogWarning("[SceneMusic] BGM mixer group was not found.");
+            return;
+        }
+        if (raidAtmos == null) raidAtmos = CreateRaidSource(groups[0]);
+        if (raidMusic == null) raidMusic = CreateRaidSource(groups[0]);
+        StartRaidTrack(raidAtmos, "NutNutMusic/Music_HouseRaid_atmos1");
+        StartRaidTrack(raidMusic, "NutNutMusic/Music_houseRaid_Music");
+        raidActive = true;
+    }
+
+    private AudioSource CreateRaidSource(UnityEngine.Audio.AudioMixerGroup group)
+    {
+        var source = gameObject.AddComponent<AudioSource>();
+        source.playOnAwake = false;
+        source.loop = true;
+        source.spatialBlend = 0f;
+        source.ignoreListenerVolume = true;
+        source.outputAudioMixerGroup = group;
+        source.volume = raidGain;
+        return source;
+    }
+
+    private static void StartRaidTrack(AudioSource source, string resource)
+    {
+        if (source.isPlaying) return;
+        source.clip = Resources.Load<AudioClip>(resource);
+        if (source.clip != null) source.Play();
+        else Debug.LogWarning($"[SceneMusic] Music was not found: {resource}");
     }
 
     private void OnDestroy()

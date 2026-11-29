@@ -42,6 +42,14 @@ internal static class JumpSounds
 
     public static void Land()
     {
+        var equipment = Object.FindFirstObjectByType<ItemEquipment>();
+        var profile = equipment != null ? equipment.Equipped : null;
+        if (profile != null && profile.item != null && profile.item.id == "squeaky_shoes" && profile.footstepClip != null)
+        {
+            if (SoundManager.Instance != null) SoundManager.Instance.PlaySfx(profile.footstepClip);
+            return;
+        }
+
         if (UseGrass)
         {
             grassLandClips ??= Load("Grass", "Land");
