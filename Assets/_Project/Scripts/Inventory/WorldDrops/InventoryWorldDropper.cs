@@ -20,13 +20,14 @@ public sealed class InventoryWorldDropper : MonoBehaviour
 
     public bool CanDrop(PlayerInventory inventory, long placementId, out string reason)
     {
-        return TryPrepare(inventory, placementId, out _, out _, out _, out _, out _, out reason);
+        return TryPrepare(inventory, placementId, out _, out _, out _, out _, out _, out _, out reason);
     }
 
     public bool TryDrop(PlayerInventory inventory, long placementId, out string reason)
     {
         if (!TryPrepare(inventory, placementId, out InventoryPlacement placement, out WorldItem prefab,
-            out PlayerInteractor actor, out Vector3 position, out Quaternion rotation, out reason)) return false;
+            out PlayerInteractor actor, out Vector3 position, out Quaternion rotation, out var geometry, out reason))
+            return false;
 
         GameObject preparedRoot = null;
         DroppedItemStack preparedStack = null;
@@ -37,7 +38,7 @@ public sealed class InventoryWorldDropper : MonoBehaviour
             preparedRoot.SetActive(false);
             preparedRoot.transform.SetPositionAndRotation(position, rotation);
             preparedStack = preparedRoot.AddComponent<DroppedItemStack>();
-            preparedStack.Initialize(prefab, placement.Count, actor, placement.RemainingUses);
+            preparedStack.Initialize(prefab, placement.Count, actor, placement.RemainingUses, geometry);
 
             // Object creation can invoke other components. Revalidate the exact
             // placement before the inventory transaction is allowed to commit.
@@ -98,8 +99,9 @@ public sealed class InventoryWorldDropper : MonoBehaviour
 
     private bool TryPrepare(PlayerInventory inventory, long placementId, out InventoryPlacement placement,
         out WorldItem prefab, out PlayerInteractor actor, out Vector3 position, out Quaternion rotation,
-        out string reason)
+        out (Vector3 scale, float groundOffset)[] geometry, out string reason)
     {
+        geometry = null;
         placement = default;
         prefab = null;
         actor = null;
@@ -123,12 +125,13 @@ public sealed class InventoryWorldDropper : MonoBehaviour
             reason = "아이템을 내려놓을 플레이어가 없어요.";
             return false;
         }
-        if (!TryFindPrefab(placement.Item, out prefab) || !TryGetModelBounds(prefab, out Bounds bounds))
+        if (!TryFindPrefab(placement.Item, out prefab) ||
+            !TryGetDropGeometry(prefab, placement, out geometry, out Bounds bounds, out Bounds pickupBounds))
         {
             reason = "이 아이템의 월드 모델이 연결되지 않았어요.";
             return false;
         }
-        if (!TryFindPosition(actor, bounds, GetPickupBounds(prefab), out position, out rotation))
+        if (!TryFindPosition(actor, bounds, pickupBounds, out position, out rotation))
         {
             reason = "주변에 아이템을 놓을 공간이 없어요.";
             return false;
@@ -157,10 +160,47 @@ public sealed class InventoryWorldDropper : MonoBehaviour
         return pickup != null && pickup.enabled && pickup.isTrigger;
     }
 
-    private static Bounds GetPickupBounds(WorldItem prefab)
+    private static bool TryGetDropGeometry(WorldItem prefab, InventoryPlacement placement,
+        out (Vector3 scale, float groundOffset)[] geometry, out Bounds bounds, out Bounds pickupBounds)
+    {
+        if (prefab.GetComponent<BoxCollider>() == null)
+        {
+            geometry = null;
+            bounds = pickupBounds = default;
+            return false;
+        }
+
+        geometry = new (Vector3 scale, float groundOffset)[placement.Count];
+        bounds = pickupBounds = default;
+        for (int i = 0; i < geometry.Length; i++)
+        {
+            var scale = prefab.ScaleForWorldSize(placement.WorldSizeAt(i));
+            if (!TryGetModelBounds(prefab, scale, out var body)) return false;
+            var pickup = GetPickupBounds(prefab, scale);
+            float groundOffset = -body.min.y;
+            geometry[i] = (scale, groundOffset);
+            body.center += Vector3.up * groundOffset;
+            pickup.center += Vector3.up * groundOffset;
+
+            // Every unit uses this landing point as the stack exposes its next pickup.
+            if (i == 0)
+            {
+                bounds = body;
+                pickupBounds = pickup;
+            }
+            else
+            {
+                bounds.Encapsulate(body);
+                pickupBounds.Encapsulate(pickup);
+            }
+        }
+        return true;
+    }
+
+    private static Bounds GetPickupBounds(WorldItem prefab, Vector3 scale)
     {
         var pickup = prefab.GetComponent<BoxCollider>();
-        Matrix4x4 pose = Matrix4x4.TRS(Vector3.zero, prefab.transform.localRotation, prefab.transform.localScale);
+        Matrix4x4 pose = Matrix4x4.TRS(Vector3.zero, prefab.transform.localRotation, scale);
         Vector3 extents = pickup.size * .5f;
         Vector3 x = pose.MultiplyVector(new Vector3(extents.x, 0f, 0f));
         Vector3 y = pose.MultiplyVector(new Vector3(0f, extents.y, 0f));
@@ -172,12 +212,12 @@ public sealed class InventoryWorldDropper : MonoBehaviour
         return new Bounds(pose.MultiplyPoint3x4(pickup.center), size);
     }
 
-    private static bool TryGetModelBounds(WorldItem prefab, out Bounds bounds)
+    private static bool TryGetModelBounds(WorldItem prefab, Vector3 scale, out Bounds bounds)
     {
         bounds = default;
         var model = prefab.transform.Find("Model_TEMP");
         bool found = false;
-        Matrix4x4 rootPose = Matrix4x4.TRS(Vector3.zero, prefab.transform.localRotation, prefab.transform.localScale);
+        Matrix4x4 rootPose = Matrix4x4.TRS(Vector3.zero, prefab.transform.localRotation, scale);
         foreach (var renderer in model.GetComponentsInChildren<Renderer>(true))
         {
             Matrix4x4 matrix = rootPose * prefab.transform.worldToLocalMatrix * renderer.transform.localToWorldMatrix;

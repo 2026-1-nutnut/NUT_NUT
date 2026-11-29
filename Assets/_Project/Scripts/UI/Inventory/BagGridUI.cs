@@ -187,7 +187,7 @@ public sealed class BagGridUI : MonoBehaviour
         {
             if (placingInterior && NestInteriorPlacement.CanStartHere && inventory.TryGetQuickItem(out var held) &&
                 held.Item.category == ItemCategory.Interior)
-                BeginInteriorPlacement(held);
+                BeginInteriorPlacement(inventory, held);
             return;
         }
 
@@ -195,7 +195,7 @@ public sealed class BagGridUI : MonoBehaviour
         {
             if (placement.Item.category == ItemCategory.Interior && NestInteriorPlacement.CanStartHere)
             {
-                string reason = BeginInteriorPlacement(placement);
+                string reason = BeginInteriorPlacement(inventory, placement);
                 if (itemPopup != null) itemPopup.ShowFeedback(source, reason);
             }
             return;
@@ -207,11 +207,11 @@ public sealed class BagGridUI : MonoBehaviour
             itemPopup.ShowFeedback(source, raid.LastUseFailure);
     }
 
-    private string BeginInteriorPlacement(InventoryPlacement placement)
+    internal string BeginInteriorPlacement(PlayerInventory bag, InventoryPlacement placement)
     {
         if (worldDropper == null || !worldDropper.TryFindPrefab(placement.Item, out var prefab))
             return "배치 모델을 찾을 수 없어요.";
-        return NestInteriorPlacement.StartPlacement(inventory, placement, prefab);
+        return NestInteriorPlacement.StartPlacement(bag, placement, prefab);
     }
 
     public string UsePopupAction(BagSlotUI source, InventoryItemPopup.Action action)
@@ -226,7 +226,7 @@ public sealed class BagGridUI : MonoBehaviour
                 return Equip(item) ? null : "지금은 이 아이템을 착용할 수 없어요.";
             case InventoryItemPopup.Action.BeginPlacement:
                 if (item.Item.category == ItemCategory.Interior)
-                    return BeginInteriorPlacement(item);
+                    return BeginInteriorPlacement(inventory, item);
                 if (Mouse.current == null) return "마우스로 놓을 위치를 선택해 주세요.";
                 var pointer = new PointerEventData(EventSystem.current);
                 pointer.position = Mouse.current.position.ReadValue();

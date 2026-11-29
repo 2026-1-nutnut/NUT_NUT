@@ -27,6 +27,7 @@ public sealed class NestInteriorPlacement : MonoBehaviour
         public Vector3 LocalPosition;
         public Quaternion LocalRotation;
         public Bounds Bounds;
+        public Vector3 Scale;
         public int RemainingUses = -1;
     }
 
@@ -42,6 +43,7 @@ public sealed class NestInteriorPlacement : MonoBehaviour
     private InventoryPlacement source;
     private WorldItem prefab;
     private Bounds modelBounds;
+    private Vector3 modelScale;
     private Transform ghost;
     private BoxCollider clearanceProbe;
     private LineRenderer footprint;
@@ -50,8 +52,6 @@ public sealed class NestInteriorPlacement : MonoBehaviour
     private Material blockedMaterial;
     private GUIStyle instructions;
     private GUIStyle caption;
-    private bool ownsInputLock;
-    private bool pausedWorkshopPlayer;
     private bool canPlace;
     private int beginFrame;
     private int quarterTurns;
@@ -144,7 +144,8 @@ public sealed class NestInteriorPlacement : MonoBehaviour
             !ReferenceEquals(InventoryProvider.Current, bag) || !bag.CanDiscardPlacement(placement.Id))
             return "지금은 배치할 수 없어요.";
         var visual = itemPrefab.transform.Find("Model_TEMP");
-        if (visual == null || !WorldItem.TryGetModelBounds(itemPrefab.gameObject, itemPrefab.transform.localScale, out modelBounds) ||
+        modelScale = itemPrefab.ScaleForWorldSize(placement.WorldSizeAt(0));
+        if (visual == null || !WorldItem.TryGetModelBounds(itemPrefab.gameObject, modelScale, out modelBounds) ||
             !PrepareMaterials())
             return "배치 모델을 불러올 수 없어요.";
 
@@ -154,16 +155,9 @@ public sealed class NestInteriorPlacement : MonoBehaviour
         beginFrame = Time.frameCount;
         quarterTurns = 0;
         failure = null;
-        CreatePreview(visual, itemPrefab.transform.localScale);
-        ownsInputLock = true;
-        TownInputLock.Lock();
+        CreatePreview(visual, modelScale);
+        inventoryToggle.SetWorkshopPlacementOpen(true);
         inventoryToggle.Close();
-        if (workshopPlayer != null)
-        {
-            inventoryToggle.SetWorkshopPlacementOpen(true);
-            pausedWorkshopPlayer = workshopPlayer.enabled;
-            if (pausedWorkshopPlayer) workshopPlayer.enabled = false;
-        }
         return null;
     }
 
@@ -195,6 +189,7 @@ public sealed class NestInteriorPlacement : MonoBehaviour
         clearanceProbe.center = modelBounds.center;
         clearanceProbe.size = modelBounds.size + Vector3.one * .02f;
         var visual = Instantiate(model, ghost, false);
+        visual.localPosition = Vector3.Scale(visual.localPosition, scale);
         visual.localScale = Vector3.Scale(visual.localScale, scale);
         foreach (var collider in visual.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
         foreach (var renderer in visual.GetComponentsInChildren<Renderer>(true))
@@ -243,7 +238,8 @@ public sealed class NestInteriorPlacement : MonoBehaviour
         if (ghost == null || Time.frameCount == beginFrame) return;
         var keyboard = Keyboard.current;
         if (keyboard?.escapeKey.wasPressedThisFrame == true || KeyboardBindings.Pressed(KeyboardAction.Inventory) ||
-            SettingsController.IsOpen || DebugPanel_TEMP.BlocksEscape || !IsInsidePlacementArea || inventoryToggle.IsInventoryPanelVisible)
+            TownInputLock.IsLocked || SettingsController.IsOpen || DebugPanel_TEMP.BlocksEscape ||
+            !IsInsidePlacementArea || inventoryToggle.IsInventoryPanelVisible)
         {
             Cancel();
             return;
@@ -383,6 +379,7 @@ public sealed class NestInteriorPlacement : MonoBehaviour
             LocalPosition = nest.InverseTransformPoint(ghost.position),
             LocalRotation = Quaternion.Inverse(nest.rotation) * ghost.rotation,
             Bounds = modelBounds,
+            Scale = modelScale,
             RemainingUses = source.RemainingUses
         };
         var result = Spawn(decoration, false);
@@ -424,7 +421,10 @@ public sealed class NestInteriorPlacement : MonoBehaviour
         instance.name = decoration.Prefab.Item.displayName;
         instance.transform.SetLocalPositionAndRotation(decoration.LocalPosition, decoration.LocalRotation);
         var volume = instance.gameObject.AddComponent<BoxCollider>();
-        var scale = instance.transform.localScale;
+        instance.transform.localScale = Vector3.one;
+        var parentScale = instance.transform.lossyScale;
+        var scale = decoration.Scale;
+        instance.transform.localScale = new Vector3(scale.x / parentScale.x, scale.y / parentScale.y, scale.z / parentScale.z);
         var inverseScale = new Vector3(1f / scale.x, 1f / scale.y, 1f / scale.z);
         volume.center = Vector3.Scale(decoration.Bounds.center, inverseScale);
         volume.size = Vector3.Scale(decoration.Bounds.size, inverseScale);
@@ -466,16 +466,8 @@ public sealed class NestInteriorPlacement : MonoBehaviour
         previewMaterials.Clear();
         ghost = null;
         canPlace = false;
+        if (inventory != null && inventoryToggle != null) inventoryToggle.SetWorkshopPlacementOpen(false);
         inventory = null;
-        if (!ownsInputLock) return;
-        if (workshopPlayer != null)
-        {
-            if (pausedWorkshopPlayer) workshopPlayer.enabled = true;
-            pausedWorkshopPlayer = false;
-            if (inventoryToggle != null) inventoryToggle.SetWorkshopPlacementOpen(false);
-        }
-        ownsInputLock = false;
-        TownInputLock.Unlock();
     }
 
     private void OnDisable() => Cancel();

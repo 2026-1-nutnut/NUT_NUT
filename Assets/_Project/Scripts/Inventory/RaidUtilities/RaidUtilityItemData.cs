@@ -3,6 +3,7 @@ using UnityEngine;
 [CreateAssetMenu(fileName = "RaidUtility", menuName = "NutNut/Raid Utility Item")]
 public sealed class RaidUtilityItemData : ItemData
 {
+    internal const int HideBoxUses = 5;
     public enum UtilityKind { Timer, Firework, HideBox }
 
     public UtilityKind kind;
