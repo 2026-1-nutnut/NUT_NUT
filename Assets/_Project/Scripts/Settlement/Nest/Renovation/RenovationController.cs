@@ -16,6 +16,8 @@ public class RenovationController : MonoBehaviour
     [SerializeField] private MonoBehaviour view;
     [Tooltip("작업대 상호작용 지점(InteractPoint_Workbench). E 상호작용으로 연다.")]
     [SerializeField] private TownInteractable workbenchPoint;
+    [Tooltip("이 대화(청설모 InteractPoint_Talk의 RentTalk_TEMP)를 플레이어가 닫으면 개조 화면을 연다.")]
+    [SerializeField] private RentTalk_TEMP openAfterTalk;
 
     [Header("TEMP 디버그")]
     [Tooltip("TEMP: B 키로 개조 화면을 열고 닫는다. 다른 화면이 입력을 잠그고 있으면 열지 않는다.")]
@@ -115,6 +117,11 @@ public class RenovationController : MonoBehaviour
             workbenchPoint.OnInteracted += HandleInteracted;
         }
 
+        if (openAfterTalk != null)
+        {
+            openAfterTalk.Closed += HandleTalkClosed;
+        }
+
         InventoryProvider.OnCurrentChanged += HandleInventoryProviderChanged;
         SubscribeInventory(InventoryProvider.Current);
         SubscribeState(NestStateProvider.Current);
@@ -135,6 +142,11 @@ public class RenovationController : MonoBehaviour
         if (workbenchPoint != null)
         {
             workbenchPoint.OnInteracted -= HandleInteracted;
+        }
+
+        if (openAfterTalk != null)
+        {
+            openAfterTalk.Closed -= HandleTalkClosed;
         }
 
         InventoryProvider.OnCurrentChanged -= HandleInventoryProviderChanged;
@@ -200,6 +212,15 @@ public class RenovationController : MonoBehaviour
     private void HandleInteracted(TownInteractable _)
     {
         Open();
+    }
+
+    // 대화를 닫은 직후. 대화가 건 잠금은 이미 풀려 있다. 다른 화면이 잠그고 있으면 열지 않는다.
+    private void HandleTalkClosed(RentTalk_TEMP _)
+    {
+        if (!TownInputLock.IsLocked)
+        {
+            Open();
+        }
     }
 
     // [닫기] 버튼(사용자 입력). 프리징 중에는 무시한다.
