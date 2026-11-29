@@ -123,3 +123,49 @@ internal sealed class RaidSfx : MonoBehaviour
         if (clip != null && SoundManager.Instance != null) SoundManager.Instance.PlaySfx(clip, volume);
     }
 }
+
+internal sealed class FarmingSfx : MonoBehaviour
+{
+    private PlayerInteractor interactor;
+    private AudioSource source;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void Initialize()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        SceneManager.sceneLoaded += OnSceneLoaded;
+        CreateForScene();
+    }
+
+    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => CreateForScene();
+
+    private static void CreateForScene()
+    {
+        if (FindFirstObjectByType<FarmingSfx>() == null)
+            new GameObject("Pickup SFX").AddComponent<FarmingSfx>();
+    }
+
+    private void Awake()
+    {
+        source = gameObject.AddComponent<AudioSource>();
+        source.playOnAwake = false;
+        source.loop = true;
+        source.spatialBlend = 0f;
+        source.clip = Resources.Load<AudioClip>("RaidSfx/sfx_farming");
+        SettingsAudioGain.Bind(source, SettingsAudioChannel.Sfx);
+    }
+
+    private void Update()
+    {
+        if (interactor == null || !interactor.isActiveAndEnabled)
+            interactor = FindFirstObjectByType<PlayerInteractor>();
+        bool picking = interactor != null && interactor.isActiveAndEnabled && interactor.IsPicking;
+        if (picking && source.clip != null && !source.isPlaying) source.Play();
+        else if (!picking && source.isPlaying) source.Stop();
+    }
+
+    private void OnDisable()
+    {
+        if (source != null) source.Stop();
+    }
+}
