@@ -8,6 +8,7 @@ using UnityEngine.Rendering.Universal;
 public sealed class SettlementContactLight : MonoBehaviour
 {
     [SerializeField] private Material contactMaterial;
+    [SerializeField] private UniversalRenderPipelineAsset contactPipeline;
     private Camera townCamera;
     private UniversalAdditionalCameraData cameraData;
     private ContactPass pass;
@@ -27,7 +28,8 @@ public sealed class SettlementContactLight : MonoBehaviour
     private void QueueContactPass(ScriptableRenderContext context, Camera camera)
     {
         Light sun = RenderSettings.sun;
-        if (camera != townCamera || !contactMaterial || !sun || !sun.enabled || QualitySettings.GetQualityLevel() == 0)
+        if (camera != townCamera || !contactMaterial || !sun || !sun.enabled ||
+            !contactPipeline || GraphicsSettings.currentRenderPipeline != contactPipeline)
             return;
 
         if (cameraData.scriptableRenderer is UniversalRenderer renderer)
