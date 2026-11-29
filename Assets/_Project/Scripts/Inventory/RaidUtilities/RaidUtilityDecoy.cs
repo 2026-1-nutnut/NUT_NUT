@@ -4,7 +4,6 @@ using UnityEngine;
 public sealed class RaidUtilityDecoy : MonoBehaviour
 {
     private const float TimerDelay = 20f;
-    private const float AlarmDuration = 3f;
     private const float FireworkDelay = 3f;
     private const float DistractionDuration = 1f;
     private const float FireworkLoudness = 26f;
@@ -37,7 +36,7 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         direction = forward;
         hand = transform.Find("Hand");
         sound = gameObject.AddComponent<AudioSource>();
-        sound.spatialBlend = 1f;
+        sound.spatialBlend = IsFirework ? .5f : 1f;
         sound.minDistance = 1.6f;
         sound.maxDistance = 24f;
         sound.playOnAwake = false;
@@ -46,6 +45,12 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         {
             CreateSparks();
             if (data.fuse != null) sound.PlayOneShot(data.fuse);
+        }
+        else if (data.fuse != null)
+        {
+            sound.clip = data.fuse;
+            sound.loop = true;
+            sound.Play();
         }
     }
 
@@ -75,8 +80,7 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         {
             float sinceFire = Time.time - firedAt;
             if (sinceFire >= DistractionDuration) ActiveBursts.Remove(this);
-            if (!IsFirework && sinceFire >= AlarmDuration && sound.isPlaying) sound.Stop();
-            if (elapsed >= nextPulse && sinceFire < (IsFirework ? .7f : AlarmDuration))
+            if (elapsed >= nextPulse && (!IsFirework || sinceFire < .7f))
             {
                 Emit(IsFirework ? 18f : AlarmLoudness, .5f, IsFirework ? "FireworkBurst" : "TimerAlarm");
                 nextPulse = elapsed + .55f;
@@ -108,6 +112,7 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         firedAt = Time.time;
         burstPosition = transform.position;
         ActiveBursts.Add(this);
+        if (!IsFirework) sound.Stop();
         if (data.report != null)
         {
             if (IsFirework) sound.PlayOneShot(data.report);
@@ -139,7 +144,7 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         Emit(IsFirework ? FireworkLoudness : AlarmLoudness, .7f, IsFirework ? "FireworkBurst" : "TimerAlarm");
         // Repeat after a simulation tick so a resident who just woke can investigate.
         nextPulse = elapsed + .18f;
-        Destroy(gameObject, IsFirework ? 1.25f : AlarmDuration + .15f);
+        if (IsFirework) Destroy(gameObject, 1.25f);
     }
 
     internal static bool TryGetDistraction(NpcBrain resident, out Vector3 position)

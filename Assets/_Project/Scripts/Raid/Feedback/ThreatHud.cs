@@ -50,6 +50,11 @@ public sealed class ThreatHud : MonoBehaviour
     private Sprite arrowSprite;
     private AudioClip residentAlertClip;
     private AudioSource residentAlertSource;
+    private AudioSource foundMusicSource;
+    private const float FoundMusicVolume = 0.5f;
+    private const float FoundMusicFadeSeconds = 1f;
+    private float foundMusicGain = FoundMusicVolume;
+    private bool foundMusicUsesMixer;
     private HeartbeatSfx heartbeat;
 
     public static int ShownCount { get; private set; } // for tests / debug
@@ -77,12 +82,25 @@ public sealed class ThreatHud : MonoBehaviour
     {
         if (instance != null && instance != this) { Destroy(gameObject); return; }
         instance = this;
-        residentAlertClip = Resources.Load<AudioClip>("RaidSfx/sfx_warning");
+        residentAlertClip = Resources.Load<AudioClip>("RaidSfx/sfx_maleFind");
         residentAlertSource = gameObject.AddComponent<AudioSource>();
         residentAlertSource.playOnAwake = false;
         residentAlertSource.spatialBlend = 0f;
-        residentAlertSource.pitch = 1.2f;
+        residentAlertSource.pitch = 1f;
         SettingsAudioGain.Bind(residentAlertSource, SettingsAudioChannel.Sfx);
+        foundMusicSource = gameObject.AddComponent<AudioSource>();
+        foundMusicSource.playOnAwake = false;
+        foundMusicSource.spatialBlend = 0f;
+        foundMusicSource.volume = FoundMusicVolume;
+        foundMusicSource.clip = Resources.Load<AudioClip>("NutNutMusic/Music_heFound");
+        var mixer = Resources.Load<UnityEngine.Audio.AudioMixer>("Audio/MainMixer");
+        var bgm = mixer != null ? mixer.FindMatchingGroups("Master/BGM") : null;
+        if (bgm != null && bgm.Length == 1)
+        {
+            foundMusicSource.outputAudioMixerGroup = bgm[0];
+            foundMusicSource.ignoreListenerVolume = true;
+            foundMusicUsesMixer = true;
+        }
         var heartbeatObject = new GameObject("Heartbeat SFX");
         heartbeatObject.transform.SetParent(transform, false);
         heartbeat = heartbeatObject.AddComponent<HeartbeatSfx>();
@@ -193,8 +211,16 @@ public sealed class ThreatHud : MonoBehaviour
             if (level == ThreatLevel.Alert && w.Shown != ThreatLevel.Alert)
             {
                 w.PopAt = Time.unscaledTime;
-                if (w.Source is NpcBrain && residentAlertClip != null)
-                    StartCoroutine(PlayResidentWarning());
+                if (w.Source is NpcBrain)
+                {
+                    if (residentAlertClip != null)
+                        residentAlertSource.PlayOneShot(residentAlertClip, 0.25f * GameSettings.AlertVolume);
+                    if (foundMusicSource.clip != null)
+                    {
+                        if (!foundMusicSource.isPlaying) foundMusicGain = FoundMusicVolume;
+                        foundMusicSource.Play();
+                    }
+                }
             }
             w.Shown = level;
             if (level == ThreatLevel.None || camera == null)
@@ -208,14 +234,11 @@ public sealed class ThreatHud : MonoBehaviour
         ShownCount = shown;
         ArrowCount = arrows;
         heartbeat.SetThreatened(residentAlerted);
-    }
-
-    private System.Collections.IEnumerator PlayResidentWarning()
-    {
-        residentAlertSource.PlayOneShot(residentAlertClip, 0.25f * GameSettings.AlertVolume);
-        yield return new WaitForSecondsRealtime(residentAlertClip.length / residentAlertSource.pitch);
-        if (residentAlertSource != null && residentAlertClip != null)
-            residentAlertSource.PlayOneShot(residentAlertClip, 0.25f * GameSettings.AlertVolume);
+        foundMusicGain = Mathf.MoveTowards(foundMusicGain, residentAlerted ? FoundMusicVolume : 0f,
+            FoundMusicVolume * Time.unscaledDeltaTime / FoundMusicFadeSeconds);
+        foundMusicSource.volume = foundMusicGain * (foundMusicUsesMixer ? 1f : GameSettings.BgmVolume);
+        if (!residentAlerted && foundMusicGain <= 0f && foundMusicSource.isPlaying)
+            foundMusicSource.Stop();
     }
 
     // Returns true when the head icon is used, false when the edge arrow is.
