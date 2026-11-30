@@ -98,26 +98,37 @@ Shader "NutNut/Sky/Starry Night"
                 float2 flowA = uv - velA * uvTravel * (phaseA - .5);
                 float2 flowB = uv - velB * uvTravel * (phaseB - .5);
                 half blend = smoothstep(0.0, 1.0, abs(2.0 * phaseA - 1.0));
-                half3 a = SAMPLE_TEXTURE2D_GRAD(_Panorama, sampler_Panorama, flowA, dx, dy).rgb;
-                half3 b = SAMPLE_TEXTURE2D_GRAD(_Panorama, sampler_Panorama, flowB, dx, dy).rgb;
+                // The broader pigment bands drift more slowly than the flecks carried over them.
+                half3 a = SAMPLE_TEXTURE2D_GRAD(_Panorama, sampler_Panorama, lerp(uv, flowA, .52), dx, dy).rgb;
+                half3 b = SAMPLE_TEXTURE2D_GRAD(_Panorama, sampler_Panorama, lerp(uv, flowB, .52), dx, dy).rgb;
                 half3 paint = lerp(a, b, blend);
                 half cobalt = smoothstep(.01h, .13h, paint.b - paint.r);
                 paint *= lerp(half3(1, 1, 1), half3(.48h, .69h, 1.04h), cobalt);
                 half3 sparksA = SAMPLE_TEXTURE2D_GRAD(_Filaments, sampler_Filaments, flowA, dx, dy).rgb;
                 half3 sparksB = SAMPLE_TEXTURE2D_GRAD(_Filaments, sampler_Filaments, flowB, dx, dy).rgb;
-                half3 sparks = lerp(sparksA, sparksB, blend);
+                // Hand off narrow strokes by energy, so their tips stay legible as phases overlap.
+                half3 sparks = sqrt(lerp(sparksA * sparksA, sparksB * sparksB, blend));
                 // A bright front travels along the ribbons, leaving cooler dust in its wake.
                 float pathPhase = 5.0 * longitude + 3.0 * elevation + sin(2.0 * longitude - 5.0 * elevation);
                 half crest = smoothstep(-.35h, .92h, sin(pathPhase - time * .84));
-                paint += sparks.r * (.20h + 1.10h * crest) * half3(3.2h, 1.62h, .075h)
-                       + sparks.g * (1.0h - .34h * crest) * half3(.045h, .9h, 1.55h)
-                       + sparks.b * half3(.012h, .13h, .24h);
+                half3 gold = lerp(half3(1.12h, .50h, .10h), half3(3.1h, 1.95h, .65h), sparks.r * crest);
+                half3 turquoise = lerp(half3(.035h, .47h, .62h), half3(.34h, 1.18h, 1.46h), sparks.g);
+                // Only the heads of the brightest gold strokes catch this brief warm glint.
+                float glintPhase = dot(d, float3(39.0, 61.0, -24.0)) + time * 1.3;
+                half glint = smoothstep(.72h, .99h, sin(glintPhase)) * smoothstep(.38h, .87h, sparks.r);
+                paint += sparks.r * (.41h + .99h * crest) * gold
+                       + glint * half3(.85h, .65h, .33h)
+                       + sparks.g * (1.0h - .24h * crest) * turquoise
+                       + sparks.b * half3(.022h, .16h, .24h);
                 // The stable atmospheric halo and incandescent centre stay attached to the star.
                 half halo = field.b;
                 half core = field.a;
                 half shimmer = 1.0h + .055h * sin(time * 1.08 + 10.0 * d.x + 8.7 * d.z);
-                paint += halo * half3(.34h, .183h, .047h) + halo * halo * half3(.36h, .224h, .074h);
-                paint += core * shimmer * half3(2.35h, 1.44h, .48h) + core * core * half3(.48h, .49h, .34h);
+                half pigment = smoothstep(.035h, .42h, Luminance(paint));
+                paint += halo * (.70h + .30h * pigment) * half3(.34h, .183h, .047h)
+                       + halo * halo * half3(.36h, .224h, .074h);
+                paint += core * shimmer * half3(1.85h, 1.05h, .31h)
+                       + core * core * core * half3(.98h, .88h, .61h);
 
                 // The veil has finite apparent distance; bounded head translation gives it
                 // parallax without letting large world coordinates stretch or swim the stars.
