@@ -179,13 +179,13 @@ public sealed class ItemEquipment : MonoBehaviour
         while (travelled + 0.0001f >= distancePerStep)
         {
             travelled = Mathf.Max(0f, travelled - distancePerStep);
-            LastNoise = NoiseMultiplier;
+            LastNoise = NoiseMultiplier * CarriedWeightEffects.Noise;
             StepsEmitted++;
             int soundInterval = Equipped != null && Equipped.item != null && Equipped.item.id == "squeaky_shoes" ? 4 : 2;
             if (StepsEmitted % soundInterval == 0)
             {
                 var clip = Equipped != null && Equipped.footstepClip != null ? Equipped.footstepClip : NextDefaultFootstep();
-                if (clip != null) audioSource.PlayOneShot(clip, Mathf.Clamp01(NoiseMultiplier));
+                if (clip != null) audioSource.PlayOneShot(clip, Mathf.Clamp01(NoiseMultiplier * CarriedWeightEffects.AudioVolume));
             }
             OnMovementNoise?.Invoke(transform.position, LastNoise);
         }
