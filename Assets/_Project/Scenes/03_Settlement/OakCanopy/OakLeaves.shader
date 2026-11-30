@@ -1,136 +1,142 @@
-Shader "NutNut/Settlement/Oak leaf clusters"
+Shader "NutNut/Settlement/Faceted Oak Crown"
 {
-    Properties
-    {
-        [MainTexture] _BaseMap ("Oak shoots and leafy boughs", 2D) = "white" {}
-        _Cutoff ("Leaf edge", Range(0,1)) = 0.39
-    }
     SubShader
     {
-        Tags { "RenderPipeline" = "UniversalPipeline" "Queue" = "AlphaTest" "RenderType" = "TransparentCutout" }
-        Cull Off
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
+        Cull Back
+        ZWrite On
+
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-        TEXTURE2D(_BaseMap);
-        SAMPLER(sampler_BaseMap);
-        CBUFFER_START(UnityPerMaterial)
-            float4 _BaseMap_ST;
-            half _Cutoff;
-        CBUFFER_END
+        #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
+
         struct Attributes
         {
-            float4 positionOS : POSITION;
-            float3 normalOS : NORMAL;
-            float2 uv : TEXCOORD0;
-            half4 tintAndFlex : COLOR;
+            float3 positionOS : POSITION;
+            half3 normalOS : NORMAL;
+            half4 pigmentAndFlex : COLOR;
         };
-        struct Varyings
+
+        float3 CrownPositionWS(Attributes input)
+        {
+            float3 position = TransformObjectToWorld(input.positionOS);
+            float phase = dot(position.xz, float2(0.18, 0.12)) + _Time.y * 1.1;
+            float sway = sin(phase) + 0.21 * sin(1.83 * phase + position.y * 0.2);
+            position.xz += float2(0.074, 0.036) * sway * input.pigmentAndFlex.a;
+            return position;
+        }
+
+        struct Surface
         {
             float4 positionCS : SV_POSITION;
             float3 positionWS : TEXCOORD0;
             half3 normalWS : TEXCOORD1;
-            float2 uv : TEXCOORD2;
-            half4 tintAndFog : TEXCOORD3;
+            half3 pigment : TEXCOORD2;
+            half fog : TEXCOORD3;
         };
-        Varyings LeafVertex(Attributes v)
+
+        Surface SurfaceVertex(Attributes input)
         {
-            Varyings o;
-            float3 world = TransformObjectToWorld(v.positionOS.xyz);
-            float wave = world.x * .30 + world.z * .23 + _Time.y * 1.45;
-            float flutter = sin(wave) + .24 * sin(wave * 2.9 + v.positionOS.y);
-            world.xz += float2(.066, .038) * flutter * v.tintAndFlex.a;
-            o.positionWS = world;
-            o.positionCS = TransformWorldToHClip(world);
-            o.normalWS = TransformObjectToWorldNormal(v.normalOS);
-            o.uv = v.uv;
-            o.tintAndFog = half4(v.tintAndFlex.rgb, ComputeFogFactor(o.positionCS.z));
+            Surface o;
+            o.positionWS = CrownPositionWS(input);
+            o.positionCS = TransformWorldToHClip(o.positionWS);
+            o.normalWS = TransformObjectToWorldNormal(input.normalOS);
+            o.pigment = input.pigmentAndFlex.rgb;
+            #if !defined(UNITY_COLORSPACE_GAMMA)
+                o.pigment = SRGBToLinear(o.pigment);
+            #endif
+            o.fog = ComputeFogFactor(o.positionCS.z);
             return o;
         }
-        half4 ReadLeaf(float2 uv)
-        {
-            half4 texel = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv);
-            clip(texel.a - _Cutoff);
-            return texel;
-        }
         ENDHLSL
+
         Pass
         {
-            Name "Oak foliage"
+            Name "Faceted canopy"
             Tags { "LightMode" = "UniversalForwardOnly" }
             HLSLPROGRAM
-            #pragma vertex LeafVertex
-            #pragma fragment ShadeFoliage
+            #pragma vertex SurfaceVertex
+            #pragma fragment ShadeCrown
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fog
-            half4 ShadeFoliage(Varyings i) : SV_Target
+
+            half4 ShadeCrown(Surface i) : SV_Target
             {
-                half3 leaf = ReadLeaf(i.uv).rgb * i.tintAndFog.rgb;
-                half3 n = normalize(i.normalWS);
                 #if defined(_MAIN_LIGHT_SHADOWS_SCREEN)
                     Light sun = GetMainLight(ComputeScreenPos(TransformWorldToHClip(i.positionWS)));
                 #else
                     Light sun = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
                 #endif
-                half nDotL = dot(n, sun.direction);
-                half lambert = saturate(.37h + .63h * nDotL);
-                half backlight = .19h * saturate(-nDotL);
-                half3 diffuse = SampleSH(n) + sun.color * (lambert + backlight * half3(1,.78h,.45h)) * lerp(.25h,1.h,sun.shadowAttenuation);
-                return half4(MixFog(leaf * diffuse, i.tintAndFog.a), 1);
+                half3 n = normalize(i.normalWS);
+                half diffuse = saturate(0.23h + 0.77h * dot(n, sun.direction));
+                half3 ambient = SampleSH(n);
+                half3 lighting = ambient + sun.color * diffuse * lerp(0.12h, 1.h, sun.shadowAttenuation);
+                return half4(MixFog(i.pigment * lighting, i.fog), 1);
             }
             ENDHLSL
         }
+
         Pass
         {
-            Name "Oak depth"
+            Name "Opaque depth"
             Tags { "LightMode" = "DepthOnly" }
             ColorMask 0
             HLSLPROGRAM
-            #pragma vertex LeafVertex
-            #pragma fragment LeafDepth
-            half4 LeafDepth(Varyings i) : SV_Target { ReadLeaf(i.uv); return 0; }
+            #pragma vertex DepthVertex
+            #pragma fragment DepthFragment
+            float4 DepthVertex(Attributes input) : SV_POSITION { return TransformWorldToHClip(CrownPositionWS(input)); }
+            half4 DepthFragment() : SV_Target { return 0; }
             ENDHLSL
         }
+
         Pass
         {
-            Name "Oak depth normals"
+            Name "Facet normals"
             Tags { "LightMode" = "DepthNormalsOnly" }
             HLSLPROGRAM
-            #pragma vertex LeafVertex
-            #pragma fragment LeafNormals
+            #pragma vertex SurfaceVertex
+            #pragma fragment DepthNormalsFragment
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
-            half4 LeafNormals(Varyings i) : SV_Target
+            half4 DepthNormalsFragment(Surface i) : SV_Target
             {
-                ReadLeaf(i.uv);
-                float3 normalWS = normalize(i.normalWS);
+                half3 normalWS = normalize(i.normalWS);
                 #if defined(_GBUFFER_NORMALS_OCT)
                     float2 oct = PackNormalOctQuadEncode(normalWS);
-                    return half4(PackFloat2To888(saturate(oct * .5 + .5)), 0);
+                    return half4(PackFloat2To888(saturate(oct * 0.5 + 0.5)), 0);
                 #else
                     return half4(normalWS, 0);
                 #endif
             }
             ENDHLSL
         }
-        // Only the closed bough proxy casts shadows; there is no leaf-texture lookup in this pass.
+
         Pass
         {
-            Name "Oak shadow volume"
+            Name "Bough shadow"
             Tags { "LightMode" = "ShadowCaster" }
             ColorMask 0
             HLSLPROGRAM
             #pragma vertex ShadowVertex
             #pragma fragment ShadowFragment
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
             float3 _LightDirection;
-            float4 ShadowVertex(Attributes v) : SV_POSITION
+            float3 _LightPosition;
+            float4 ShadowVertex(Attributes input) : SV_POSITION
             {
-                float3 pos = TransformObjectToWorld(v.positionOS.xyz);
-                float3 n = TransformObjectToWorldNormal(v.normalOS);
-                return ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(pos, n, _LightDirection)));
+                float3 pos = CrownPositionWS(input);
+                float3 n = TransformObjectToWorldNormal(input.normalOS);
+                #if defined(_CASTING_PUNCTUAL_LIGHT_SHADOW)
+                    float3 direction = normalize(_LightPosition - pos);
+                #else
+                    float3 direction = _LightDirection;
+                #endif
+                return ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(pos, n, direction)));
             }
             half4 ShadowFragment() : SV_Target { return 0; }
             ENDHLSL
         }
     }
+    FallBack Off
 }
