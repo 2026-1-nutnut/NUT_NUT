@@ -1,5 +1,9 @@
 Shader "NutNut/Settlement/Faceted Oak Crown"
 {
+    Properties
+    {
+        [NoScaleOffset] _MaplePigment("Maple pigment", 2D) = "gray" {}
+    }
     SubShader
     {
         Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
@@ -10,6 +14,24 @@ Shader "NutNut/Settlement/Faceted Oak Crown"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
+
+        TEXTURE2D(_MaplePigment);
+        SAMPLER(sampler_MaplePigment);
+
+        // Each flat panel samples the atlas along its most face-on direction.
+        // Object-local coordinates keep the maple markings attached during wind.
+        float2 PigmentUV(float3 p, half3 n)
+        {
+            half3 a = abs(n);
+            float2 uv;
+            if (a.y >= a.x && a.y >= a.z)
+                uv = p.xz + float2(8.9, -5.3);
+            else if (a.x >= a.z)
+                uv = p.zy + float2(1.7, 13.2);
+            else
+                uv = p.xy + float2(-11.6, 6.1);
+            return uv * 0.03125;
+        }
 
         struct Attributes
         {
@@ -34,6 +56,7 @@ Shader "NutNut/Settlement/Faceted Oak Crown"
             half3 normalWS : TEXCOORD1;
             half3 pigment : TEXCOORD2;
             half fog : TEXCOORD3;
+            float3 pigmentUVAndWeight : TEXCOORD4;
         };
 
         Surface SurfaceVertex(Attributes input)
@@ -43,6 +66,10 @@ Shader "NutNut/Settlement/Faceted Oak Crown"
             o.positionCS = TransformWorldToHClip(o.positionWS);
             o.normalWS = TransformObjectToWorldNormal(input.normalOS);
             o.pigment = input.pigmentAndFlex.rgb;
+            half leaf = step(0.001h, input.pigmentAndFlex.a);
+            float distanceToEye = distance(GetCameraPositionWS(), o.positionWS);
+            o.pigmentUVAndWeight = float3(PigmentUV(input.positionOS, input.normalOS),
+                leaf * (1 - smoothstep(35.0, 105.0, distanceToEye)));
             #if !defined(UNITY_COLORSPACE_GAMMA)
                 o.pigment = SRGBToLinear(o.pigment);
             #endif
@@ -73,7 +100,13 @@ Shader "NutNut/Settlement/Faceted Oak Crown"
                 half diffuse = saturate(0.23h + 0.77h * dot(n, sun.direction));
                 half3 ambient = SampleSH(n);
                 half3 lighting = ambient + sun.color * diffuse * lerp(0.12h, 1.h, sun.shadowAttenuation);
-                return half4(MixFog(i.pigment * lighting, i.fog), 1);
+                half3 mark = SAMPLE_TEXTURE2D(_MaplePigment, sampler_MaplePigment, i.pigmentUVAndWeight.xy).rgb - 0.5h;
+                half value = mark.r * 0.92h;
+                half3 dye = 1.0h + i.pigmentUVAndWeight.z *
+                    half3(value * 0.72h + mark.b * 0.16h,
+                          value + mark.g * 0.81h,
+                          value * 0.83h - mark.g * 0.58h);
+                return half4(MixFog(i.pigment * dye * lighting, i.fog), 1);
             }
             ENDHLSL
         }

@@ -36,6 +36,8 @@ public class TownLighting : MonoBehaviour
 
     [SerializeField] private Light sun;
     [SerializeField] private Camera targetCamera;
+    [Tooltip("프리셋이 하늘을 지정하지 않을 때 환경 반사에 사용할 씬의 기본 스카이박스입니다.")]
+    [SerializeField] private Material fallbackSkybox;
     [SerializeField] private Fixture[] fixtures = Array.Empty<Fixture>();
 
     [Tooltip("MorningNest. 기존 씬 값 그대로.")]
@@ -141,7 +143,11 @@ public class TownLighting : MonoBehaviour
             RenderSettings.ambientGroundColor = preset.groundBounce;
             RenderSettings.reflectionIntensity = preset.reflections;
         }
-        else RenderSettings.ambientLight = preset.ambientColor;
+        else
+        {
+            if (fallbackSkybox) RenderSettings.skybox = fallbackSkybox;
+            RenderSettings.ambientLight = preset.ambientColor;
+        }
 
         foreach (var fixture in fixtures)
         {
