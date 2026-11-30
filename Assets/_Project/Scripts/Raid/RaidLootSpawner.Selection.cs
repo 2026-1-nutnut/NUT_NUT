@@ -4,6 +4,7 @@ using UnityEngine;
 public sealed partial class RaidLootSpawner
 {
     private const float SampleSpacing = 0.50f;
+    private const float FurnitureSampleSpacing = 0.25f;
     private const float ShelfSampling = 0.12f;
     private const int PlacementRetries = 4;
 
@@ -17,9 +18,11 @@ public sealed partial class RaidLootSpawner
         public readonly Bounds Space;
         public readonly Bounds Access;
         public readonly float MinimumFeetY;
+        public readonly bool OnFurniture;
+        public readonly bool RequiresPush;
 
         public LootCandidate(Model model, RoomZone room, int surface, Vector3 center,
-            Quaternion rotation, Bounds space, Bounds access, float minimumFeetY)
+            Quaternion rotation, Bounds space, Bounds access, float minimumFeetY, bool onFurniture, bool requiresPush)
         {
             Model = model;
             Room = room;
@@ -29,9 +32,9 @@ public sealed partial class RaidLootSpawner
             Space = space;
             Access = access;
             MinimumFeetY = minimumFeetY;
+            OnFurniture = onFurniture;
+            RequiresPush = requiresPush;
         }
-
-        public bool RequiresPush => !float.IsNegativeInfinity(MinimumFeetY);
     }
 
     private List<LootCandidate> GetLootCandidates(List<Surface> surfaces, List<Model> options)
@@ -51,14 +54,17 @@ public sealed partial class RaidLootSpawner
             Vector3 max = Vector3.Min(bounds.max, roomBounds.max);
             if (min.x >= max.x || min.z >= max.z) continue;
 
-            int columns = Mathf.Clamp(Mathf.CeilToInt((max.x - min.x) / SampleSpacing), 2, 15);
-            int rows = Mathf.Clamp(Mathf.CeilToInt((max.z - min.z) / SampleSpacing), 2, 15);
+            bool onFurniture = !surface.floorSampleY.HasValue && !RaidLootStepRoute.IsFloor(surface.collider);
+            float spacing = useFixedItemCounts && onFurniture ? FurnitureSampleSpacing : SampleSpacing;
+            int columns = Mathf.Clamp(Mathf.CeilToInt((max.x - min.x) / spacing), 2, 15);
+            int rows = Mathf.Clamp(Mathf.CeilToInt((max.z - min.z) / spacing), 2, 15);
             int layers = surface.includeLowerShelves
                 ? Mathf.Clamp(Mathf.CeilToInt(bounds.size.y / ShelfSampling), 1, 30) : 1;
 
             foreach (var model in options)
             {
-                if (model.Value > Mathf.Max(1, Mathf.Max(minimumLootValue, maximumLootValue))) continue;
+                if (!useFixedItemCounts && model.Value > Mathf.Max(1, Mathf.Max(minimumLootValue, maximumLootValue)))
+                    continue;
                 for (int column = 0; column < columns; column++)
                 for (int row = 0; row < rows; row++)
                 {
@@ -84,7 +90,7 @@ public sealed partial class RaidLootSpawner
                             support.normal.y < 0.95f || Mathf.Abs(lastSurfaceY - support.point.y) < SurfaceTolerance)
                             continue;
                         lastSurfaceY = support.point.y;
-                        AddLootCandidate(candidates, surface, surfaceIndex, model, rotation, support.point);
+                        AddLootCandidate(candidates, surface, surfaceIndex, model, rotation, support.point, onFurniture);
                     }
                 }
 
@@ -101,7 +107,7 @@ public sealed partial class RaidLootSpawner
                         if (!surface.collider.Raycast(new Ray(above, Vector3.down), out var support, 0.10f) ||
                             support.normal.y < 0.95f) continue;
                         var rotation = Quaternion.Euler(0f, ((x + z + 8) % 4) * 45f, 0f);
-                        AddLootCandidate(candidates, surface, surfaceIndex, model, rotation, support.point);
+                        AddLootCandidate(candidates, surface, surfaceIndex, model, rotation, support.point, onFurniture);
                     }
                 }
             }
@@ -110,7 +116,7 @@ public sealed partial class RaidLootSpawner
     }
 
     private void AddLootCandidate(List<LootCandidate> candidates, Surface surface, int surfaceIndex,
-        Model model, Quaternion rotation, Vector3 support)
+        Model model, Quaternion rotation, Vector3 support, bool onFurniture)
     {
         if (!surface.room.Contains(support + Vector3.up * 0.04f) ||
             !TryGetSupportedCenter(surface.collider, support, rotation, model.Bounds.extents, out var center) ||
@@ -118,15 +124,21 @@ public sealed partial class RaidLootSpawner
             return;
 
         var visiblePoint = center + Vector3.up * (model.Bounds.extents.y * 0.55f);
-        if (!TryGetAccess(surface, support.y, center, visiblePoint, out var access, out float minimumFeetY)) return;
+        bool hasAccess = TryGetAccess(surface, support.y, center, visiblePoint, out var access, out float minimumFeetY);
+        bool requiresPush = hasAccess && !float.IsNegativeInfinity(minimumFeetY);
+        if (!hasAccess && (!useFixedItemCounts || !onFurniture ||
+            !TryGetJumpAccess(surface, support, center, rotation, model.Bounds.extents, visiblePoint,
+                out access, out minimumFeetY))) return;
         var space = new Bounds(center, 2f * RotatedExtents(rotation, model.Bounds.extents) +
             Vector3.one * EdgeClearance);
         candidates.Add(new LootCandidate(model, surface.room, surfaceIndex, center, rotation, space, access,
-            minimumFeetY));
+            minimumFeetY, onFurniture, requiresPush));
     }
 
     private bool PlanLoot(System.Random random, List<LootCandidate> candidates, List<LootCandidate> placed)
     {
+        if (useFixedItemCounts) return PlanCountedLoot(random, candidates, placed);
+
         var starterAcorns = new List<LootCandidate>(2);
         if (gameObject.scene.name == GameManager.DefaultRaidSceneName && playerBody != null)
             SelectStarterAcorns(candidates, starterAcorns);
@@ -136,6 +148,104 @@ public sealed partial class RaidLootSpawner
         starterAcorns.Clear();
         return PlanLoot(random, candidates, placed, starterAcorns);
     }
+
+    private bool PlanCountedLoot(System.Random random, List<LootCandidate> candidates, List<LootCandidate> placed)
+    {
+        var acorns = new List<LootCandidate>();
+        var byType = new Dictionary<string, List<LootCandidate>>();
+        foreach (var candidate in candidates)
+        {
+            var item = candidate.Model.Item;
+            if (RaidAcornSling.IsAcorn(item))
+            {
+                acorns.Add(candidate);
+                continue;
+            }
+
+            if (!byType.TryGetValue(item.id, out var options))
+            {
+                options = new List<LootCandidate>();
+                byType.Add(item.id, options);
+            }
+            options.Add(candidate);
+        }
+
+        placed.Clear();
+        int acornCount = random.Next(2, 5);
+        if (byType.Count < 2 || acorns.Count < acornCount) return false;
+        var types = new List<string>(byType.Keys);
+        types.Sort(System.StringComparer.Ordinal);
+        int first = random.Next(types.Count);
+        int second = random.Next(types.Count - 1);
+        if (second >= first) second++;
+
+        var bounds = playerBody.bounds;
+        var spawnFeet = new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
+        for (int attempt = 0; attempt < PlacementRetries; attempt++)
+        {
+            placed.Clear();
+            // Place the two chosen types before filling the remaining space with acorns.
+            // Retry locations while keeping the initial draw independent of the number of spawn points.
+            if (!TryPlaceCountedItem(random, byType[types[first]], placed, preferFurniture: true) ||
+                !TryPlaceCountedItem(random, byType[types[second]], placed, preferFurniture: true))
+                continue;
+
+            for (int i = 0; i < acornCount; i++)
+                if (!TryPlaceCountedItem(random, acorns, placed, preferFurniture: false,
+                        spawnFeet: i == 0 ? spawnFeet : null))
+                    break;
+            if (placed.Count == acornCount + 2) return true;
+        }
+        placed.Clear();
+        return false;
+    }
+
+    private static bool TryPlaceCountedItem(System.Random random, List<LootCandidate> options,
+        List<LootCandidate> placed, bool preferFurniture, Vector3? spawnFeet = null)
+    {
+        int selected = -1;
+        (bool preferred, bool newFloor, bool newRoom, bool newSurface, double variation) best = default;
+        for (int i = 0; i < options.Count; i++)
+        {
+            var candidate = options[i];
+            bool blocked = false;
+            bool newFloor = true;
+            bool newRoom = true;
+            bool newSurface = true;
+            var surface = SurfaceLevel(candidate);
+            foreach (var existing in placed)
+            {
+                if (LootOverlaps(existing, candidate))
+                {
+                    blocked = true;
+                    break;
+                }
+                newFloor &= existing.Room.Floor != candidate.Room.Floor;
+                newRoom &= existing.Room != candidate.Room;
+                newSurface &= SurfaceLevel(existing) != surface;
+            }
+            if (blocked) continue;
+
+            bool preferred = preferFurniture && candidate.OnFurniture;
+            if (spawnFeet.HasValue)
+            {
+                var offset = candidate.Center - spawnFeet.Value;
+                float distance = offset.sqrMagnitude;
+                preferred = !candidate.RequiresPush && Mathf.Abs(offset.y) <= 0.28f &&
+                    distance >= 0.20f && distance <= 36f;
+            }
+            var score = (preferred, newFloor, newRoom, newSurface, random.NextDouble());
+            if (selected >= 0 && score.CompareTo(best) <= 0) continue;
+            best = score;
+            selected = i;
+        }
+        if (selected < 0) return false;
+        placed.Add(options[selected]);
+        return true;
+    }
+
+    private static bool LootOverlaps(LootCandidate a, LootCandidate b) =>
+        a.Space.Intersects(b.Space) || a.Access.Intersects(b.Space) || b.Access.Intersects(a.Space);
 
     private void SelectStarterAcorns(List<LootCandidate> candidates, List<LootCandidate> selected)
     {
@@ -151,11 +261,9 @@ public sealed partial class RaidLootSpawner
                 Vector3 offset = candidate.Center - feet;
                 float distance = offset.sqrMagnitude;
                 if (candidate.RequiresPush || Mathf.Abs(offset.y) > 0.28f || distance < 0.20f || distance > 36f ||
-                    !candidate.Model.Source.TryGetComponent<WorldItem>(out var item) || !RaidAcornSling.IsAcorn(item.Item))
+                    !RaidAcornSling.IsAcorn(candidate.Model.Item))
                     continue;
-                if (selected.Count > 0 && (selected[0].Space.Intersects(candidate.Space) ||
-                    selected[0].Access.Intersects(candidate.Space) || candidate.Access.Intersects(selected[0].Space)))
-                    continue;
+                if (selected.Count > 0 && LootOverlaps(selected[0], candidate)) continue;
 
                 float score = distance + (candidate.Room.Contains(playerBounds.center) ? 0f : 16f);
                 if (score >= bestScore) continue;
@@ -270,8 +378,7 @@ public sealed partial class RaidLootSpawner
             bool blocked = false;
             foreach (var existing in placed)
             {
-                if (existing.Space.Intersects(candidate.Space) || existing.Access.Intersects(candidate.Space) ||
-                    candidate.Access.Intersects(existing.Space))
+                if (LootOverlaps(existing, candidate))
                 {
                     blocked = true;
                     break;

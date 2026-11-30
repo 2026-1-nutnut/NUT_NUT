@@ -39,14 +39,15 @@ public sealed partial class RaidLootSpawner : MonoBehaviour
         public readonly GameObject Source;
         public readonly Vector3 Scale;
         public readonly Bounds Bounds;
-        public readonly int Value;
+        public readonly ItemData Item;
+        public int Value => Item != null ? Item.baseValue : 0;
 
-        public Model(GameObject source, Vector3 scale, Bounds bounds, int value = 0)
+        public Model(GameObject source, Vector3 scale, Bounds bounds, ItemData item = null)
         {
             Source = source;
             Scale = scale;
             Bounds = bounds;
-            Value = value;
+            Item = item;
         }
     }
 
@@ -56,6 +57,8 @@ public sealed partial class RaidLootSpawner : MonoBehaviour
     [SerializeField] private CharacterController playerBody;
     [SerializeField] private RaidLootStepRoute[] stepRoutes = Array.Empty<RaidLootStepRoute>();
     private readonly Dictionary<RaidLootStepRoute, bool> validRoutes = new Dictionary<RaidLootStepRoute, bool>();
+    [SerializeField, Tooltip("Spawn 2–4 acorns and two different pickup types instead of using the loot value budget.")]
+    private bool useFixedItemCounts;
     [SerializeField, Min(1), Tooltip("Minimum total ItemData.baseValue spawned per raid, before shop price changes.")]
     private int minimumLootValue = 500;
     [SerializeField, Min(1), Tooltip("Maximum total ItemData.baseValue spawned per raid. Item count is variable.")]
@@ -138,8 +141,10 @@ public sealed partial class RaidLootSpawner : MonoBehaviour
         var loot = new List<LootCandidate>();
         if (!PlanLoot(random, candidates, loot))
         {
-            Debug.LogError($"Could not place raid loot worth {minimumLootValue}–{maximumLootValue} " +
-                $"with the configured items and reachable space (seed {seed}).", this);
+            string goal = useFixedItemCounts
+                ? "2–4 acorns and two distinct item types"
+                : $"loot worth {minimumLootValue}–{maximumLootValue}";
+            Debug.LogError($"Could not place {goal} with the configured items and reachable space (seed {seed}).", this);
             return;
         }
 
@@ -208,11 +213,12 @@ public sealed partial class RaidLootSpawner : MonoBehaviour
         var options = new List<Model>();
         foreach (var item in items)
         {
-            if (item.prefab == null || item.prefab.Item == null || item.scale <= 0f) continue;
+            if (item.prefab == null || item.prefab.Item == null || item.scale <= 0f ||
+                (useFixedItemCounts && string.IsNullOrEmpty(item.prefab.Item.id))) continue;
             Vector3 scale = item.prefab.transform.localScale * item.scale;
-            int value = item.prefab.Item.baseValue;
-            if (value > 0 && WorldItem.TryGetModelBounds(item.prefab.gameObject, scale, out var bounds))
-                options.Add(new Model(item.prefab.gameObject, scale, bounds, value));
+            if ((useFixedItemCounts || item.prefab.Item.baseValue > 0) &&
+                WorldItem.TryGetModelBounds(item.prefab.gameObject, scale, out var bounds))
+                options.Add(new Model(item.prefab.gameObject, scale, bounds, item.prefab.Item));
         }
         return options;
     }
@@ -404,6 +410,65 @@ public sealed partial class RaidLootSpawner : MonoBehaviour
                 access.Expand(0.025f);
                 return true;
             }
+        }
+        return false;
+    }
+
+    private bool TryGetJumpAccess(Surface surface, Vector3 support, Vector3 center, Quaternion rotation,
+        Vector3 itemExtents, Vector3 visiblePoint, out Bounds access, out float minimumFeetY)
+    {
+        access = default;
+        minimumFeetY = float.NegativeInfinity;
+        if (!playerBody.TryGetComponent(out PlayerController player) ||
+            !playerBody.TryGetComponent(out PlayerInteractor pickup) ||
+            support.y - surface.room.GetComponent<Collider>().bounds.min.y > player.JumpHeight + 0.19f)
+            return false;
+
+        var scale = playerBody.transform.lossyScale;
+        float radius = playerBody.radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.z));
+        float height = Mathf.Max(playerBody.height * Mathf.Abs(scale.y), 2f * radius);
+        var surfaceBounds = surface.collider.bounds;
+        var inverse = Quaternion.Inverse(rotation);
+        var itemBounds = new Bounds(Vector3.zero, itemExtents * 2f);
+        for (int i = 0; i < 8; i++)
+        {
+            var direction = Quaternion.Euler(0f, i * 45f, 0f) * Vector3.forward;
+            var localDirection = inverse * direction;
+            float reachX = Mathf.Abs(localDirection.x) < 0.001f ? float.PositiveInfinity :
+                itemExtents.x / Mathf.Abs(localDirection.x);
+            float reachZ = Mathf.Abs(localDirection.z) < 0.001f ? float.PositiveInfinity :
+                itemExtents.z / Mathf.Abs(localDirection.z);
+            var landing = support + direction * (Mathf.Min(reachX, reachZ) + radius + 0.016f);
+            if (!TryGetSupportedCenter(surface.collider, landing, Quaternion.identity,
+                    new Vector3(radius * 0.8f, 0f, radius * 0.8f), out _)) continue;
+            landing.y += 0.03f;
+            if (!RaidLootStepRoute.StandingSpace(landing, playerBody, null)) continue;
+            var origin = landing + Vector3.up * (height * 0.5f);
+            var contact = center + rotation * itemBounds.ClosestPoint(inverse * (origin - center));
+            if (!pickup.CanReachPickup(origin, contact) ||
+                !CanSeeLoot(landing + Vector3.up * (height * 0.8f), visiblePoint)) continue;
+
+            // Start the jump from the floor just beyond the landing side of the furniture.
+            float exitX = Mathf.Abs(direction.x) < 0.001f ? float.PositiveInfinity :
+                ((direction.x > 0f ? surfaceBounds.max.x : surfaceBounds.min.x) - landing.x) / direction.x;
+            float exitZ = Mathf.Abs(direction.z) < 0.001f ? float.PositiveInfinity :
+                ((direction.z > 0f ? surfaceBounds.max.z : surfaceBounds.min.z) - landing.z) / direction.z;
+            var above = landing + direction * (Mathf.Min(exitX, exitZ) + radius + 0.14f) + Vector3.up * 0.05f;
+            if (!Physics.Raycast(above, Vector3.down, out var ground, player.JumpHeight + 0.12f,
+                    SolidLayers, QueryTriggerInteraction.Ignore) || ground.normal.y < 0.95f ||
+                !RaidLootStepRoute.IsFloor(ground.collider)) continue;
+            var takeoff = ground.point + Vector3.up * 0.03f;
+            if (!surface.room.Contains(takeoff) || landing.y - takeoff.y > player.JumpHeight - 0.035f ||
+                !RaidLootStepRoute.StandingSpace(takeoff, playerBody, null) ||
+                !RaidLootStepRoute.JumpClear(takeoff, landing, playerBody, player, null, surface.collider)) continue;
+
+            access = new Bounds(landing, Vector3.zero);
+            access.Encapsulate(takeoff);
+            access.Encapsulate(takeoff + Vector3.up * (player.JumpHeight + height));
+            access.Encapsulate(visiblePoint);
+            access.Expand(new Vector3(radius * 2f, 0.025f, radius * 2f));
+            minimumFeetY = landing.y - 0.05f;
+            return true;
         }
         return false;
     }
