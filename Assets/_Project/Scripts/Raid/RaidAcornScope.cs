@@ -10,12 +10,9 @@ internal sealed class RaidAcornScope : MaskableGraphic
     private static readonly Color32 Ink = new Color32(28, 18, 13, 235);
     private const int Segments = 96;
     private CanvasGroup visibility;
-    private GameObject scopeLabels;
-    private Text ammo;
-    private Image ammoIcon;
+    private GameObject controlsHint;
     private float hitUntil;
     private float hitOpacity;
-    private int displayedAmmo = -1;
     private bool letterbox;
 
     internal static RaidAcornScope Create(Transform parent)
@@ -44,60 +41,30 @@ internal sealed class RaidAcornScope : MaskableGraphic
         scope.visibility.interactable = false;
         scope.visibility.alpha = 0f;
 
-        scope.scopeLabels = new GameObject("Scope Labels", typeof(RectTransform));
-        var labels = (RectTransform)scope.scopeLabels.transform;
-        labels.SetParent(root.transform, false);
-        labels.anchorMin = Vector2.zero;
-        labels.anchorMax = Vector2.one;
-        labels.offsetMin = labels.offsetMax = Vector2.zero;
-        Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        var count = AddText(labels, "Ammo Count", font, 29, TextAnchor.MiddleRight);
-        Anchor(count.rectTransform, Vector2.one, new Vector2(-43f, -43f), new Vector2(60f, 44f));
-        count.fontStyle = FontStyle.Bold;
-        scope.ammo = count;
-        var icon = new GameObject("Acorn Icon", typeof(RectTransform), typeof(Image));
-        icon.transform.SetParent(labels, false);
-        scope.ammoIcon = icon.GetComponent<Image>();
-        scope.ammoIcon.preserveAspect = true;
-        scope.ammoIcon.raycastTarget = false;
-        Anchor(scope.ammoIcon.rectTransform, Vector2.one, new Vector2(-98f, -43f), new Vector2(34f, 34f));
-
-        Text hint = AddText(labels, "Aim Controls", font, 16, TextAnchor.MiddleCenter);
+        scope.controlsHint = new GameObject("Aim Controls", typeof(RectTransform), typeof(Text));
+        scope.controlsHint.transform.SetParent(root.transform, false);
+        var hint = scope.controlsHint.GetComponent<Text>();
         hint.text = "좌클릭  발사     ·     우클릭  유지";
-        Anchor(hint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(360f, 24f));
+        hint.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        hint.fontSize = 16;
+        hint.alignment = TextAnchor.MiddleCenter;
+        hint.color = Amber;
+        hint.raycastTarget = false;
+        hint.rectTransform.anchorMin = hint.rectTransform.anchorMax = new Vector2(0.5f, 0f);
+        hint.rectTransform.anchoredPosition = new Vector2(0f, 14f);
+        hint.rectTransform.sizeDelta = new Vector2(360f, 24f);
         overlay.SetActive(false);
         return scope;
     }
 
-    private static Text AddText(Transform parent, string label, Font font, int size, TextAnchor alignment)
-    {
-        var node = new GameObject(label, typeof(RectTransform), typeof(Text));
-        node.transform.SetParent(parent, false);
-        var text = node.GetComponent<Text>();
-        text.font = font;
-        text.fontSize = size;
-        text.alignment = alignment;
-        text.color = Amber;
-        text.raycastTarget = false;
-        return text;
-    }
-
-    private static void Anchor(RectTransform rect, Vector2 anchor, Vector2 position, Vector2 size)
-    {
-        rect.anchorMin = rect.anchorMax = anchor;
-        rect.sizeDelta = size;
-        rect.anchoredPosition = position;
-    }
-
-    internal void SetIcon(Sprite icon) => ammoIcon.sprite = icon;
     internal void ConfirmHit() => hitUntil = Time.unscaledTime + 0.27f;
 
-    internal void Show(float opacity, int remaining, bool cinematic = false)
+    internal void Show(float opacity, bool cinematic = false)
     {
         if (letterbox != cinematic)
         {
             letterbox = cinematic;
-            scopeLabels.SetActive(!cinematic);
+            controlsHint.SetActive(!cinematic);
             SetVerticesDirty();
         }
         bool shown = cinematic || opacity > 0.01f;
@@ -105,12 +72,6 @@ internal sealed class RaidAcornScope : MaskableGraphic
         if (!shown) return;
         visibility.alpha = cinematic ? 1f : Mathf.SmoothStep(0f, 1f, opacity);
         if (cinematic) return;
-        if (displayedAmmo != remaining)
-        {
-            displayedAmmo = remaining;
-            ammo.text = remaining.ToString("00");
-            ammo.color = remaining > 0 ? Amber : new Color32(230, 135, 91, 255);
-        }
         float hit = Mathf.Clamp01((hitUntil - Time.unscaledTime) * 6f);
         if (Mathf.Approximately(hit, hitOpacity)) return;
         hitOpacity = hit;
