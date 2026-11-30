@@ -160,7 +160,7 @@ public sealed class InventoryToggle : MonoBehaviour
             quickIcons[i].sprite = icon;
             quickIcons[i].enabled = icon != null;
             float cooldown = item is RaidUtilityItemData { kind: RaidUtilityItemData.UtilityKind.HideBox } box && box.reuseCooldown > 0f
-                ? inventory.HideBoxCooldownRemaining / box.reuseCooldown : 0f;
+                ? placement.CooldownRemaining / box.reuseCooldown : 0f;
             quickIcons[i].material = cooldown > 0f ? BagSlotUI.GrayscaleIconMaterial : null;
             quickRings[i].enabled = cooldown > 0f;
             if (cooldown > 0f) quickRings[i].SetProgress(cooldown);

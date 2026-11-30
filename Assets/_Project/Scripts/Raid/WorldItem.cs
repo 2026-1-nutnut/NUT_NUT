@@ -10,6 +10,7 @@ public sealed class WorldItem : MonoBehaviour
 
     public ItemData Item => item;
     internal int RemainingUses { get; set; } = -1;
+    internal double ReadyAt { get; set; }
     internal bool CanBePickedUp { get; set; } = true;
 
     internal bool TryCollect(IInventory inventory)
@@ -17,8 +18,8 @@ public sealed class WorldItem : MonoBehaviour
         if (!CanBePickedUp) return false;
         return inventory switch
         {
-            PlayerInventory bag => bag.TryAdd(item, RemainingUses, MeasureWorldSize()),
-            GridInventory grid => grid.TryAdd(item, RemainingUses, MeasureWorldSize()),
+            PlayerInventory bag => bag.TryAdd(item, RemainingUses, MeasureWorldSize(), ReadyAt),
+            GridInventory grid => grid.TryAdd(item, RemainingUses, MeasureWorldSize(), ReadyAt),
             _ => inventory?.TryAdd(item) == true
         };
     }

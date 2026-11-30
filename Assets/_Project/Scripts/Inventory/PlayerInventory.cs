@@ -14,18 +14,14 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
     private GridInventory inventory;
     private BagData currentBag;
     private InventoryPlacement? equippedBagPlacement;
-    private double hideBoxReadyAt;
     private readonly long[] quickSlotPlacements = new long[QuickSlotCount];
     private int quickSlot = -1;
     private InventoryPlacement? equippedShoe;
 
     internal bool IsSessionInventory => sessionInventory;
-    internal float HideBoxCooldownRemaining => Mathf.Max(0f, (float)(hideBoxReadyAt - Time.timeAsDouble));
     internal int SelectedQuickSlot => quickSlot;
     internal ItemData EquippedFootwear => equippedShoe?.Item;
     internal event Action OnFootwearChanged;
-
-    internal void StartHideBoxCooldown(float seconds) => hideBoxReadyAt = Time.timeAsDouble + seconds;
 
     internal void SelectQuickSlot(int slot)
     {
@@ -287,8 +283,8 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
 
     public bool CanAdd(ItemData item) => Inventory.CanAdd(item);
     public bool TryAdd(ItemData item) => Inventory.TryAdd(item);
-    internal bool TryAdd(ItemData item, int remainingUses, Vector3? worldSize = null) =>
-        Inventory.TryAdd(item, remainingUses, worldSize);
+    internal bool TryAdd(ItemData item, int remainingUses, Vector3? worldSize = null, double readyAt = 0) =>
+        Inventory.TryAdd(item, remainingUses, worldSize, readyAt);
     public bool Remove(ItemData item) => Inventory.Remove(item);
 
     public bool TryGetPlacement(long placementId, out InventoryPlacement placement) =>
@@ -299,7 +295,7 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
 
     public bool TryDiscardPlacement(long placementId, out InventoryPlacement removed) =>
         Inventory.TryRemovePlacement(placementId, BagWidth, BagHeight, out removed);
-    internal bool TrySpendUse(long id) => Inventory.TrySpendUse(id);
+    internal bool TryUseHideBox(long id) => Inventory.TryUseHideBox(id);
 
     public bool CanMove(long placementId, Vector2Int position, bool rotated) => Inventory.CanMove(placementId, position, rotated);
     public bool TryMove(long placementId, Vector2Int position, bool rotated) => Inventory.TryMove(placementId, position, rotated);

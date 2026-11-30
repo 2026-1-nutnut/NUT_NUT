@@ -53,7 +53,7 @@ public sealed class RaidUtilityItems : MonoBehaviour
         root.AddComponent<RaidUtilityItems>().practiceLayout = isPractice;
     }
 
-    private void Awake() => Current = this;
+    private void OnEnable() => Current = this;
 
     private void Start()
     {
@@ -70,7 +70,7 @@ public sealed class RaidUtilityItems : MonoBehaviour
         }
     }
 
-    private void OnDestroy()
+    private void OnDisable()
     {
         if (Current == this) Current = null;
     }
@@ -88,8 +88,8 @@ public sealed class RaidUtilityItems : MonoBehaviour
             return Fail("아이템을 사용할 수 없어요.");
         if (GetOccupiedBox(player) != null)
             return Fail("상자 밖에서 사용해 주세요.");
-        if (hideBox && inventory.HideBoxCooldownRemaining > 0f)
-            return Fail($"상자는 {Mathf.CeilToInt(inventory.HideBoxCooldownRemaining)}초 뒤에 사용할 수 있어요.");
+        if (hideBox && current.CooldownRemaining > 0f)
+            return Fail($"상자는 {Mathf.CeilToInt(current.CooldownRemaining)}초 뒤에 사용할 수 있어요.");
 
         Vector3 forward = GetDirection();
         Quaternion rotation = Quaternion.LookRotation(forward);
@@ -117,14 +117,13 @@ public sealed class RaidUtilityItems : MonoBehaviour
                 Destroy(device);
                 return Fail("상자에 들어갈 수 없어요.");
             }
-            if (placement.RemainingUses >= 0 && !inventory.TrySpendUse(placement.Id))
+            if (!inventory.TryUseHideBox(placement.Id))
             {
                 box.TryExit();
                 Destroy(device);
                 return Fail("사용할 수 있는 상자가 없어요.");
             }
             activeBox = box;
-            inventory.StartHideBoxCooldown(item.reuseCooldown);
         }
         else
         {
@@ -170,9 +169,9 @@ public sealed class RaidUtilityItems : MonoBehaviour
             return false;
 
         var item = (RaidUtilityItemData)target.Item;
-        var inventory = InventoryProvider.Current as PlayerInventory;
-        if (inventory != null && inventory.HideBoxCooldownRemaining > 0f)
-            return Fail($"상자는 {Mathf.CeilToInt(inventory.HideBoxCooldownRemaining)}초 뒤에 사용할 수 있어요.");
+        float remaining = (float)(target.ReadyAt - Time.timeAsDouble);
+        if (remaining > 0f)
+            return Fail($"상자는 {Mathf.CeilToInt(remaining)}초 뒤에 사용할 수 있어요.");
         if (target.RemainingUses == 0) return Fail("사용할 수 있는 상자가 없어요.");
 
         var model = target.transform.Find("Model_TEMP");
@@ -187,7 +186,7 @@ public sealed class RaidUtilityItems : MonoBehaviour
         if (practiceLayout && target.RemainingUses < 0) target.RemainingUses = RaidUtilityItemData.HideBoxUses;
         if (target.RemainingUses > 0) target.RemainingUses--;
         activeBox = box;
-        inventory?.StartHideBoxCooldown(item.reuseCooldown);
+        target.ReadyAt = Time.timeAsDouble + item.reuseCooldown;
         useFrame = Time.frameCount;
         message = null;
         return true;
