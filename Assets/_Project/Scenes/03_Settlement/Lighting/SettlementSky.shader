@@ -10,6 +10,7 @@
         _SunDirection ("Toward sun", Vector) = (0, 0.6, -0.8, 0)
         [Toggle(_NIGHT_STARS)] _NightStars ("Show the evening stars", Float) = 0
         [NoScaleOffset] _StarField ("Evening sky • dust, veil, warm stars, all stars", 2D) = "black" {}
+        [NoScaleOffset] _MoonSurface ("Lunar surface", 2D) = "gray" {}
         _StarRadiance ("Starlight", Range(0, 4)) = 1.8
     }
     SubShader
@@ -25,6 +26,8 @@
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             TEXTURE2D(_StarField);
             SAMPLER(sampler_StarField);
+            TEXTURE2D(_MoonSurface);
+            SAMPLER(sampler_MoonSurface);
             CBUFFER_START(UnityPerMaterial)
                 half4 _Zenith, _Horizon, _DawnAir, _Valley, _Sunlight;
                 float4 _SunDirection;
@@ -71,8 +74,24 @@
                 half halo = 0.12h * pow(sun, 12) + 0.13h * pow(sun, 210);
                 half disc = smoothstep(0.99988, 0.99995, sun);
                 #if defined(_NIGHT_STARS)
-                    halo *= 0.43h;
                     air += EveningStarlight(d);
+                    float3 right = normalize(cross(float3(0, 1, 0), toSun) + float3(0.00001, 0, 0));
+                    float3 up = cross(toSun, right);
+                    // Two degrees of angular radius makes the maria legible from the plaza.
+                    float2 face = float2(dot(d, right), dot(d, up)) / 0.03490;
+                    float radius = length(face);
+                    float edge = max(fwidth(radius), 0.001);
+                    float cover = (1.0 - smoothstep(1.0 - edge, 1.0 + edge, radius)) * step(0.0, dot(d, toSun));
+                    float2 uv = face * 0.5 + 0.5;
+                    float2 footprintX = ddx(uv), footprintY = ddy(uv);
+                    air += _Sunlight.rgb * (0.025h * pow(sun, 16) + 0.045h * pow(sun, 190));
+                    if (cover > 0)
+                    {
+                        half surface = SAMPLE_TEXTURE2D_GRAD(_MoonSurface, sampler_MoonSurface,
+                            saturate(uv), footprintX, footprintY).r;
+                        air = lerp(air, surface * half3(1.18h, 1.21h, 1.27h), cover);
+                    }
+                    return half4(air, 1);
                 #else
                     // Near the rising sun, a longer path through the atmosphere warms the
                     // horizon. The other side of the sky still supplies a cool silhouette.
