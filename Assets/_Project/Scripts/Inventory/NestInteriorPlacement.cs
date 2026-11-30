@@ -436,6 +436,9 @@ public sealed class NestInteriorPlacement : MonoBehaviour
             volume.size = Vector3.Scale(decoration.Bounds.size, inverseScale);
         }
         PlacedInteriorItem.Configure(instance, raidPlacement);
+        if (workshopFloor != null && (gameObject.scene.name is "01_Nest" or "Sandbox_Items") &&
+            instance.Item.id == "picture_frame_4")
+            instance.gameObject.AddComponent<NestStarryNightPainting>();
         instance.gameObject.SetActive(visible);
         return instance;
     }
