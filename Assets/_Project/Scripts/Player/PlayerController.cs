@@ -66,8 +66,9 @@ public partial class PlayerController : MonoBehaviour
     internal bool UseRaidLocomotion { get; private set; } = true;
     internal bool SupportsRaidLocomotion => raidLook != null && raidView != null;
     internal bool IsAcornAiming => raidLook != null && raidLook.IsAcornAiming;
+    internal bool IsPlayingAcornShot => raidLook != null && raidLook.IsPlayingAcornShot;
     internal Camera RaidInteractionCamera => UseRaidLocomotion && SupportsRaidLocomotion &&
-        raidLook.isActiveAndEnabled && !raidLook.IsFirstPerson ? raidView : null;
+        raidLook.isActiveAndEnabled && !raidLook.IsFirstPerson && !raidLook.IsPlayingAcornShot ? raidView : null;
     private bool IsRunning => moveSpeed > 0f && !CurrentInput.SneakHeld &&
         HorizontalVelocity.magnitude >= moveSpeed * RaidRunThreshold;
     internal bool CanGrabClimb { get; private set; }
@@ -184,7 +185,7 @@ public partial class PlayerController : MonoBehaviour
         if (SupportsRaidLocomotion && Keyboard.current?.f3Key.wasPressedThisFrame == true)
             ToggleRaidLocomotion();
 #endif
-        CurrentInput = inputReader.Read();
+        CurrentInput = IsPlayingAcornShot ? default : inputReader.Read();
         // Jump buffer: remember a press briefly so a press just before landing still jumps.
         float dt = Time.deltaTime;
         UpdateDoorGripRecovery(dt);
@@ -402,7 +403,11 @@ public partial class PlayerController : MonoBehaviour
         // Special movement states retain their own facing (push target, wall, or door).
         bool freeMovement = Machine?.Current is PlayerGroundedState ||
                             (Machine?.Current is PlayerAirborneState && WallJumpVelocity == Vector3.zero);
-        if (freeMovement && RaidInteractionCamera != null)
+        if (freeMovement && IsPlayingAcornShot)
+        {
+            facing = Quaternion.Euler(0f, raidLook.Yaw, 0f) * Vector3.forward;
+        }
+        else if (freeMovement && RaidInteractionCamera != null)
         {
             var interactionFacing = interactor != null ? interactor.RaidInteractionFacing : Vector3.zero;
             if (interactionFacing.sqrMagnitude > 0.0001f)

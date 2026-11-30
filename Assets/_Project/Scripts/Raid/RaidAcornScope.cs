@@ -10,11 +10,13 @@ internal sealed class RaidAcornScope : MaskableGraphic
     private static readonly Color32 Ink = new Color32(28, 18, 13, 235);
     private const int Segments = 96;
     private CanvasGroup visibility;
+    private GameObject scopeLabels;
     private Text ammo;
     private Image ammoIcon;
     private float hitUntil;
     private float hitOpacity;
     private int displayedAmmo = -1;
+    private bool letterbox;
 
     internal static RaidAcornScope Create(Transform parent)
     {
@@ -42,19 +44,25 @@ internal sealed class RaidAcornScope : MaskableGraphic
         scope.visibility.interactable = false;
         scope.visibility.alpha = 0f;
 
+        scope.scopeLabels = new GameObject("Scope Labels", typeof(RectTransform));
+        var labels = (RectTransform)scope.scopeLabels.transform;
+        labels.SetParent(root.transform, false);
+        labels.anchorMin = Vector2.zero;
+        labels.anchorMax = Vector2.one;
+        labels.offsetMin = labels.offsetMax = Vector2.zero;
         Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        var count = AddText(root.transform, "Ammo Count", font, 29, TextAnchor.MiddleRight);
+        var count = AddText(labels, "Ammo Count", font, 29, TextAnchor.MiddleRight);
         Anchor(count.rectTransform, Vector2.one, new Vector2(-43f, -43f), new Vector2(60f, 44f));
         count.fontStyle = FontStyle.Bold;
         scope.ammo = count;
         var icon = new GameObject("Acorn Icon", typeof(RectTransform), typeof(Image));
-        icon.transform.SetParent(root.transform, false);
+        icon.transform.SetParent(labels, false);
         scope.ammoIcon = icon.GetComponent<Image>();
         scope.ammoIcon.preserveAspect = true;
         scope.ammoIcon.raycastTarget = false;
         Anchor(scope.ammoIcon.rectTransform, Vector2.one, new Vector2(-98f, -43f), new Vector2(34f, 34f));
 
-        Text hint = AddText(root.transform, "Aim Controls", font, 16, TextAnchor.MiddleCenter);
+        Text hint = AddText(labels, "Aim Controls", font, 16, TextAnchor.MiddleCenter);
         hint.text = "좌클릭  발사     ·     우클릭  유지";
         Anchor(hint.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(360f, 24f));
         overlay.SetActive(false);
@@ -84,12 +92,19 @@ internal sealed class RaidAcornScope : MaskableGraphic
     internal void SetIcon(Sprite icon) => ammoIcon.sprite = icon;
     internal void ConfirmHit() => hitUntil = Time.unscaledTime + 0.27f;
 
-    internal void Show(float opacity, int remaining)
+    internal void Show(float opacity, int remaining, bool cinematic = false)
     {
-        bool shown = opacity > 0.01f;
+        if (letterbox != cinematic)
+        {
+            letterbox = cinematic;
+            scopeLabels.SetActive(!cinematic);
+            SetVerticesDirty();
+        }
+        bool shown = cinematic || opacity > 0.01f;
         if (visibility.gameObject.activeSelf != shown) visibility.gameObject.SetActive(shown);
         if (!shown) return;
-        visibility.alpha = Mathf.SmoothStep(0f, 1f, opacity);
+        visibility.alpha = cinematic ? 1f : Mathf.SmoothStep(0f, 1f, opacity);
+        if (cinematic) return;
         if (displayedAmmo != remaining)
         {
             displayedAmmo = remaining;
@@ -107,6 +122,14 @@ internal sealed class RaidAcornScope : MaskableGraphic
         mesh.Clear();
         Rect rect = GetPixelAdjustedRect();
         Vector2 extent = rect.size * 0.5f;
+        if (letterbox)
+        {
+            float edgeHeight = extent.y * 0.86f;
+            var black = new Color32(8, 6, 5, 255);
+            Block(mesh, rect.center, -extent.x, -extent.y, extent.x, -edgeHeight, black);
+            Block(mesh, rect.center, -extent.x, edgeHeight, extent.x, extent.y, black);
+            return;
+        }
         float half = Mathf.Min(extent.x, extent.y);
         if (half <= 0f) return;
         Vector2 center = rect.center;

@@ -15,6 +15,8 @@ internal sealed class RaidAcornEffects
     private readonly Renderer cap;
     private readonly TrailRenderer trail;
     private readonly ParticleSystem impact;
+    private readonly Light impactLight;
+    private float impactLightUntil;
     private readonly Material spriteMaterial;
     private readonly Material starMaterial;
     private readonly Mesh starMesh;
@@ -91,6 +93,12 @@ internal sealed class RaidAcornEffects
         particleRenderer.shadowCastingMode = ShadowCastingMode.Off;
         particleRenderer.receiveShadows = false;
 
+        impactLight = Child("Acorn Impact Light", Root).gameObject.AddComponent<Light>();
+        impactLight.type = LightType.Point;
+        impactLight.color = new Color(1f, 0.83f, 0.57f);
+        impactLight.range = 2.7f;
+        impactLight.enabled = false;
+
         audioFallback = Root.gameObject.AddComponent<AudioSource>();
         audioFallback.playOnAwake = false;
         launchClip = MakeClip("Acorn Sling Pluck", 0.19f, 490f, 133f, 0.13f);
@@ -99,9 +107,10 @@ internal sealed class RaidAcornEffects
         dryClip = MakeClip("Acorn Empty Click", 0.08f, 255f, 150f, 0.19f);
     }
 
-    internal void BeginShot(Vector3 position, Vector3 direction)
+    internal void BeginShot(Vector3 position, Vector3 direction, bool followShot)
     {
         shot.SetPositionAndRotation(position, Quaternion.LookRotation(direction));
+        shot.localScale = Vector3.one * (followShot ? 1.24f : 1f);
         trail.Clear();
         trail.emitting = true;
         if (nut != null) nut.enabled = true;
@@ -120,14 +129,21 @@ internal sealed class RaidAcornEffects
         trail.emitting = false;
         if (nut != null) nut.enabled = false;
         if (cap != null) cap.enabled = false;
+        if (impactLight != null) impactLight.enabled = false;
     }
 
-    internal void Impact(Vector3 point, Vector3 normal, bool stunned)
+    internal void Impact(Vector3 point, Vector3 normal, bool stunned, bool followShot)
     {
         shot.position = point;
         EndShot();
         Play(impactClip, stunned ? 0.56f : 0.38f);
         if (stunned) Play(stunClip, 0.48f);
+        if (stunned && followShot)
+        {
+            impactLight.transform.position = point + normal * 0.36f + Vector3.up * 0.16f;
+            impactLightUntil = Time.unscaledTime + 0.34f;
+            impactLight.enabled = true;
+        }
 
         impact.Play(false);
         Vector3 lateral = Vector3.Cross(normal, Mathf.Abs(normal.y) > 0.9f ? Vector3.forward : Vector3.up).normalized;
@@ -180,6 +196,12 @@ internal sealed class RaidAcornEffects
 
     internal void UpdateDizzyEffects(float dt)
     {
+        if (impactLight.enabled)
+        {
+            float remaining = Mathf.Clamp01((impactLightUntil - Time.unscaledTime) / 0.34f);
+            impactLight.intensity = remaining * remaining * 1.8f;
+            if (remaining <= 0f) impactLight.enabled = false;
+        }
         if (view == null) return;
         foreach (var visual in dizzyTargets)
         {

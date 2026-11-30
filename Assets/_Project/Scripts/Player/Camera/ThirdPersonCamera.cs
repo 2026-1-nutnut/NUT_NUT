@@ -122,6 +122,9 @@ public class ThirdPersonCamera : MonoBehaviour
     public bool IsFirstPerson => firstPerson || hideBoxView || acornAim;
     internal bool IsAcornAiming => acornAim;
     internal float AcornAimBlend => acornAimBlend;
+    internal bool IsPlayingAcornShot { get; private set; }
+
+    internal void SetAcornShotPlaying(bool playing) => IsPlayingAcornShot = playing;
 
     internal void SetAcornAim(bool enabled)
     {
@@ -171,6 +174,7 @@ public class ThirdPersonCamera : MonoBehaviour
     private void OnDisable()
     {
         SetAcornAim(false);
+        SetAcornShotPlaying(false);
         acornAimBlend = acornRecoil = 0f;
         rotateAction?.Disable();
         deltaAction?.Disable();
@@ -216,7 +220,7 @@ public class ThirdPersonCamera : MonoBehaviour
         if (!initialized)
             Initialize(scale);
 
-        if (!SettingsBlockCameraInput())
+        if (!SettingsBlockCameraInput() && !IsPlayingAcornShot)
         {
             UpdateLook();
             if (!hideBoxView && !acornAim) UpdateZoom(scale);

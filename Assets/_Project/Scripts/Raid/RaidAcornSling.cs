@@ -18,6 +18,7 @@ internal sealed class RaidAcornSling : MonoBehaviour
     private InventoryToggle inventoryToggle;
     private RaidAcornEffects effects;
     private RaidAcornScope scope;
+    private RaidAcornShotCamera shotCamera;
     private PlayerInventory aimInventory;
     private bool aiming;
     private bool fireRequested;
@@ -34,6 +35,7 @@ internal sealed class RaidAcornSling : MonoBehaviour
         body = controller;
         cameraRig = rig;
         view = cameraView;
+        shotCamera = new RaidAcornShotCamera(rig, cameraView, transform);
     }
 
     private void Start() => inventoryToggle = FindFirstObjectByType<InventoryToggle>();
@@ -42,8 +44,10 @@ internal sealed class RaidAcornSling : MonoBehaviour
     {
         var mouse = Mouse.current;
         var inventory = InventoryProvider.Current as PlayerInventory;
-        if (mouse == null || !mouse.rightButton.isPressed || !CanAim(inventory) ||
-            Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+        bool escape = Keyboard.current?.escapeKey.wasPressedThisFrame == true;
+        bool canAim = CanAim(inventory);
+        if (escape || !canAim) shotCamera?.Stop();
+        if (mouse == null || !mouse.rightButton.isPressed || !canAim || escape)
         {
             StopAiming();
             return;
@@ -67,7 +71,7 @@ internal sealed class RaidAcornSling : MonoBehaviour
             aiming = true;
             cameraRig.SetAcornAim(true);
         }
-        fireRequested = mouse.leftButton.wasPressedThisFrame;
+        fireRequested = !shotCamera.IsPlaying && mouse.leftButton.wasPressedThisFrame;
     }
 
     private bool CanAim(PlayerInventory inventory) =>
@@ -109,22 +113,24 @@ internal sealed class RaidAcornSling : MonoBehaviour
     private void LateUpdate()
     {
         if (effects == null) return;
+        if (shotCamera.IsPlaying && remainingFlight > 0f) Physics.SyncTransforms();
         AdvanceShot(Time.deltaTime);
         if (aiming && fireRequested && CanAim(aimInventory))
             TryFire(aimInventory);
         fireRequested = false;
         effects.UpdateDizzyEffects(Time.deltaTime);
+        shotCamera.Draw(shotPosition);
         int remaining = 0;
         if (aimInventory != null)
             for (int slot = 0; slot < PlayerInventory.QuickSlotCount; slot++)
                 if (aimInventory.TryGetQuickSlotPlacement(slot, out var round) && IsAcorn(round.Item))
                     remaining += round.Count;
-        scope.Show(cameraRig != null ? cameraRig.AcornAimBlend : 0f, remaining);
+        scope.Show(cameraRig != null ? cameraRig.AcornAimBlend : 0f, remaining, shotCamera.IsPlaying);
     }
 
     private void TryFire(PlayerInventory inventory)
     {
-        if (Time.time < nextShotAt || remainingFlight > 0f) return;
+        if (Time.time < nextShotAt || remainingFlight > 0f || shotCamera.IsPlaying) return;
         if (!TrySelectRound(inventory, out var round) || !inventory.TryDiscardPlacement(round.Id, out _))
         {
             effects.PlayDry();
@@ -143,7 +149,9 @@ internal sealed class RaidAcornSling : MonoBehaviour
             ? toAimPoint.normalized : reticle.direction;
         remainingFlight = ShotRange;
         nextShotAt = Time.time + FireInterval;
-        effects.BeginShot(shotPosition, shotDirection);
+        bool followShot = TryPredictTarget(out var expected, out var subject) &&
+            shotCamera.Begin(shotDirection, expected.point, subject, expected.distance / ShotSpeed);
+        effects.BeginShot(shotPosition, shotDirection, followShot);
         cameraRig.KickAcornShot();
         NoiseBus.Emit(shotPosition, 1.1f, 0.14f, gameObject, "AcornLaunch");
     }
@@ -159,12 +167,15 @@ internal sealed class RaidAcornSling : MonoBehaviour
             var dog = hit.collider.GetComponentInParent<DogBrain>();
             bool stunned = (resident != null && resident.TryStunWithAcorn(StunSeconds)) ||
                 (dog != null && dog.TryStunWithAcorn(StunSeconds));
-            effects.Impact(hit.point, hit.normal, stunned);
+            effects.Impact(hit.point, hit.normal, stunned, shotCamera.IsPlaying);
             if (stunned)
             {
-                effects.ShowDizzy((IThreatSource)resident ?? dog);
+                IThreatSource impactSubject = (IThreatSource)resident ?? dog;
+                effects.ShowDizzy(impactSubject);
                 scope.ConfirmHit();
+                shotCamera.Impact(hit.point, impactSubject);
             }
+            else shotCamera.Stop();
             NoiseBus.Emit(hit.point, 1.7f, 0.16f, gameObject, "AcornImpact");
             return;
         }
@@ -173,6 +184,27 @@ internal sealed class RaidAcornSling : MonoBehaviour
         shotPosition += shotDirection * step;
         effects.MoveShot(shotPosition, deltaTime);
         if (remainingFlight <= 0f) effects.EndShot();
+        if (!shotCamera.IsPlaying) return;
+        if (TryPredictTarget(out var expected, out var subject))
+            shotCamera.TrackPrediction(expected.point, subject);
+        else
+            shotCamera.Stop();
+    }
+
+    private bool TryPredictTarget(out RaycastHit hit, out IThreatSource subject)
+    {
+        subject = null;
+        if (remainingFlight <= 0f || !TryFindHit(shotPosition, shotDirection, remainingFlight, ShotRadius, out hit))
+        {
+            hit = default;
+            return false;
+        }
+
+        var resident = hit.collider.GetComponentInParent<NpcBrain>();
+        var dog = hit.collider.GetComponentInParent<DogBrain>();
+        if (resident != null && resident.ThreatActive && !resident.IsHolding) subject = resident;
+        else if (dog != null && dog.ThreatActive) subject = dog;
+        return subject != null;
     }
 
     private bool TryFindHit(Vector3 origin, Vector3 direction, float length, float radius, out RaycastHit nearest)
@@ -206,6 +238,7 @@ internal sealed class RaidAcornSling : MonoBehaviour
 
     private void OnDisable()
     {
+        shotCamera?.Stop();
         StopAiming();
         remainingFlight = 0f;
         effects?.EndShot();
