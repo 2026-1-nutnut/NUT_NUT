@@ -56,7 +56,7 @@ Shader "NutNut/Settlement/Faceted Oak Crown"
             half3 normalWS : TEXCOORD1;
             half3 pigment : TEXCOORD2;
             half fog : TEXCOORD3;
-            float3 pigmentUVAndWeight : TEXCOORD4;
+            float4 pigmentUVAndWeight : TEXCOORD4;
         };
 
         Surface SurfaceVertex(Attributes input)
@@ -68,8 +68,8 @@ Shader "NutNut/Settlement/Faceted Oak Crown"
             o.pigment = input.pigmentAndFlex.rgb;
             half leaf = step(0.001h, input.pigmentAndFlex.a);
             float distanceToEye = distance(GetCameraPositionWS(), o.positionWS);
-            o.pigmentUVAndWeight = float3(PigmentUV(input.positionOS, input.normalOS),
-                leaf * (1 - smoothstep(35.0, 105.0, distanceToEye)));
+            o.pigmentUVAndWeight = float4(PigmentUV(input.positionOS, input.normalOS),
+                leaf * (1 - smoothstep(35.0, 105.0, distanceToEye)), leaf);
             #if !defined(UNITY_COLORSPACE_GAMMA)
                 o.pigment = SRGBToLinear(o.pigment);
             #endif
@@ -83,10 +83,14 @@ Shader "NutNut/Settlement/Faceted Oak Crown"
             Name "Faceted canopy"
             Tags { "LightMode" = "UniversalForwardOnly" }
             HLSLPROGRAM
+            #pragma target 3.5
             #pragma vertex SurfaceVertex
             #pragma fragment ShadeCrown
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile_fragment _ _LIGHT_LAYERS
             #pragma multi_compile_fog
 
             half4 ShadeCrown(Surface i) : SV_Target
@@ -100,6 +104,25 @@ Shader "NutNut/Settlement/Faceted Oak Crown"
                 half diffuse = saturate(0.23h + 0.77h * dot(n, sun.direction));
                 half3 ambient = SampleSH(n);
                 half3 lighting = ambient + sun.color * diffuse * lerp(0.12h, 1.h, sun.shadowAttenuation);
+                #if defined(_ADDITIONAL_LIGHTS)
+                    InputData inputData = (InputData)0;
+                    inputData.positionWS = i.positionWS;
+                    inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
+                    #if defined(_LIGHT_LAYERS)
+                        uint renderingLayers = GetMeshRenderingLayer();
+                    #endif
+                    uint lightCount = GetAdditionalLightsCount();
+                    LIGHT_LOOP_BEGIN(lightCount)
+                        Light lamp = GetAdditionalLight(lightIndex, i.positionWS);
+                        #if defined(_LIGHT_LAYERS)
+                            if (!IsMatchingLightLayer(lamp.layerMask, renderingLayers)) continue;
+                        #endif
+                        half facing = saturate(dot(n, lamp.direction));
+                        // Backlit leaves scatter a little lamp light. Solid boughs keep their shaded side.
+                        half response = lerp(0.028h * i.pigmentUVAndWeight.w, 0.34h, facing);
+                        lighting += lamp.color * (lamp.distanceAttenuation * response);
+                    LIGHT_LOOP_END
+                #endif
                 half3 mark = SAMPLE_TEXTURE2D(_MaplePigment, sampler_MaplePigment, i.pigmentUVAndWeight.xy).rgb - 0.5h;
                 half value = mark.r * 0.92h;
                 half3 dye = 1.0h + i.pigmentUVAndWeight.z *

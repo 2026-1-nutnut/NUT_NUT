@@ -4117,7 +4117,7 @@ Light:
   m_CullingMask:
     serializedVersion: 2
     m_Bits: 4294967295
-  m_RenderingLayerMask: 1
+  m_RenderingLayerMask: 3
   m_Lightmapping: 4
   m_LightShadowCasterMode: 0
   m_AreaSize: {x: 1, y: 1}
@@ -4168,7 +4168,7 @@ MonoBehaviour:
   m_SoftShadowQuality: 0
   m_RenderingLayersMask:
     serializedVersion: 0
-    m_Bits: 1
+    m_Bits: 3
   m_ShadowRenderingLayersMask:
     serializedVersion: 0
     m_Bits: 1
@@ -10933,23 +10933,23 @@ MonoBehaviour:
     morning: 0.95
     evening: 0
   - lamp: {fileID: 1873410903}
-    morning: 0.48
-    evening: 2.15
+    morning: 1.2
+    evening: 23
   - lamp: {fileID: 1873410913}
-    morning: 0.48
-    evening: 2.15
+    morning: 1.2
+    evening: 26
   - lamp: {fileID: 1873410923}
-    morning: 0.48
-    evening: 2.15
+    morning: 1.2
+    evening: 26
   - lamp: {fileID: 1873410933}
-    morning: 0.48
-    evening: 2.15
+    morning: 1.2
+    evening: 29
   - lamp: {fileID: 1873410943}
-    morning: 0.48
-    evening: 2.15
+    morning: 1.2
+    evening: 17
   - lamp: {fileID: 1873410953}
-    morning: 0.48
-    evening: 2.15
+    morning: 1.2
+    evening: 22
   day:
     lightColor: {r: 1, g: 0.856, b: 0.707, a: 1}
     lightIntensity: 1.92
