@@ -11,6 +11,7 @@ public sealed class WorldItem : MonoBehaviour
     public ItemData Item => item;
     internal int RemainingUses { get; set; } = -1;
     internal double ReadyAt { get; set; }
+    internal bool IsPlacedHideBox { get; set; }
     internal bool CanBePickedUp { get; set; } = true;
 
     internal bool TryCollect(IInventory inventory)

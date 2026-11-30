@@ -75,11 +75,13 @@ public sealed class BagGridUI : MonoBehaviour
         if (itemPopup == null || IsDragging || source.Item == null ||
             (equipmentMenu != null && equipmentMenu.gameObject.activeSelf)) return;
         var item = source.Item;
-        bool canUse = RaidUtilityItems.Current != null && item is RaidUtilityItemData;
-        bool canPlace = NestInteriorPlacement.CanStartHere && item.category == ItemCategory.Interior;
+        var utility = item as RaidUtilityItemData;
+        bool canUse = RaidUtilityItems.Current != null && utility != null;
+        bool canPlace = NestInteriorPlacement.CanStartHere && item.category == ItemCategory.Interior &&
+            !(canUse && utility.kind == RaidUtilityItemData.UtilityKind.HideBox);
         var keys = KeyboardBindings.Current;
         string placeHint = canPlace ? $"[{keys.Label(KeyboardAction.Interact)}] 배치" : null;
-        string useHint = canUse ? $"[{keys.Label(KeyboardAction.UseItem)}] 사용" : null;
+        string useHint = canUse ? $"[{keys.Label(KeyboardAction.UseItem)}] {utility.InventoryActionLabel}" : null;
         string hint = canPlace && canUse ? $"{placeHint}  ·  {useHint}" : placeHint ?? useHint;
         itemPopup.Open(source, hint);
     }

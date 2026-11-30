@@ -44,9 +44,6 @@ public readonly struct InventoryPlacement
     internal InventoryPlacement At(Vector2Int position, Vector2Int size, bool rotated, long? id = null) =>
         new InventoryPlacement(id ?? Id, Item, position, size, rotated, Count, RemainingUses, worldSizes, ReadyAt);
 
-    internal InventoryPlacement AfterUse(double readyAt) =>
-        new InventoryPlacement(Id, Item, Position, Size, IsRotated, Count, Math.Max(-1, RemainingUses - 1), worldSizes, readyAt);
-
     // A stack keeps each unit's dimensions in pickup order. Transfers take
     // units from the end, so the sizes left behind stay in their original order.
     internal InventoryPlacement WithCount(int count, Vector3? addedSize = null, InventoryPlacement? source = null)
@@ -383,18 +380,6 @@ public sealed class GridInventory : IInventory
         items.Add(placement.Item);
         pouch = null;
         pouchPlacement = null;
-        OnInventoryChanged?.Invoke();
-        return true;
-    }
-
-    internal bool TryUseHideBox(long id)
-    {
-        if (!TryGetPlacement(id, out var source) || source.RemainingUses == 0 || source.CooldownRemaining > 0f ||
-            source.Item is not RaidUtilityItemData { kind: RaidUtilityItemData.UtilityKind.HideBox } box) return false;
-        if (source.RemainingUses == 1) return TryRemovePlacement(id, BagWidth, BagHeight, out _);
-        var used = source.AfterUse(Time.timeAsDouble + box.reuseCooldown);
-        if (pouchPlacement?.Id == id) pouchPlacement = used;
-        else placements[placements.FindIndex(p => p.Id == id)] = used;
         OnInventoryChanged?.Invoke();
         return true;
     }

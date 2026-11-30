@@ -81,15 +81,19 @@ public sealed class RaidUtilityItems : MonoBehaviour
             player.Machine?.Current is PlayerCapturedState or PlayerDoorHangState ||
             !ReferenceEquals(inventory, InventoryProvider.Current) || placement.Count != 1)
             return Fail("지금은 아이템을 사용할 수 없어요.");
-        bool hideBox = item.kind == RaidUtilityItemData.UtilityKind.HideBox;
         if (!inventory.TryGetPlacement(placement.Id, out var current) || !current.Equals(placement) || current.Item != item)
             return Fail("아이템 상태가 바뀌었어요.");
-        if (item.model == null || (!hideBox && !inventory.CanDiscardPlacement(placement.Id)))
-            return Fail("아이템을 사용할 수 없어요.");
         if (GetOccupiedBox(player) != null)
             return Fail("상자 밖에서 사용해 주세요.");
-        if (hideBox && current.CooldownRemaining > 0f)
-            return Fail($"상자는 {Mathf.CeilToInt(current.CooldownRemaining)}초 뒤에 사용할 수 있어요.");
+        if (item.kind == RaidUtilityItemData.UtilityKind.HideBox)
+        {
+            string failure = NestInteriorPlacement.StartPlacement(inventory, current, item.pickup);
+            if (failure != null) return Fail(failure);
+            message = null;
+            return true;
+        }
+        if (item.model == null || !inventory.CanDiscardPlacement(placement.Id))
+            return Fail("아이템을 사용할 수 없어요.");
 
         Vector3 forward = GetDirection();
         Quaternion rotation = Quaternion.LookRotation(forward);
@@ -108,32 +112,12 @@ public sealed class RaidUtilityItems : MonoBehaviour
 
         GameObject device = Instantiate(item.model, position, rotation, transform);
         device.name = item.displayName;
-        if (hideBox)
+        if (!inventory.TryDiscardPlacement(placement.Id, out _))
         {
-            var box = device.AddComponent<RaidUtilityHideBox>();
-            box.Initialize(player, body, raidCamera, residents);
-            if (!box.TryEnter())
-            {
-                Destroy(device);
-                return Fail("상자에 들어갈 수 없어요.");
-            }
-            if (!inventory.TryUseHideBox(placement.Id))
-            {
-                box.TryExit();
-                Destroy(device);
-                return Fail("사용할 수 있는 상자가 없어요.");
-            }
-            activeBox = box;
+            Destroy(device);
+            return Fail("아이템을 사용할 수 없어요.");
         }
-        else
-        {
-            if (!inventory.TryDiscardPlacement(placement.Id, out _))
-            {
-                Destroy(device);
-                return Fail("아이템을 사용할 수 없어요.");
-            }
-            device.AddComponent<RaidUtilityDecoy>().Initialize(item, forward, player.transform, residents);
-        }
+        device.AddComponent<RaidUtilityDecoy>().Initialize(item, forward, player.transform, residents);
 
         useFrame = Time.frameCount;
         if (inventoryToggle != null) inventoryToggle.Close();
@@ -160,7 +144,7 @@ public sealed class RaidUtilityItems : MonoBehaviour
     }
 
     internal static bool IsWorldHideBox(WorldItem target) =>
-        target != null && target.Item is RaidUtilityItemData { kind: RaidUtilityItemData.UtilityKind.HideBox };
+        target != null && target.IsPlacedHideBox;
 
     internal bool TryEnterWorldBox(PlayerInteractor requester, WorldItem target)
     {
@@ -234,7 +218,9 @@ public sealed class RaidUtilityItems : MonoBehaviour
                 foreach (var anchor in PracticeBoxPositions)
                 {
                     if (!TryGround(anchor, anchor.y, Quaternion.identity, half, out var position, rooms)) continue;
-                    Instantiate(item.pickup, position, Quaternion.identity, transform).name = item.displayName;
+                    var box = Instantiate(item.pickup, position, Quaternion.identity, transform);
+                    box.name = item.displayName;
+                    box.IsPlacedHideBox = true;
                     placed++;
                 }
                 if (placed > 0) continue;

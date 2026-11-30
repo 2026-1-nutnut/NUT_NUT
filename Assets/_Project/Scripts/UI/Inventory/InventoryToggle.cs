@@ -85,6 +85,7 @@ public sealed class InventoryToggle : MonoBehaviour
             }
 
             if (NestInteriorPlacement.CanStartHere && inventory.TryGetQuickItem(out var interior) &&
+                !(RaidUtilityItems.Current != null && interior.Item is RaidUtilityItemData { kind: RaidUtilityItemData.UtilityKind.HideBox }) &&
                 interior.Item.category == ItemCategory.Interior && grid.BeginInteriorPlacement(inventory, interior) == null)
                 return;
         }
@@ -180,10 +181,13 @@ public sealed class InventoryToggle : MonoBehaviour
             if (active && item != null)
             {
                 caption = BagSlotUI.ItemName(item);
-                if (item.category == ItemCategory.Interior && NestInteriorPlacement.CanStartHere)
+                var utility = item as RaidUtilityItemData;
+                bool canUse = utility != null && RaidUtilityItems.Current != null;
+                if (item.category == ItemCategory.Interior && NestInteriorPlacement.CanStartHere &&
+                    !(canUse && utility.kind == RaidUtilityItemData.UtilityKind.HideBox))
                     caption += $"  ·  [{keys.Label(KeyboardAction.Interact)}] 배치";
-                if (item is RaidUtilityItemData && RaidUtilityItems.Current != null)
-                    caption += $"  ·  [{keys.Label(KeyboardAction.UseItem)}] 사용";
+                if (canUse)
+                    caption += $"  ·  [{keys.Label(KeyboardAction.UseItem)}] {utility.InventoryActionLabel}";
             }
         }
 

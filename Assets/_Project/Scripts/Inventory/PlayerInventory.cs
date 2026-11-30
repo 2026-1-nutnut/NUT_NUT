@@ -295,7 +295,6 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
 
     public bool TryDiscardPlacement(long placementId, out InventoryPlacement removed) =>
         Inventory.TryRemovePlacement(placementId, BagWidth, BagHeight, out removed);
-    internal bool TryUseHideBox(long id) => Inventory.TryUseHideBox(id);
 
     public bool CanMove(long placementId, Vector2Int position, bool rotated) => Inventory.CanMove(placementId, position, rotated);
     public bool TryMove(long placementId, Vector2Int position, bool rotated) => Inventory.TryMove(placementId, position, rotated);
