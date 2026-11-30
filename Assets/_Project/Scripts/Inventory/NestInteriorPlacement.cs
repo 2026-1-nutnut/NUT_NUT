@@ -424,14 +424,17 @@ public sealed class NestInteriorPlacement : MonoBehaviour
             instance.CanBePickedUp = false;
         instance.name = decoration.Prefab.Item.displayName;
         instance.transform.SetLocalPositionAndRotation(decoration.LocalPosition, decoration.LocalRotation);
-        var volume = instance.gameObject.AddComponent<BoxCollider>();
         instance.transform.localScale = Vector3.one;
         var parentScale = instance.transform.lossyScale;
         var scale = decoration.Scale;
         instance.transform.localScale = new Vector3(scale.x / parentScale.x, scale.y / parentScale.y, scale.z / parentScale.z);
-        var inverseScale = new Vector3(1f / scale.x, 1f / scale.y, 1f / scale.z);
-        volume.center = Vector3.Scale(decoration.Bounds.center, inverseScale);
-        volume.size = Vector3.Scale(decoration.Bounds.size, inverseScale);
+        if (!instance.IsPlacedHideBox)
+        {
+            var volume = instance.gameObject.AddComponent<BoxCollider>();
+            var inverseScale = new Vector3(1f / scale.x, 1f / scale.y, 1f / scale.z);
+            volume.center = Vector3.Scale(decoration.Bounds.center, inverseScale);
+            volume.size = Vector3.Scale(decoration.Bounds.size, inverseScale);
+        }
         PlacedInteriorItem.Configure(instance, raidPlacement);
         instance.gameObject.SetActive(visible);
         return instance;
