@@ -20,10 +20,25 @@ public class TownLighting : MonoBehaviour
         [Tooltip("Skybox면 스카이박스를 그리고, SolidColor면 cameraBackground로 채운다.")]
         public CameraClearFlags cameraClearFlags;
         public Color cameraBackground;
+        public Material skybox;
+        public Color horizonBounce;
+        public Color groundBounce;
+        [Range(0f, 1f)] public float reflections;
+    }
+
+    [Serializable]
+    private struct Fixture
+    {
+        public Light lamp;
+        [Min(0f)] public float morning;
+        [Min(0f)] public float evening;
     }
 
     [SerializeField] private Light sun;
     [SerializeField] private Camera targetCamera;
+    [Tooltip("프리셋이 하늘을 지정하지 않을 때 환경 반사에 사용할 씬의 기본 스카이박스입니다.")]
+    [SerializeField] private Material fallbackSkybox;
+    [SerializeField] private Fixture[] fixtures = Array.Empty<Fixture>();
 
     [Tooltip("MorningNest. 기존 씬 값 그대로.")]
     [SerializeField] private Preset day = new Preset
@@ -102,15 +117,15 @@ public class TownLighting : MonoBehaviour
         switch (phase)
         {
             case DayPhase.MorningNest:
-                Apply(day, "Day");
+                Apply(day, false);
                 break;
             case DayPhase.EveningSort:
-                Apply(night, "Night");
+                Apply(night, true);
                 break;
         }
     }
 
-    private void Apply(Preset preset, string label)
+    private void Apply(Preset preset, bool evening)
     {
         if (sun != null)
         {
@@ -120,7 +135,26 @@ public class TownLighting : MonoBehaviour
         }
 
         RenderSettings.ambientMode = preset.ambientMode;
-        RenderSettings.ambientLight = preset.ambientColor;
+        if (preset.skybox)
+        {
+            RenderSettings.skybox = preset.skybox;
+            RenderSettings.ambientSkyColor = preset.ambientColor;
+            RenderSettings.ambientEquatorColor = preset.horizonBounce;
+            RenderSettings.ambientGroundColor = preset.groundBounce;
+            RenderSettings.reflectionIntensity = preset.reflections;
+        }
+        else
+        {
+            if (fallbackSkybox) RenderSettings.skybox = fallbackSkybox;
+            RenderSettings.ambientLight = preset.ambientColor;
+        }
+
+        foreach (var fixture in fixtures)
+        {
+            if (!fixture.lamp) continue;
+            fixture.lamp.intensity = evening ? fixture.evening : fixture.morning;
+            fixture.lamp.enabled = fixture.lamp.intensity > 0f;
+        }
 
         if (targetCamera != null)
         {
@@ -128,6 +162,6 @@ public class TownLighting : MonoBehaviour
             targetCamera.backgroundColor = preset.cameraBackground;
         }
 
-        Debug.Log($"[TownLighting] {label} preset applied", this);
+        Debug.Log(evening ? "[TownLighting] Evening" : "[TownLighting] Morning", this);
     }
 }

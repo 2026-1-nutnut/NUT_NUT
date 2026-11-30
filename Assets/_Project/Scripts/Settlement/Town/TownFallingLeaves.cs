@@ -5,6 +5,7 @@ using UnityEngine;
 public sealed class TownFallingLeaves : MonoBehaviour
 {
     [SerializeField] private Mesh leafMesh;
+    [SerializeField] private Mesh[] leafVariants;
     [SerializeField] private Material leafMaterial;
     [SerializeField, Min(0f)] private float leavesPerSecond = 5f;
 
@@ -59,7 +60,10 @@ public sealed class TownFallingLeaves : MonoBehaviour
 
         var renderer = GetComponent<ParticleSystemRenderer>();
         renderer.renderMode = ParticleSystemRenderMode.Mesh;
-        renderer.mesh = leafMesh;
+        if (leafVariants != null && leafVariants.Length > 0)
+            renderer.SetMeshes(leafVariants);
+        else
+            renderer.mesh = leafMesh;
         renderer.sharedMaterial = leafMaterial;
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         renderer.receiveShadows = false;
