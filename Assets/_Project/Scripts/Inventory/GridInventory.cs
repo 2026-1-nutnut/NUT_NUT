@@ -81,6 +81,7 @@ public sealed class GridInventory : IInventory
     public int Acorns { get; private set; }
     public InventoryPlacement? PouchPlacement => pouchPlacement;
     public event Action OnInventoryChanged;
+    internal event Action<InventoryPlacement> ItemAdded;
 
     public GridInventory(int bagWidth, int bagHeight, bool practiceRules = false)
     {
@@ -110,19 +111,21 @@ public sealed class GridInventory : IInventory
     {
         if (remainingUses == 0) return false;
         int stack = FindOpenStack(item);
+        InventoryPlacement added;
         if (stack >= 0)
         {
-            placements[stack] = placements[stack].WithCount(placements[stack].Count + 1, worldSize);
-            items.Add(item);
-            OnInventoryChanged?.Invoke();
-            return true;
+            added = placements[stack].WithCount(placements[stack].Count + 1, worldSize);
+            placements[stack] = added;
         }
-        if (!TryFindPosition(item, out Vector2Int position))
-            return false;
-
-        placements.Add(new InventoryPlacement(nextPlacementId++, item, position, ItemSize(item),
-            remainingUses: InitialUses(item, remainingUses), worldSize: worldSize));
+        else
+        {
+            if (!TryFindPosition(item, out Vector2Int position)) return false;
+            added = new InventoryPlacement(nextPlacementId++, item, position, ItemSize(item),
+                remainingUses: InitialUses(item, remainingUses), worldSize: worldSize);
+            placements.Add(added);
+        }
         items.Add(item);
+        ItemAdded?.Invoke(added);
         OnInventoryChanged?.Invoke();
         return true;
     }

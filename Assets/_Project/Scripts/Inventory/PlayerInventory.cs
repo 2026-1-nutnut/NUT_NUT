@@ -56,6 +56,15 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
 
     internal void ClearQuickSlot(int slot) => quickSlotPlacements[slot] = 0;
 
+    private void AssignPickedUpUtility(InventoryPlacement placement)
+    {
+        if (!(placement.Item is RaidUtilityItemData) || Array.IndexOf(quickSlotPlacements, placement.Id) >= 0)
+            return;
+
+        int slot = Array.IndexOf(quickSlotPlacements, 0L);
+        if (slot >= 0) quickSlotPlacements[slot] = placement.Id;
+    }
+
     private void RemoveMissingQuickSlots()
     {
         for (int i = 0; i < quickSlotPlacements.Length; i++)
@@ -76,6 +85,7 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
                 inventory = new GridInventory(BagData.ColumnCount,
                     startingBag != null ? startingBag.height : UnequippedBagHeight, practiceInventory);
                 inventory.OnInventoryChanged += RemoveMissingQuickSlots;
+                inventory.ItemAdded += AssignPickedUpUtility;
                 if (startingBag != null && startingBag.item != null)
                     equippedBagPlacement = new InventoryPlacement(0, startingBag.item, Vector2Int.zero, startingBag.item.iconSize);
             }

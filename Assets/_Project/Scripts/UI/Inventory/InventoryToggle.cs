@@ -205,8 +205,10 @@ public sealed class InventoryToggle : MonoBehaviour
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1280f, 720f);
         scaler.matchWidthOrHeight = .5f;
-        var font = Resources.Load<PickupFeedbackStyle>("NutNutPickupFeedbackStyle")?.Font;
+        var style = Resources.Load<PickupFeedbackStyle>("NutNutPickupFeedbackStyle");
+        var font = style != null ? style.Font : null;
         if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        var keyFont = style != null && style.QuickSlotKeyFont != null ? style.QuickSlotKeyFont : font;
 
         var content = (RectTransform)new GameObject("Quick Slots", typeof(RectTransform)).transform;
         content.SetParent(quickBar.transform, false);
@@ -259,7 +261,7 @@ public sealed class InventoryToggle : MonoBehaviour
             keyTab.anchorMin = keyTab.anchorMax = keyTab.pivot = Vector2.up;
             keyTab.anchoredPosition = new Vector2(2f, -2f);
             keyTab.sizeDelta = new Vector2(23f, 19f);
-            quickKeyLabels[i] = AddQuickLabel("Key", keyTab, font, 14, TextAnchor.MiddleCenter, QuickLeather,
+            quickKeyLabels[i] = AddQuickLabel("Key", keyTab, keyFont, 14, TextAnchor.MiddleCenter, QuickLeather,
                 Vector2.zero, Vector2.zero);
             quickKeyLabels[i].fontStyle = FontStyle.Normal;
             quickKeyLabels[i].resizeTextForBestFit = true;
