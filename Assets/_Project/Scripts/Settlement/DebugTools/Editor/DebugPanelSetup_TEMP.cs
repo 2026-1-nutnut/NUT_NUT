@@ -12,11 +12,48 @@ using UnityEngine.UI;
 public static class DebugPanelSetup_TEMP
 {
     private const string SceneName = "03_Settlement";
+    private const string ItemRoomPath = "Assets/_Project/Scenes/Sandbox/Sandbox_Items.unity";
     private const string CanvasName = "DebugCanvas_TEMP";
     private const string FontPath = "Assets/_Project/Prefabs/UI/Art/Fonts/Jua-Regular.ttf";
     private static readonly string[] ItemFolders = { "Assets/_Project/Data/Items", "Assets/_Project/Data/Shop" };
 
     private static Font font;
+
+    [InitializeOnLoadMethod]
+    private static void RegisterItemRoomPanel()
+    {
+        SceneManager.sceneLoaded += OnSceneLoaded;
+        EditorApplication.playModeStateChanged += OnPlayModeChanged;
+        // A script reload during Play does not load the scene again.
+        EditorApplication.delayCall += CheckActiveItemRoom;
+    }
+
+    private static void OnPlayModeChanged(PlayModeStateChange state)
+    {
+        if (state == PlayModeStateChange.EnteredPlayMode) CheckActiveItemRoom();
+    }
+
+    private static void CheckActiveItemRoom() => EnsureItemRoomPanel(SceneManager.GetActiveScene());
+
+    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => EnsureItemRoomPanel(scene);
+
+    private static void EnsureItemRoomPanel(Scene scene)
+    {
+        if (!Application.isPlaying || !scene.isLoaded || scene.path != ItemRoomPath || FindPanel(scene) != null)
+            return;
+
+        Configure(scene, null);
+    }
+
+    private static DebugPanel_TEMP FindPanel(Scene scene)
+    {
+        foreach (var root in scene.GetRootGameObjects())
+        {
+            var panel = root.GetComponentInChildren<DebugPanel_TEMP>(true);
+            if (panel != null) return panel;
+        }
+        return null;
+    }
 
     [MenuItem("NutNut/Town/Setup Debug Panel (TEMP)")]
     public static void Setup()
@@ -28,8 +65,18 @@ public static class DebugPanelSetup_TEMP
             return;
         }
 
+        int itemCount = Configure(scene, FindPanel(scene));
+        if (!Application.isPlaying)
+        {
+            EditorSceneManager.MarkSceneDirty(scene);
+            Debug.Log($"[DebugPanelSetup_TEMP] 완료. 아이템 {itemCount}개. 씬을 저장하세요.");
+        }
+    }
+
+    private static int Configure(Scene scene, DebugPanel_TEMP existing)
+    {
         font = AssetDatabase.LoadAssetAtPath<Font>(FontPath);
-        DebugPanel_TEMP panel = EnsureCanvas();
+        DebugPanel_TEMP panel = existing != null ? existing : CreateCanvas(scene);
         EnsureDayPhaseRow(panel);
         ItemData[] items = FindItems();
 
@@ -42,8 +89,8 @@ public static class DebugPanelSetup_TEMP
         }
 
         so.ApplyModifiedPropertiesWithoutUndo();
-        EditorSceneManager.MarkSceneDirty(scene);
-        Debug.Log($"[DebugPanelSetup_TEMP] 완료. 아이템 {items.Length}개. 씬을 저장하세요.");
+        if (existing == null) panel.gameObject.SetActive(true);
+        return items.Length;
     }
 
     // 경로 순으로 정렬하고 GUID 기준으로 중복을 없앤다.
@@ -73,16 +120,12 @@ public static class DebugPanelSetup_TEMP
         return result.ToArray();
     }
 
-    private static DebugPanel_TEMP EnsureCanvas()
+    private static DebugPanel_TEMP CreateCanvas(Scene scene)
     {
-        GameObject existing = GameObject.Find(CanvasName);
-        if (existing != null && existing.GetComponent<DebugPanel_TEMP>() != null)
-        {
-            return existing.GetComponent<DebugPanel_TEMP>();
-        }
-
         var canvasObject = new GameObject(CanvasName, typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-        Undo.RegisterCreatedObjectUndo(canvasObject, $"Create {CanvasName}");
+        canvasObject.SetActive(false);
+        SceneManager.MoveGameObjectToScene(canvasObject, scene);
+        if (!Application.isPlaying) Undo.RegisterCreatedObjectUndo(canvasObject, $"Create {CanvasName}");
         canvasObject.layer = LayerMask.NameToLayer("UI");
         var canvas = canvasObject.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;

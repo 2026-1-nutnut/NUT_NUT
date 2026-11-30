@@ -349,6 +349,11 @@ public class ThirdPersonCamera : MonoBehaviour
 
     private bool SettingsBlockCameraInput()
     {
+        if (DebugPanel_TEMP.BlocksEscape)
+        {
+            ReleaseCursor();
+            return true;
+        }
         if (SettingsController.IsOpen)
         {
             // Settings owns the cursor while visible. Do not consume this frame's look or zoom.

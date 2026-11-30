@@ -112,7 +112,7 @@ public class TownLighting : MonoBehaviour
         subscribedManager.OnPhaseChanged += Apply;
     }
 
-    private void Apply(DayPhase phase)
+    internal void Apply(DayPhase phase)
     {
         switch (phase)
         {

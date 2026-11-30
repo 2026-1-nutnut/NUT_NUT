@@ -17,22 +17,27 @@ public sealed class NestStarryNightPainting : MonoBehaviour
 
     private void OnEnable()
     {
-        if (displayed == 0)
-        {
-            var camera = Camera.main;
-            var painted = Resources.Load<Material>("NestStarryNightSky");
-            if (camera == null || camera.gameObject.scene != gameObject.scene || painted == null) return;
-
-            addedSkybox = !camera.TryGetComponent(out sky);
-            if (addedSkybox) sky = camera.gameObject.AddComponent<Skybox>();
-            originalMaterial = sky.material;
-            originalEnabled = sky.enabled;
-            sky.material = painted;
-            sky.enabled = true;
-            lighting = new NightLighting(camera);
-        }
         displayed++;
         counted = true;
+        RefreshSky(gameObject.scene);
+    }
+
+    internal static bool IsShowing(Scene scene) => sky != null && sky.gameObject.scene == scene;
+
+    internal static void RefreshSky(Scene scene)
+    {
+        if (displayed == 0 || sky != null || !DebugLightingPreview_TEMP.AllowsPainting(scene)) return;
+        var camera = Camera.main;
+        if (camera == null || camera.gameObject.scene != scene) return;
+        var painted = Resources.Load<Material>("NestStarryNightSky");
+        if (painted == null) return;
+        addedSkybox = !camera.TryGetComponent(out sky);
+        if (addedSkybox) sky = camera.gameObject.AddComponent<Skybox>();
+        originalMaterial = sky.material;
+        originalEnabled = sky.enabled;
+        sky.material = painted;
+        sky.enabled = true;
+        lighting = new NightLighting(camera);
     }
 
     private void OnDisable()
@@ -40,6 +45,12 @@ public sealed class NestStarryNightPainting : MonoBehaviour
         if (!counted) return;
         counted = false;
         if (--displayed > 0) return;
+        SuspendSky(gameObject.scene);
+    }
+
+    internal static void SuspendSky(Scene scene)
+    {
+        if (sky != null && sky.gameObject.scene != scene) return;
         lighting?.Restore();
         lighting = null;
         if (sky != null)

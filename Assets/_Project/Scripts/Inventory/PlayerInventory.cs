@@ -245,8 +245,7 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
         else
         {
 #if UNITY_EDITOR
-            // The item room uses a local bag while the town's bag stays in Services.
-            if ((practiceInventory || gameObject.scene.path == GameManager.DebugItemRoomScenePath) &&
+            if (practiceInventory &&
                 InventoryProvider.Current is PlayerInventory { IsSessionInventory: true } session)
                 InventoryProvider.Unregister(session);
 #endif
@@ -264,8 +263,11 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
 
     private void RegisterSessionInventory(Scene scene)
     {
-        // Build scenes use one shared model; sandbox scenes provide their own fixtures.
-        if (scene.IsValid() && scene.isLoaded && scene.buildIndex >= 0 && !InventoryProvider.HasInventory)
+        bool usesSession = scene.buildIndex >= 0;
+#if UNITY_EDITOR
+        usesSession |= scene.path == GameManager.DebugItemRoomScenePath;
+#endif
+        if (scene.IsValid() && scene.isLoaded && usesSession && !InventoryProvider.HasInventory)
             InventoryProvider.Register(this);
     }
 

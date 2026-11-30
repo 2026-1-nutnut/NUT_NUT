@@ -2374,10 +2374,6 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 4640873144139337082, guid: 064b0ec60fe564548a16e7d5e40de73c, type: 3}
-      propertyPath: playerInventory
-      value: 
-      objectReference: {fileID: 904636282}
     - target: {fileID: 5055539530158019426, guid: 064b0ec60fe564548a16e7d5e40de73c, type: 3}
       propertyPath: equipment
       value: 
@@ -3501,9 +3497,6 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 5298139420556603414, guid: 07044b7e6fabc8d4eb836da5989c6750, type: 3}
       insertIndex: -1
       addedObject: {fileID: 904636283}
-    - targetCorrespondingSourceObject: {fileID: 5298139420556603414, guid: 07044b7e6fabc8d4eb836da5989c6750, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 904636282}
   m_SourcePrefab: {fileID: 100100000, guid: 07044b7e6fabc8d4eb836da5989c6750, type: 3}
 --- !u!4 &904636278 stripped
 Transform:
@@ -3537,21 +3530,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d0e4b0843d31f8547b6fe86e34151470, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerInteractor
---- !u!114 &904636282
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 904636279}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: eb8265b3e050e4d43b3bd68639c7449d, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PlayerInventory
-  bagHeight: 3
-  startingBag: {fileID: 11400000, guid: 66629cc7b01d4a1e81d0c79b0c980f74, type: 2}
-  sessionInventory: 0
 --- !u!114 &904636283
 MonoBehaviour:
   m_ObjectHideFlags: 0
