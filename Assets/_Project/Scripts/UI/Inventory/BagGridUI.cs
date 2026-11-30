@@ -39,6 +39,7 @@ public sealed class BagGridUI : MonoBehaviour
     public int ItemViewCount { get; private set; }
     public bool IsDragging => draggedView != null;
     internal RectTransform DropBoundary { private get; set; }
+    internal Image SlotSurface => slotPrefab != null ? slotPrefab.GetComponent<Image>() : null;
     internal float HideBoxCooldownRemaining => inventory != null ? inventory.HideBoxCooldownRemaining : 0f;
     private PlayerInventory inventory;
     private BagSlotUI draggedView;

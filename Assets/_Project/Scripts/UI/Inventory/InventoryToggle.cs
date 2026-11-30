@@ -8,7 +8,10 @@ using UnityEngine.UI;
 [DefaultExecutionOrder(-50)]
 public sealed class InventoryToggle : MonoBehaviour
 {
-    private static readonly Color32 QuickSelection = new Color32(255, 207, 97, 255);
+    // Colors from the inventory's bag well and parchment frame.
+    private static readonly Color QuickLeather = new Color32(0x46, 0x33, 0x2D, 255);
+    private static readonly Color QuickParchment = new Color32(0xDA, 0xBD, 0xA1, 255);
+    private const float QuickHudScale = .7f;
     private const float QuickPitch = 70f;
     [SerializeField] private GameObject inventoryPanel;
     public bool IsVisible => IsInventoryPanelVisible || IsWorkshopPlacementBlockingInput;
@@ -23,7 +26,7 @@ public sealed class InventoryToggle : MonoBehaviour
     private Canvas quickBarCanvas;
     private Text quickCaption;
     internal float QuickBarClearance => quickBarCanvas != null && quickBar != null && quickBar.activeInHierarchy
-        ? 125f * quickBarCanvas.scaleFactor : 0f;
+        ? 125f * QuickHudScale * quickBarCanvas.scaleFactor : 0f;
     private readonly Image[] quickFrames = new Image[PlayerInventory.QuickSlotCount];
     private readonly Image[] quickIcons = new Image[PlayerInventory.QuickSlotCount];
     private readonly Text[] quickLabels = new Text[PlayerInventory.QuickSlotCount];
@@ -145,9 +148,10 @@ public sealed class InventoryToggle : MonoBehaviour
         for (int i = 0; i < quickFrames.Length; i++)
         {
             bool active = i == selected;
-            if (quickFrames[i].color != (active ? (Color)QuickSelection : InventoryTheme.Border))
+            Color rim = active ? QuickParchment : QuickLeather;
+            if (quickFrames[i].color != rim)
             {
-                quickFrames[i].color = active ? (Color)QuickSelection : InventoryTheme.Border;
+                quickFrames[i].color = rim;
                 quickFrames[i].rectTransform.anchoredPosition = QuickPosition(i, active ? 5f : 0f);
             }
 
@@ -161,7 +165,15 @@ public sealed class InventoryToggle : MonoBehaviour
             quickRings[i].enabled = cooldown > 0f;
             if (cooldown > 0f) quickRings[i].SetProgress(cooldown);
             quickLabels[i].text = item != null && icon == null ? BagSlotUI.ItemName(item) : string.Empty;
-            quickKeyLabels[i].text = keys.QuickLabel(i);
+            var key = quickKeyLabels[i];
+            string binding = keys.QuickLabel(i);
+            if (key.text != binding)
+            {
+                key.text = binding;
+                var tab = (RectTransform)key.transform.parent;
+                tab.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal,
+                    Mathf.Clamp(key.preferredWidth + 6f, 23f, 56f));
+            }
             quickCounts[i].text = placement.Count > 1 ? placement.Count.ToString() : string.Empty;
             quickRemainingUses[i] = BagSlotUI.UpdateUsesBadge(quickRemainingUses[i], quickFrames[i].transform,
                 quickLabels[i].font, item != null ? placement.RemainingUses : -1);
@@ -196,27 +208,39 @@ public sealed class InventoryToggle : MonoBehaviour
         var font = Resources.Load<PickupFeedbackStyle>("NutNutPickupFeedbackStyle")?.Font;
         if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
-        var captionPanel = AddQuickImage("Selected Item", quickBar.transform, InventoryTheme.Ink);
+        var content = (RectTransform)new GameObject("Quick Slots", typeof(RectTransform)).transform;
+        content.SetParent(quickBar.transform, false);
+        content.anchorMin = content.anchorMax = content.pivot = new Vector2(.5f, 0f);
+        content.sizeDelta = Vector2.zero;
+        content.localScale = Vector3.one * QuickHudScale;
+        var cell = grid != null ? grid.SlotSurface : null;
+        var shape = cell != null ? cell.sprite : null;
+        var fillColor = cell != null && cell.color.a > 0f ? cell.color : InventoryTheme.Card;
+
+        var captionPanel = AddQuickImage("Selected Item", content, QuickLeather, shape);
         var captionRect = captionPanel.rectTransform;
         captionRect.anchorMin = captionRect.anchorMax = new Vector2(.5f, 0f);
         captionRect.sizeDelta = new Vector2(244f, 25f);
         captionRect.anchoredPosition = new Vector2(0f, 102f);
-        quickCaption = AddQuickLabel("Name", captionRect, font, 16, TextAnchor.MiddleCenter, Color.white,
+        quickCaption = AddQuickLabel("Name", captionRect, font, 17, TextAnchor.MiddleCenter, InventoryTheme.Panel,
             new Vector2(6f, 0f), new Vector2(-6f, 0f));
+        quickCaption.resizeTextForBestFit = true;
+        quickCaption.resizeTextMinSize = 12;
+        quickCaption.resizeTextMaxSize = 17;
 
         for (int i = 0; i < quickFrames.Length; i++)
         {
-            var frame = AddQuickImage($"Quick Bar Slot {i + 1}", quickBar.transform, InventoryTheme.Border);
+            var frame = AddQuickImage($"Quick Bar Slot {i + 1}", content, QuickLeather, shape);
             quickFrames[i] = frame;
             var rect = frame.rectTransform;
             rect.anchorMin = rect.anchorMax = new Vector2(.5f, 0f);
             rect.anchoredPosition = QuickPosition(i, 0f);
             rect.sizeDelta = Vector2.one * 62f;
-            var fill = AddQuickImage("Fill", rect, InventoryTheme.Card);
-            StretchQuick(fill.rectTransform, Vector2.one * 3f, Vector2.one * -3f);
+            var fill = AddQuickImage("Fill", rect, fillColor, shape);
+            StretchQuick(fill.rectTransform, Vector2.one * 2f, Vector2.one * -2f);
             var icon = AddQuickImage("Icon", rect, Color.white);
             icon.preserveAspect = true;
-            StretchQuick(icon.rectTransform, new Vector2(11f, 11f), new Vector2(-11f, -11f));
+            StretchQuick(icon.rectTransform, new Vector2(9f, 6f), new Vector2(-7f, -8f));
             quickIcons[i] = icon;
             var ring = new GameObject("Cooldown", typeof(RectTransform), typeof(InventoryCooldownRing))
                 .GetComponent<InventoryCooldownRing>();
@@ -225,23 +249,37 @@ public sealed class InventoryToggle : MonoBehaviour
             ring.raycastTarget = false;
             ring.enabled = false;
             quickRings[i] = ring;
-            quickLabels[i] = AddQuickLabel("Item Name", rect, font, 13, TextAnchor.MiddleCenter, InventoryTheme.Ink,
+            quickLabels[i] = AddQuickLabel("Item Name", rect, font, 15, TextAnchor.MiddleCenter, InventoryTheme.Panel,
                 new Vector2(6f, 9f), new Vector2(-6f, -10f));
-            quickKeyLabels[i] = AddQuickLabel("Key", rect, font, 15, TextAnchor.UpperLeft, InventoryTheme.Ink,
-                new Vector2(6f, 3f), new Vector2(-4f, -4f));
+            quickLabels[i].gameObject.AddComponent<Outline>().effectColor = QuickLeather;
+            quickLabels[i].resizeTextForBestFit = true;
+            quickLabels[i].resizeTextMinSize = 10;
+            quickLabels[i].resizeTextMaxSize = 15;
+            var keyTab = AddQuickImage("Key Tab", rect, QuickLeather, shape).rectTransform;
+            keyTab.anchorMin = keyTab.anchorMax = keyTab.pivot = Vector2.up;
+            keyTab.anchoredPosition = new Vector2(2f, -2f);
+            keyTab.sizeDelta = new Vector2(23f, 19f);
+            quickKeyLabels[i] = AddQuickLabel("Key", keyTab, font, 16, TextAnchor.MiddleCenter, InventoryTheme.Panel,
+                Vector2.zero, Vector2.zero);
             quickKeyLabels[i].resizeTextForBestFit = true;
             quickKeyLabels[i].resizeTextMinSize = 9;
-            quickKeyLabels[i].resizeTextMaxSize = 15;
-            quickCounts[i] = AddQuickLabel("Count", rect, font, 14, TextAnchor.LowerRight, InventoryTheme.Ink,
+            quickKeyLabels[i].resizeTextMaxSize = 16;
+            quickCounts[i] = AddQuickLabel("Count", rect, font, 17, TextAnchor.LowerRight, InventoryTheme.Panel,
                 new Vector2(4f, 4f), new Vector2(-6f, -3f));
+            quickCounts[i].gameObject.AddComponent<Outline>().effectColor = QuickLeather;
         }
     }
 
-    private static Image AddQuickImage(string name, Transform parent, Color color)
+    private static Image AddQuickImage(string name, Transform parent, Color color, Sprite shape = null)
     {
         var image = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<Image>();
         image.transform.SetParent(parent, false);
         image.color = color;
+        if (shape != null)
+        {
+            image.sprite = shape;
+            image.type = Image.Type.Sliced;
+        }
         image.raycastTarget = false;
         return image;
     }
