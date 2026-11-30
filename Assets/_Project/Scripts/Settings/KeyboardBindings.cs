@@ -15,7 +15,7 @@ public sealed class KeyboardBindings
     private const string PrefsKey = "nutnut.settings.keyboardBindings";
     private static readonly KeyboardBindings Defaults = new KeyboardBindings(new[]
     {
-        Key.W, Key.S, Key.A, Key.D, Key.Space, Key.LeftCtrl, Key.E,
+        Key.W, Key.S, Key.A, Key.D, Key.Space, Key.LeftShift, Key.E,
         Key.I, Key.R, Key.F, Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5
     });
 
