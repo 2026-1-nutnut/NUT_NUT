@@ -255,15 +255,16 @@ public sealed class InventoryToggle : MonoBehaviour
             quickLabels[i].resizeTextForBestFit = true;
             quickLabels[i].resizeTextMinSize = 10;
             quickLabels[i].resizeTextMaxSize = 15;
-            var keyTab = AddQuickImage("Key Tab", rect, QuickLeather, shape).rectTransform;
+            var keyTab = AddQuickImage("Key Tab", rect, QuickParchment, shape).rectTransform;
             keyTab.anchorMin = keyTab.anchorMax = keyTab.pivot = Vector2.up;
             keyTab.anchoredPosition = new Vector2(2f, -2f);
             keyTab.sizeDelta = new Vector2(23f, 19f);
-            quickKeyLabels[i] = AddQuickLabel("Key", keyTab, font, 16, TextAnchor.MiddleCenter, InventoryTheme.Panel,
+            quickKeyLabels[i] = AddQuickLabel("Key", keyTab, font, 14, TextAnchor.MiddleCenter, QuickLeather,
                 Vector2.zero, Vector2.zero);
+            quickKeyLabels[i].fontStyle = FontStyle.Normal;
             quickKeyLabels[i].resizeTextForBestFit = true;
             quickKeyLabels[i].resizeTextMinSize = 9;
-            quickKeyLabels[i].resizeTextMaxSize = 16;
+            quickKeyLabels[i].resizeTextMaxSize = 14;
             quickCounts[i] = AddQuickLabel("Count", rect, font, 17, TextAnchor.LowerRight, InventoryTheme.Panel,
                 new Vector2(4f, 4f), new Vector2(-6f, -3f));
             quickCounts[i].gameObject.AddComponent<Outline>().effectColor = QuickLeather;

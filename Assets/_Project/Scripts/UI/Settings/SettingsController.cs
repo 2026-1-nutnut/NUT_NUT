@@ -64,7 +64,7 @@ public sealed class SettingsController : MonoBehaviour
             new GameObject("SettingsController_TEMP").AddComponent<SettingsController>();
     }
 
-    private void Awake()
+    private void OnEnable()
     {
         if (instance != null && instance != this)
         {
@@ -75,9 +75,17 @@ public sealed class SettingsController : MonoBehaviour
 
         instance = this;
         DontDestroyOnLoad(gameObject);
-        view = GetComponent<SettingsView_TEMP>();
-        if (view == null) view = gameObject.AddComponent<SettingsView_TEMP>();
-        BindView();
+        // Awake doesn't run again when Unity reloads scripts during play.
+        if (view == null)
+        {
+            view = GetComponent<SettingsView_TEMP>() ?? gameObject.AddComponent<SettingsView_TEMP>();
+            BindView();
+        }
+        Close();
+        SceneManager.sceneLoaded += OnSceneLoaded;
+        SceneManager.activeSceneChanged += OnActiveSceneChanged;
+        cachePending = true;
+        otherUiWasOpen = false;
     }
 
     private void BindView()
@@ -98,13 +106,6 @@ public sealed class SettingsController : MonoBehaviour
         view.CloseRequested += Close;
         view.ReturnToTitleRequested += ReturnToTitle;
         view.QuitRequested += Quit;
-    }
-
-    private void OnEnable()
-    {
-        SceneManager.sceneLoaded += OnSceneLoaded;
-        SceneManager.activeSceneChanged += OnActiveSceneChanged;
-        cachePending = true;
     }
 
     private void OnDisable()
@@ -194,7 +195,19 @@ public sealed class SettingsController : MonoBehaviour
         previousTimeScale = Time.timeScale;
         previousCursorLock = Cursor.lockState;
         previousCursorVisible = Cursor.visible;
+        draft = GameSettings.CurrentValues;
+        draftBindings = KeyboardBindings.Current;
         isOpen = true;
+        try
+        {
+            view.Show();
+            RefreshView();
+        }
+        catch
+        {
+            Close();
+            throw;
+        }
         Time.timeScale = 0f;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
@@ -204,11 +217,6 @@ public sealed class SettingsController : MonoBehaviour
             holdsTownLock = true;
             TownInputLock.Lock();
         }
-
-        draft = GameSettings.CurrentValues;
-        draftBindings = KeyboardBindings.Current;
-        view.Show();
-        RefreshView();
     }
 
     private void Close()
