@@ -4,6 +4,7 @@
     {
         _Zenith ("Upper sky", Color) = (0.28, 0.50, 0.76, 1)
         _Horizon ("Distant air", Color) = (0.85, 0.77, 0.65, 1)
+        _DawnAir ("Sunward horizon", Color) = (1.0, 0.72, 0.50, 1)
         _Valley ("Below horizon", Color) = (0.58, 0.54, 0.48, 1)
         [HDR] _Sunlight ("Light near the sun", Color) = (1.4, 1.05, 0.64, 1)
         _SunDirection ("Toward sun", Vector) = (0, 0.6, -0.8, 0)
@@ -25,7 +26,7 @@
             TEXTURE2D(_StarField);
             SAMPLER(sampler_StarField);
             CBUFFER_START(UnityPerMaterial)
-                half4 _Zenith, _Horizon, _Valley, _Sunlight;
+                half4 _Zenith, _Horizon, _DawnAir, _Valley, _Sunlight;
                 float4 _SunDirection;
                 half _StarRadiance;
             CBUFFER_END
@@ -63,7 +64,8 @@
             half4 SkyColor(Sky i) : SV_Target
             {
                 float3 d = normalize(i.ray);
-                float sun = saturate(dot(d, normalize(_SunDirection.xyz)));
+                float3 toSun = normalize(_SunDirection.xyz);
+                float sun = saturate(dot(d, toSun));
                 half3 air = lerp(_Horizon.rgb, _Zenith.rgb, pow(saturate(d.y), 0.55));
                 air = lerp(air, _Valley.rgb, smoothstep(0, 0.45, -d.y));
                 half halo = 0.12h * pow(sun, 12) + 0.13h * pow(sun, 210);
@@ -71,6 +73,16 @@
                 #if defined(_NIGHT_STARS)
                     halo *= 0.43h;
                     air += EveningStarlight(d);
+                #else
+                    // Near the rising sun, a longer path through the atmosphere warms the
+                    // horizon. The other side of the sky still supplies a cool silhouette.
+                    float alongHorizon = dot(d.xz, normalize(toSun.xz + float2(1e-5, 0)));
+                    half east = smoothstep(-0.22, 0.98, alongHorizon);
+                    half lowSky = exp2(-5.0 * max(0.0, d.y)) * smoothstep(-0.20, 0.02, d.y);
+                    air = lerp(air, _DawnAir.rgb, lowSky * lerp(0.12h, 0.90h, east));
+                    halo = 0.085h * pow(sun, 15.0) + 0.19h * pow(sun, 240.0);
+                    float edge = max(0.000018, fwidth(sun));
+                    disc = smoothstep(0.99986 - edge, 0.99986 + edge, sun);
                 #endif
                 return half4(air + _Sunlight.rgb * (halo + disc), 1);
             }

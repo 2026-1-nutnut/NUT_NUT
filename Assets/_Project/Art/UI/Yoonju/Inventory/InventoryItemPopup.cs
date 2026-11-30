@@ -8,6 +8,9 @@ public sealed class InventoryItemPopup : MonoBehaviour
     public Text title;
     public Text description;
     public Button[] actions;
+    internal Button EquipButtonTemplate => actions != null && actions.Length > (int)Action.Equip
+        ? actions[(int)Action.Equip]
+        : null;
     private BagSlotUI source;
     private RectTransform Rect => (RectTransform)transform;
 

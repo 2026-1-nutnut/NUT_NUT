@@ -106,7 +106,12 @@ public sealed class BagGridUI : MonoBehaviour
         if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, pointer.position, equipmentMenuCamera, out var local))
             return;
         if (itemPopup != null) itemPopup.Close();
-        if (equipmentMenu == null) BuildEquipmentMenu(parent);
+        if (equipmentMenu == null)
+        {
+            var template = itemPopup?.EquipButtonTemplate ?? bagEquipment?.UnequipButton ?? footwearEquipment?.UnequipButton;
+            if (template == null) return;
+            BuildEquipmentMenu(template, parent);
+        }
 
         var rect = (RectTransform)equipmentMenu.transform;
         var size = rect.sizeDelta;
@@ -121,31 +126,28 @@ public sealed class BagGridUI : MonoBehaviour
         equipmentMenu.gameObject.SetActive(true);
     }
 
-    private void BuildEquipmentMenu(RectTransform parent)
+    private void BuildEquipmentMenu(Button template, RectTransform parent)
     {
-        var menu = new GameObject("Equipment Context Menu", typeof(RectTransform), typeof(Image), typeof(Button));
-        var rect = (RectTransform)menu.transform;
-        rect.SetParent(parent, false);
-        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
-        rect.sizeDelta = new Vector2(154f, 42f);
-        var background = menu.GetComponent<Image>();
-        background.color = InventoryTheme.Button;
-        equipmentMenu = menu.GetComponent<Button>();
-        equipmentMenu.targetGraphic = background;
-        equipmentMenu.navigation = new Navigation { mode = Navigation.Mode.None };
-        InventoryTheme.ApplyBorder(background);
+        equipmentMenu = Instantiate(template, parent, false);
+        equipmentMenu.name = "Equipment Context Menu";
+        equipmentMenu.gameObject.SetActive(false);
+        equipmentMenu.onClick = new Button.ButtonClickedEvent();
         equipmentMenu.onClick.AddListener(EquipFromMenu);
+        equipmentMenu.interactable = true;
+        equipmentMenu.navigation = new Navigation { mode = Navigation.Mode.None };
+        // The source lives in a tooltip whose graphics may have raycasts disabled.
+        equipmentMenu.targetGraphic.raycastTarget = true;
 
-        var label = new GameObject("Label", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
-        label.transform.SetParent(rect, false);
+        var rect = (RectTransform)equipmentMenu.transform;
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
+        rect.sizeDelta = Vector2.Max(rect.sizeDelta, new Vector2(154f, 48f));
+
+        var label = equipmentMenu.GetComponentInChildren<Text>(true);
         label.rectTransform.anchorMin = Vector2.zero;
         label.rectTransform.anchorMax = Vector2.one;
-        label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
-        label.font = Resources.Load<PickupFeedbackStyle>("NutNutPickupFeedbackStyle")?.Font ??
-            Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        label.fontSize = 22;
-        label.alignment = TextAnchor.MiddleCenter;
-        label.color = InventoryTheme.Ink;
+        label.rectTransform.offsetMin = new Vector2(12f, 0f);
+        label.rectTransform.offsetMax = new Vector2(-12f, 0f);
+        label.fontSize = Mathf.Max(label.fontSize, 22);
         label.text = "장비 착용";
         label.raycastTarget = false;
     }
