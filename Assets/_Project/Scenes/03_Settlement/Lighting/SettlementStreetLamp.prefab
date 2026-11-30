@@ -53,10 +53,10 @@ CapsuleCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 2
-  m_Radius: 0.13
-  m_Height: 2.45
+  m_Radius: 0.19
+  m_Height: 4.28
   m_Direction: 1
-  m_Center: {x: 0, y: 1.225, z: 0}
+  m_Center: {x: 0, y: 2.14, z: 0}
 --- !u!1 &6975934063665455584
 GameObject:
   m_ObjectHideFlags: 0
@@ -83,7 +83,7 @@ Transform:
   m_GameObject: {fileID: 6975934063665455584}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 2.26, z: 0}
+  m_LocalPosition: {x: 0, y: 3.95, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -101,7 +101,7 @@ Light:
   m_Type: 2
   m_Color: {r: 1, g: 0.46, b: 0.14, a: 1}
   m_Intensity: 0
-  m_Range: 6
+  m_Range: 8.75
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
   m_CookieSize2D: {x: 0.5, y: 0.5}
@@ -164,15 +164,15 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: -8679921383154817045, guid: 6c00d1f7657a7f04388439803cbdaaa2, type: 3}
       propertyPath: m_LocalScale.x
-      value: 0.68
+      value: 1.04
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 6c00d1f7657a7f04388439803cbdaaa2, type: 3}
       propertyPath: m_LocalScale.y
-      value: 0.68
+      value: 1.19
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 6c00d1f7657a7f04388439803cbdaaa2, type: 3}
       propertyPath: m_LocalScale.z
-      value: 0.68
+      value: 1.04
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 6c00d1f7657a7f04388439803cbdaaa2, type: 3}
       propertyPath: m_LocalPosition.x
