@@ -113,10 +113,25 @@ public class ThirdPersonCamera : MonoBehaviour
 
     private bool firstPerson;
     private bool hideBoxView;
+    private bool acornAim;
+    private float acornAimBlend;
+    private float acornRecoil;
 
     public float Yaw => yaw;
     public float Pitch => pitch;
-    public bool IsFirstPerson => firstPerson || hideBoxView;
+    public bool IsFirstPerson => firstPerson || hideBoxView || acornAim;
+    internal bool IsAcornAiming => acornAim;
+    internal float AcornAimBlend => acornAimBlend;
+
+    internal void SetAcornAim(bool enabled)
+    {
+        if (acornAim == enabled) return;
+        acornAim = enabled;
+        if (enabled) cursorReleasedByUser = false;
+        else if (!IsFirstPerson) pitch = Mathf.Clamp(pitch, minPitch, maxPitch);
+    }
+
+    internal void KickAcornShot() => acornRecoil = 1.5f;
 
     internal void SetHideBoxView(bool enabled)
     {
@@ -155,6 +170,8 @@ public class ThirdPersonCamera : MonoBehaviour
 
     private void OnDisable()
     {
+        SetAcornAim(false);
+        acornAimBlend = acornRecoil = 0f;
         rotateAction?.Disable();
         deltaAction?.Disable();
         scrollAction?.Disable();
@@ -202,12 +219,16 @@ public class ThirdPersonCamera : MonoBehaviour
         if (!SettingsBlockCameraInput())
         {
             UpdateLook();
-            if (!hideBoxView) UpdateZoom(scale);
+            if (!hideBoxView && !acornAim) UpdateZoom(scale);
         }
 
-        currentDistance = Mathf.SmoothDamp(currentDistance, desiredDistance, ref distanceVelocity, smoothTime, Mathf.Infinity, dt);
+        acornAimBlend = Mathf.MoveTowards(acornAimBlend, acornAim ? 1f : 0f, dt * 8f);
+        acornRecoil = Mathf.MoveTowards(acornRecoil, 0f, dt * 9f);
+        float targetDistance = acornAim ? 0f : desiredDistance;
+        currentDistance = Mathf.SmoothDamp(currentDistance, targetDistance, ref distanceVelocity, smoothTime, Mathf.Infinity, dt);
         // 0 = follow view, 1 = fully at the eyes. Grows as the boom shrinks below Min Distance.
-        float fpBlend = hideBoxView ? 1f : firstPersonZoom ? 1f - Mathf.Clamp01(currentDistance / (minDistance * scale)) : 0f;
+        float fpBlend = hideBoxView ? 1f : (firstPersonZoom || acornAimBlend > 0f)
+            ? 1f - Mathf.Clamp01(currentDistance / (minDistance * scale)) : 0f;
 
         // Follow: exact on the ground plane, smoothed in height (jump/step bob only).
         var targetPos = target.position;
@@ -223,7 +244,7 @@ public class ThirdPersonCamera : MonoBehaviour
         pivotHeight = Mathf.SmoothDamp(pivotHeight, pivotY, ref pivotHeightVelocity, smoothTime, Mathf.Infinity, dt);
         var pivot = new Vector3(targetPos.x + pivotOffset.x * scale, pivotHeight, targetPos.z + pivotOffset.z * scale);
         pivot += (flatForward * eyeOffset.z + flatTargetRight * eyeOffset.x) * (scale * fpBlend);
-        var rotation = Quaternion.Euler(pitch, yaw, 0f);
+        var rotation = Quaternion.Euler(pitch - acornRecoil, yaw, 0f);
         var back = rotation * Vector3.back;
         var flatRight = Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
 
@@ -333,7 +354,7 @@ public class ThirdPersonCamera : MonoBehaviour
         if (canLook)
         {
             var delta = deltaAction.ReadValue<Vector2>();
-            float sensitivity = rotationSensitivity * GameSettings.MouseSensitivity;
+            float sensitivity = rotationSensitivity * GameSettings.MouseSensitivity * Mathf.Lerp(1f, 0.42f, acornAimBlend);
             yaw = Mathf.Repeat(yaw + delta.x * sensitivity, 360f);
             float dy = invertY ? -delta.y : delta.y;
             pitch = Mathf.Clamp(pitch - dy * sensitivity, lowPitch, highPitch);
@@ -440,7 +461,7 @@ public class ThirdPersonCamera : MonoBehaviour
 
         lastTargetPosition = targetPos;
         float boost = speedFovBoost * Mathf.Clamp01(smoothedSpeed / speedForFullBoost);
-        cam.fieldOfView = fieldOfView + boost;
+        cam.fieldOfView = Mathf.Lerp(fieldOfView + boost, fieldOfView * 0.42f, acornAimBlend);
     }
 
     private float CastDistance(Vector3 origin, Vector3 dir, float length, float radius, bool ignoreStartOverlap = false)

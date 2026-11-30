@@ -1,0 +1,216 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+[DefaultExecutionOrder(75), DisallowMultipleComponent]
+internal sealed class RaidAcornSling : MonoBehaviour
+{
+    private const float ShotRange = 14f;
+    private const float ShotSpeed = 28f;
+    private const float ShotRadius = 0.028f;
+    private const float FireInterval = 0.48f;
+    private const float StunSeconds = 3f;
+    private readonly RaycastHit[] hits = new RaycastHit[32];
+
+    private PlayerController player;
+    private CharacterController body;
+    private ThirdPersonCamera cameraRig;
+    private Camera view;
+    private InventoryToggle inventoryToggle;
+    private RaidAcornEffects effects;
+    private RaidAcornScope scope;
+    private PlayerInventory aimInventory;
+    private bool aiming;
+    private bool fireRequested;
+    private float nextShotAt;
+    private float remainingFlight;
+    private Vector3 shotPosition;
+    private Vector3 shotDirection;
+
+    internal static bool IsAcorn(ItemData item) => item != null && item.id == "acorn";
+
+    internal void Initialize(PlayerController owner, CharacterController controller, ThirdPersonCamera rig, Camera cameraView)
+    {
+        player = owner;
+        body = controller;
+        cameraRig = rig;
+        view = cameraView;
+    }
+
+    private void Start() => inventoryToggle = FindFirstObjectByType<InventoryToggle>();
+
+    private void Update()
+    {
+        var mouse = Mouse.current;
+        var inventory = InventoryProvider.Current as PlayerInventory;
+        if (mouse == null || !mouse.rightButton.isPressed || !CanAim(inventory) ||
+            Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+        {
+            StopAiming();
+            return;
+        }
+
+        if (!aiming && !mouse.rightButton.wasPressedThisFrame) return;
+        bool hasRound = TrySelectRound(inventory, out var round);
+        // Keep the last shot visible while RMB stays held, even if that shot empties the quick slots.
+        if (!hasRound && (!aiming || inventory != aimInventory || inventory.TryGetQuickItem(out _)))
+        {
+            StopAiming();
+            return;
+        }
+
+        if (!aiming)
+        {
+            effects ??= new RaidAcornEffects(gameObject.scene, view);
+            scope ??= RaidAcornScope.Create(effects.Root);
+            scope.SetIcon(round.Item.icon);
+            aimInventory = inventory;
+            aiming = true;
+            cameraRig.SetAcornAim(true);
+        }
+        fireRequested = mouse.leftButton.wasPressedThisFrame;
+    }
+
+    private bool CanAim(PlayerInventory inventory) =>
+        inventory != null && player != null && player.isActiveAndEnabled && body.enabled &&
+        cameraRig.isActiveAndEnabled && Time.timeScale > 0f &&
+        (player.Machine?.Current is PlayerGroundedState or PlayerAirborneState) &&
+        !SettingsController.IsOpen && !TitleMenu_TEMP.IsVisible && !TitleScreenFade.IsActive &&
+        !TownInputLock.IsLocked && !DebugPanel_TEMP.BlocksEscape &&
+        (inventoryToggle == null || !inventoryToggle.IsVisible) &&
+        RaidUtilityItems.Current?.GetOccupiedBox(player) == null;
+
+    private static bool TrySelectRound(PlayerInventory inventory, out InventoryPlacement round)
+    {
+        if (inventory.TryGetQuickItem(out round))
+            return round.Count == 1 && IsAcorn(round.Item);
+
+        // Auto-select an assigned acorn when nothing is equipped. Respect an explicitly held tool.
+        for (int slot = 0; slot < PlayerInventory.QuickSlotCount; slot++)
+        {
+            if (!inventory.TryGetQuickSlotPlacement(slot, out var candidate) ||
+                candidate.Count != 1 || !IsAcorn(candidate.Item))
+                continue;
+            inventory.SelectQuickSlot(slot);
+            round = candidate;
+            return true;
+        }
+        return false;
+    }
+
+    private void StopAiming()
+    {
+        if (!aiming) return;
+        aiming = false;
+        fireRequested = false;
+        aimInventory = null;
+        if (cameraRig != null) cameraRig.SetAcornAim(false);
+    }
+
+    private void LateUpdate()
+    {
+        if (effects == null) return;
+        AdvanceShot(Time.deltaTime);
+        if (aiming && fireRequested && CanAim(aimInventory))
+            TryFire(aimInventory);
+        fireRequested = false;
+        effects.UpdateDizzyEffects(Time.deltaTime);
+        int remaining = 0;
+        if (aimInventory != null)
+            for (int slot = 0; slot < PlayerInventory.QuickSlotCount; slot++)
+                if (aimInventory.TryGetQuickSlotPlacement(slot, out var round) && IsAcorn(round.Item))
+                    remaining += round.Count;
+        scope.Show(cameraRig != null ? cameraRig.AcornAimBlend : 0f, remaining);
+    }
+
+    private void TryFire(PlayerInventory inventory)
+    {
+        if (Time.time < nextShotAt || remainingFlight > 0f) return;
+        if (!TrySelectRound(inventory, out var round) || !inventory.TryDiscardPlacement(round.Id, out _))
+        {
+            effects.PlayDry();
+            nextShotAt = Time.time + 0.2f;
+            return;
+        }
+
+        Physics.SyncTransforms();
+        Ray reticle = view.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+        Vector3 aimPoint = TryFindHit(reticle.origin, reticle.direction, ShotRange + 1.5f, 0f, out var visible)
+            ? visible.point : reticle.GetPoint(ShotRange + 1.5f);
+        // The scope selects the point; the acorn still has to travel from the squirrel to get there.
+        shotPosition = body.bounds.center + Vector3.up * Mathf.Min(0.07f, body.bounds.extents.y * 0.25f);
+        Vector3 toAimPoint = aimPoint - shotPosition;
+        shotDirection = toAimPoint.sqrMagnitude > 0.0025f && Vector3.Dot(toAimPoint, reticle.direction) > 0f
+            ? toAimPoint.normalized : reticle.direction;
+        remainingFlight = ShotRange;
+        nextShotAt = Time.time + FireInterval;
+        effects.BeginShot(shotPosition, shotDirection);
+        cameraRig.KickAcornShot();
+        NoiseBus.Emit(shotPosition, 1.1f, 0.14f, gameObject, "AcornLaunch");
+    }
+
+    private void AdvanceShot(float deltaTime)
+    {
+        if (remainingFlight <= 0f || deltaTime <= 0f) return;
+        float step = Mathf.Min(remainingFlight, ShotSpeed * deltaTime);
+        if (TryFindHit(shotPosition, shotDirection, step, ShotRadius, out var hit))
+        {
+            remainingFlight = 0f;
+            var resident = hit.collider.GetComponentInParent<NpcBrain>();
+            var dog = hit.collider.GetComponentInParent<DogBrain>();
+            bool stunned = (resident != null && resident.TryStunWithAcorn(StunSeconds)) ||
+                (dog != null && dog.TryStunWithAcorn(StunSeconds));
+            effects.Impact(hit.point, hit.normal, stunned);
+            if (stunned)
+            {
+                effects.ShowDizzy((IThreatSource)resident ?? dog);
+                scope.ConfirmHit();
+            }
+            NoiseBus.Emit(hit.point, 1.7f, 0.16f, gameObject, "AcornImpact");
+            return;
+        }
+
+        remainingFlight -= step;
+        shotPosition += shotDirection * step;
+        effects.MoveShot(shotPosition, deltaTime);
+        if (remainingFlight <= 0f) effects.EndShot();
+    }
+
+    private bool TryFindHit(Vector3 origin, Vector3 direction, float length, float radius, out RaycastHit nearest)
+    {
+        int count = radius > 0f
+            ? Physics.SphereCastNonAlloc(origin, radius, direction, hits, length, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide)
+            : Physics.RaycastNonAlloc(origin, direction, hits, length, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
+        var candidates = hits;
+        if (count == hits.Length)
+        {
+            candidates = radius > 0f
+                ? Physics.SphereCastAll(origin, radius, direction, length, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide)
+                : Physics.RaycastAll(origin, direction, length, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
+            count = candidates.Length;
+        }
+
+        float distance = float.PositiveInfinity;
+        nearest = default;
+        for (int i = 0; i < count; i++)
+        {
+            var hit = candidates[i];
+            if (hit.collider == null || hit.collider.transform.IsChildOf(transform) || hit.distance >= distance)
+                continue;
+            if (hit.collider.isTrigger && (!hit.collider.TryGetComponent<DogBrain>(out var dog) || dog.AcornHitbox != hit.collider))
+                continue;
+            nearest = hit;
+            distance = hit.distance;
+        }
+        return nearest.collider != null;
+    }
+
+    private void OnDisable()
+    {
+        StopAiming();
+        remainingFlight = 0f;
+        effects?.EndShot();
+        if (scope != null) scope.Show(0f, 0);
+    }
+
+    private void OnDestroy() => effects?.Dispose();
+}

@@ -127,6 +127,49 @@ public sealed partial class RaidLootSpawner
 
     private bool PlanLoot(System.Random random, List<LootCandidate> candidates, List<LootCandidate> placed)
     {
+        var starterAcorns = new List<LootCandidate>(2);
+        if (gameObject.scene.name == GameManager.DefaultRaidSceneName && playerBody != null)
+            SelectStarterAcorns(candidates, starterAcorns);
+
+        if (PlanLoot(random, candidates, placed, starterAcorns)) return true;
+        if (starterAcorns.Count == 0) return false;
+        starterAcorns.Clear();
+        return PlanLoot(random, candidates, placed, starterAcorns);
+    }
+
+    private void SelectStarterAcorns(List<LootCandidate> candidates, List<LootCandidate> selected)
+    {
+        Bounds playerBounds = playerBody.bounds;
+        Vector3 feet = new Vector3(playerBounds.center.x, playerBounds.min.y, playerBounds.center.z);
+        for (int i = 0; i < 2; i++)
+        {
+            int best = -1;
+            float bestScore = float.PositiveInfinity;
+            for (int j = 0; j < candidates.Count; j++)
+            {
+                var candidate = candidates[j];
+                Vector3 offset = candidate.Center - feet;
+                float distance = offset.sqrMagnitude;
+                if (candidate.RequiresPush || Mathf.Abs(offset.y) > 0.28f || distance < 0.20f || distance > 36f ||
+                    !candidate.Model.Source.TryGetComponent<WorldItem>(out var item) || !RaidAcornSling.IsAcorn(item.Item))
+                    continue;
+                if (selected.Count > 0 && (selected[0].Space.Intersects(candidate.Space) ||
+                    selected[0].Access.Intersects(candidate.Space) || candidate.Access.Intersects(selected[0].Space)))
+                    continue;
+
+                float score = distance + (candidate.Room.Contains(playerBounds.center) ? 0f : 16f);
+                if (score >= bestScore) continue;
+                best = j;
+                bestScore = score;
+            }
+            if (best < 0) break;
+            selected.Add(candidates[best]);
+        }
+    }
+
+    private bool PlanLoot(System.Random random, List<LootCandidate> candidates, List<LootCandidate> placed,
+        List<LootCandidate> starterAcorns)
+    {
         placed.Clear();
         if (candidates.Count == 0) return false;
         int minimum = Mathf.Max(1, minimumLootValue);
@@ -160,6 +203,8 @@ public sealed partial class RaidLootSpawner
         var usedSurfaces = new HashSet<(int index, int height)>();
         var affordable = new HashSet<int>();
         var variation = new float[candidates.Count];
+        int starterValue = 0;
+        foreach (var acorn in starterAcorns) starterValue += acorn.Model.Value;
         // Prioritize covering floors, then try the highest room coverage that the budget supports.
         // Different seeded choices are retried before giving up coverage in a constrained layout.
         for (int floorGoal = Mathf.Min(maxSlots, floors.Count); floorGoal > 0; floorGoal--)
@@ -167,13 +212,14 @@ public sealed partial class RaidLootSpawner
         for (int attempt = 0; attempt < PlacementRetries; attempt++)
         {
             placed.Clear();
+            placed.AddRange(starterAcorns);
             floorCounts.Clear();
             roomCounts.Clear();
             usedSurfaces.Clear();
             for (int i = 0; i < variation.Length; i++)
                 variation[i] = (float)random.NextDouble() * 0.45f;
 
-            int total = 0;
+            int total = starterValue;
             while (total < minimum || roomCounts.Count < roomGoal || floorCounts.Count < floorGoal)
             {
                 int futureSlots = Mathf.Max(0, Mathf.Max(roomGoal - roomCounts.Count, floorGoal - floorCounts.Count) - 1);

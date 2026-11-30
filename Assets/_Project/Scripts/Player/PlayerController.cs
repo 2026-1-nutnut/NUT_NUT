@@ -65,6 +65,7 @@ public partial class PlayerController : MonoBehaviour
     public PlayerClimber Climber => playerClimber;
     internal bool UseRaidLocomotion { get; private set; } = true;
     internal bool SupportsRaidLocomotion => raidLook != null && raidView != null;
+    internal bool IsAcornAiming => raidLook != null && raidLook.IsAcornAiming;
     internal Camera RaidInteractionCamera => UseRaidLocomotion && SupportsRaidLocomotion &&
         raidLook.isActiveAndEnabled && !raidLook.IsFirstPerson ? raidView : null;
     private bool IsRunning => moveSpeed > 0f && !CurrentInput.SneakHeld &&
@@ -72,7 +73,7 @@ public partial class PlayerController : MonoBehaviour
     internal bool CanGrabClimb { get; private set; }
     public bool IsQuiet => Machine?.Current is PlayerGroundedState && CurrentInput.SneakHeld;
     public bool IsGrounded => character.isGrounded || HasGroundContact();
-    public float GroundedSpeed => CurrentInput.SneakHeld ? sneakSpeed : moveSpeed;
+    public float GroundedSpeed => (CurrentInput.SneakHeld ? sneakSpeed : moveSpeed) * (IsAcornAiming ? 0.5f : 1f);
     public float GroundStickVelocity => groundStickVelocity;
     internal float JumpHeight => jumpHeight;
     internal float JumpHorizontalRange(float rise)
@@ -152,7 +153,7 @@ public partial class PlayerController : MonoBehaviour
         playerPusher = GetComponent<PlayerPusher>();
         playerClimber = GetComponent<PlayerClimber>();
         interactor = GetComponent<PlayerInteractor>();
-        if (gameObject.scene.name == "02_HouseRaid" && movementReference != null)
+        if (gameObject.scene.name == GameManager.DefaultRaidSceneName && movementReference != null)
         {
             raidLook = movementReference.GetComponent<ThirdPersonCamera>();
             raidView = movementReference.GetComponent<Camera>();
@@ -173,7 +174,8 @@ public partial class PlayerController : MonoBehaviour
         Machine.Register(doorHangState);
         Machine.Register(new PlayerCapturedState(this));
         Machine.Start<PlayerGroundedState>();
-
+        if (SupportsRaidLocomotion)
+            gameObject.AddComponent<RaidAcornSling>().Initialize(this, character, raidLook, raidView);
     }
 
     private void Update()

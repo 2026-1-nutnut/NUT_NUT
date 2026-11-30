@@ -56,6 +56,7 @@ public sealed partial class NpcBrain
 
     private void Hear(NoiseEvent e)
     {
+        if (IsAcornStunned) return;
         if (Machine?.Current == null || e.Source == gameObject) return;
         if (followingDistraction)
         {
