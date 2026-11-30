@@ -16,6 +16,7 @@ public sealed class BagEquipmentUI : MonoBehaviour
     private Sprite emptySlotIcon;
     private Color equippedIconColor;
     public PlayerInventory Inventory => inventory;
+    internal Button UnequipButton => unequip;
 
     private void Awake()
     {

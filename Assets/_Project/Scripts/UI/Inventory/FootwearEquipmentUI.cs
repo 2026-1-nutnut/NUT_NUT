@@ -15,6 +15,7 @@ public sealed class FootwearEquipmentUI : MonoBehaviour
     private bool buttonsBound;
     [SerializeField] private bool designCard;
     public ItemEquipment Equipment => equipment;
+    internal Button UnequipButton => unequipButton;
     private void OnEnable()
     {
         if (!buttonsBound) { unequipButton.onClick.AddListener(Unequip); buttonsBound = true; }
