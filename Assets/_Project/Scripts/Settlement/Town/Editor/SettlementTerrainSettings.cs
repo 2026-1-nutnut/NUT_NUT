@@ -65,7 +65,7 @@ public class SettlementTerrainSettings : ScriptableObject
     public Color slopeColor = new Color(0.47f, 0.38f, 0.28f, 1f);
 
     [Header("로우폴리 메시")]
-    [Tooltip("켜면 Terrain 높이맵으로 면이 각진 메시를 만들어 보여 주고 Terrain 바닥 그리기는 끈다. 충돌·나무·브러시는 Terrain이 그대로 맡는다.")]
+    [Tooltip("켜면 Terrain 높이맵으로 면이 각진 메시를 만들어 보여 주고 Terrain 바닥 그리기와 TerrainCollider는 끈다. 충돌은 이 메시의 MeshCollider가, 나무 충돌은 LowPolySurface/TreeColliders가 맡고, 나무 높이는 메시에 맞춘다. 브러시는 Terrain 높이맵에 쓰고 [로우폴리 메시 다시 만들기]로 반영한다.")]
     public bool lowPolyMesh = true;
     [Tooltip("메시 한 칸 크기(m). 클수록 면이 크고 각진다.")]
     [Min(0.5f)] public float lowPolyCellSize = 2.5f;
@@ -88,6 +88,8 @@ public class SettlementTerrainSettings : ScriptableObject
     [Tooltip("스폰·상호작용 지점 주변 나무 제외 반경(m).")]
     [Min(0f)] public float pointClearance = 6f;
     public Vector2 treeScaleRange = new Vector2(0.8f, 1.3f);
+    [Tooltip("켜면 나무마다 충돌체를 만든다(로우폴리: LowPolySurface/TreeColliders, 원본 Terrain: Enable Tree Colliders). 끄면 나무를 통과한다.")]
+    public bool treeColliders = false;
 
     [Header("랜덤")]
     public int seed = 12345;

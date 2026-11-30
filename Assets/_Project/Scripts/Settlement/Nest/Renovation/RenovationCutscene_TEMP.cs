@@ -14,7 +14,8 @@ public class RenovationCutscene_TEMP : MonoBehaviour
     [SerializeField] private Transform cameraTransform;
     [Tooltip("연기를 볼 카메라 위치·방향. Scene 뷰에서 옮겨 조정한다.")]
     [SerializeField] private Transform nestViewPoint;
-    [Tooltip("연출 동안 숨길 둥지 앞벽·지붕 묶음과, 그것을 켜고 끄는 RoofHideZone_TEMP(연출 동안 잠시 끈다).")]
+    [Tooltip("선택: 연출 동안 숨길 둥지 앞벽·지붕 묶음과, 그것을 켜고 끄는 RoofHideZone_TEMP(연출 동안 잠시 끈다). " +
+             "시점이 둥지 안쪽이면 비워 둔다(앞벽을 숨기면 옆벽 모서리와 문 쪽이 뚫려 보인다). 시점이 앞벽 바깥일 때만 넣는다.")]
     [SerializeField] private GameObject hideDuringView;
     [SerializeField] private RoofHideZone_TEMP roofHideZone;
 

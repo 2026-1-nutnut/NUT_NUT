@@ -43,29 +43,30 @@ MonoBehaviour:
     padding: 3
     height: -0.25
   villageFloorColor: {r: 0.4339623, g: 0.30279735, b: 0.19037023, a: 1}
-  hillColor: {r: 0.3803922, g: 0.26666668, b: 0.17254902, a: 1}
-  slopeColor: {r: 0.47, g: 0.38, b: 0.28, a: 1}
+  hillColor: {r: 0.43529415, g: 0.3019608, b: 0.19215688, a: 1}
+  slopeColor: {r: 0.43529415, g: 0.3019608, b: 0.19215688, a: 1}
   lowPolyMesh: 1
-  lowPolyCellSize: 2.5
+  lowPolyCellSize: 0.8
   lowPolyJitter: 0.3
   slopeAngle: 28
   treePrefabs:
-  - {fileID: 5016831735320810589, guid: 2a7bd8daebdd4024491ca6d1eb44a915, type: 3}
-  - {fileID: 4780613300622659501, guid: 01a3533c037a9d146a034f45c05d79f7, type: 3}
-  - {fileID: 4780613300622659501, guid: 01a3533c037a9d146a034f45c05d79f7, type: 3}
-  - {fileID: 5016831735320810589, guid: 2a7bd8daebdd4024491ca6d1eb44a915, type: 3}
-  - {fileID: 8077412003558239111, guid: b20f25deecd6f1540ab2608d579e28c2, type: 3}
-  - {fileID: 8473416920541541103, guid: 755d2547110151344816a0e17246d759, type: 3}
-  - {fileID: 8473416920541541103, guid: 755d2547110151344816a0e17246d759, type: 3}
-  - {fileID: 8077412003558239111, guid: b20f25deecd6f1540ab2608d579e28c2, type: 3}
-  - {fileID: 590152043877868289, guid: a2eaaea08abe1f24abe70f89d520fc4b, type: 3}
-  - {fileID: 843298229034494937, guid: dbc92662b824000459319c5f62e3f4f5, type: 3}
-  - {fileID: 2589266066516030571, guid: 6a77307daa188b147a4088cf1de1b326, type: 3}
-  - {fileID: 8515041744968072585, guid: 876a9f1edba0be641af4770816800825, type: 3}
+  - {fileID: 103367604812825304, guid: ff9650c0ccd530544a3bc405886698a8, type: 3}
+  - {fileID: 4331124126604706154, guid: 1674391e4e57db04d86da2b7a3305209, type: 3}
+  - {fileID: 4331124126604706154, guid: 1674391e4e57db04d86da2b7a3305209, type: 3}
+  - {fileID: 103367604812825304, guid: ff9650c0ccd530544a3bc405886698a8, type: 3}
+  - {fileID: 4276529416522658326, guid: 6c78cb75fe6cb88459f172266607f611, type: 3}
+  - {fileID: 6596498239935358703, guid: bcb838a58911c86408ca4bb945edb3c2, type: 3}
+  - {fileID: 6596498239935358703, guid: bcb838a58911c86408ca4bb945edb3c2, type: 3}
+  - {fileID: 4276529416522658326, guid: 6c78cb75fe6cb88459f172266607f611, type: 3}
+  - {fileID: 1601699012349151582, guid: 48201c2de0ef7a74e8be28f08029b15c, type: 3}
+  - {fileID: 8154112479426383304, guid: f9c09f37c7ca513489b35cc80b601f9c, type: 3}
+  - {fileID: 6448479609541506890, guid: a7ddfea5724b0fe4692bb07d3bc1fbed, type: 3}
+  - {fileID: 2118685993299571155, guid: 6ff9def00a742db42884e633215eea1f, type: 3}
   treeDensity: 3
   treeMinSpacing: 3.5
   treeInnerGap: 3
   structureClearance: 4
   pointClearance: 6
-  treeScaleRange: {x: 1.5, y: 2.2}
+  treeScaleRange: {x: 2.925, y: 4.29}
+  treeColliders: 0
   seed: 12345
