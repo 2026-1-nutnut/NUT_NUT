@@ -9,6 +9,8 @@ public sealed class PlayerInteractor : MonoBehaviour
     private const float HideBoxTapSeconds = 0.24f;
     private const float DefaultMaximumPickupDuration = 5f;
     private const float DefaultPickupReach = 0.10f;
+    private const float RaidAimHalfWidth = 0.24f;
+    private const float RaidAimHalfHeight = 0.32f;
 
     [SerializeField, Min(0.01f), Tooltip("Radius for finding nearby item colliders.")]
     private float interactRadius = 1.5f;
@@ -34,6 +36,7 @@ public sealed class PlayerInteractor : MonoBehaviour
     private Vector3 heldPushDirection;
     private WorldItem pickingTarget;
     private ItemData pickingItem;
+    private bool pickingUsesAim;
     private InventoryToggle cachedInventoryToggle;
     private float pickupStartedAt;
     private float pickingDuration;
@@ -43,6 +46,17 @@ public sealed class PlayerInteractor : MonoBehaviour
     public float Progress { get; private set; }
     public bool IsPicking { get; private set; }
     internal bool CanShowPushPrompt { get; private set; }
+    internal Vector3 RaidInteractionFacing
+    {
+        get
+        {
+            if (TryGetHeldPush(out var target, out var direction) && pusher.CanReach(target, direction))
+                return direction;
+
+            var item = pickingUsesAim ? pickingTarget : pendingHideBoxUsesAim ? pendingHideBox : null;
+            return item != null ? Vector3.ProjectOnPlane(item.PickupPoint - transform.position, Vector3.up) : Vector3.zero;
+        }
+    }
     internal bool IsPushBlocked => player?.Machine?.Current is PlayerPushState push &&
         push.IsBlocked && TryGetHeldPush(out _, out _);
     private float PickupContactGap => float.IsNaN(pickupReach) || float.IsInfinity(pickupReach)
@@ -78,6 +92,7 @@ public sealed class PlayerInteractor : MonoBehaviour
     public event Action<ItemData> OnPickedUp;
     public event Action<ItemData, string> OnPickupFailed;
     private WorldItem pendingHideBox;
+    private bool pendingHideBoxUsesAim;
     private float hideBoxPressedAt;
 
     private void Awake()
@@ -141,7 +156,10 @@ public sealed class PlayerInteractor : MonoBehaviour
             return;
         heldPushTarget = null;
 
-        var nearbyItem = FindNearestTarget();
+        var aimCamera = player?.RaidInteractionCamera;
+        float itemAimScore = float.PositiveInfinity;
+        var nearbyItem = pendingHideBox != null && pendingHideBoxUsesAim
+            ? FindRetainedRaidPickup(pendingHideBox) : FindNearestTarget(aimCamera, out itemAimScore);
         if (pendingHideBox != null)
         {
             var box = pendingHideBox;
@@ -154,7 +172,7 @@ public sealed class PlayerInteractor : MonoBehaviour
             if (held && Time.time - hideBoxPressedAt < HideBoxTapSeconds) return;
 
             pendingHideBox = null;
-            if (held) BeginPickup(hideBoxPressedAt);
+            if (held) BeginPickup(hideBoxPressedAt, pendingHideBoxUsesAim);
             else if (KeyboardBindings.Control(KeyboardAction.Interact)?.wasReleasedThisFrame == true &&
                      Time.time - hideBoxPressedAt < HideBoxTapSeconds && raid?.TryEnterWorldBox(this, box) == true)
                 SetTarget(null);
@@ -170,7 +188,7 @@ public sealed class PlayerInteractor : MonoBehaviour
         Pushable pushTarget = null;
         Vector3 pushDirection = default;
         bool canPush = player?.Machine?.Current is PlayerGroundedState && pusher != null &&
-            pusher.TrySelectTarget(transform.forward, out pushTarget, out pushDirection);
+            TrySelectPush(aimCamera, itemAimScore, out pushTarget, out pushDirection);
         Vector3 origin = character != null ? character.bounds.center : transform.position;
         var door = pressed || canPush ? FindReachableDoor(origin) : null;
         if ((pressed || canPush) && raidExit == null) raidExit = FindFirstObjectByType<RaidExtraction>();
@@ -189,6 +207,7 @@ public sealed class PlayerInteractor : MonoBehaviour
             if (held)
             {
                 pendingHideBox = nearbyItem;
+                pendingHideBoxUsesAim = aimCamera != null;
                 hideBoxPressedAt = Time.time;
             }
             else if (raid.TryEnterWorldBox(this, nearbyItem))
@@ -201,7 +220,25 @@ public sealed class PlayerInteractor : MonoBehaviour
             SetTarget(null);
         }
         else if (Target != null)
-            BeginPickup();
+            BeginPickup(retainTarget: aimCamera != null);
+    }
+
+    private bool TrySelectPush(Camera aimCamera, float itemAimScore, out Pushable target, out Vector3 direction)
+    {
+        if (aimCamera != null)
+        {
+            Vector3 aimForward = Vector3.ProjectOnPlane(aimCamera.transform.forward, Vector3.up).normalized;
+            if (aimForward != Vector3.zero && pusher.TrySelectTarget(aimForward, out target, out direction, out var contact) &&
+                TryGetRaidAimScore(aimCamera, contact, out float pushAimScore) && pushAimScore < itemAimScore)
+                return true;
+        }
+
+        if (float.IsPositiveInfinity(itemAimScore))
+            return pusher.TrySelectTarget(transform.forward, out target, out direction, out _);
+
+        target = null;
+        direction = Vector3.zero;
+        return false;
     }
 
     internal bool SelectNearbyPickup(float nearerThanSquared)
@@ -246,7 +283,7 @@ public sealed class PlayerInteractor : MonoBehaviour
             return;
         }
 
-        WorldItem nearest = FindNearestTarget();
+        WorldItem nearest = FindCurrentPickupTarget();
         if (!ReferenceEquals(Target, nearest))
         {
             ResetPickup();
@@ -286,7 +323,10 @@ public sealed class PlayerInteractor : MonoBehaviour
         SetTarget(target);
     }
 
-    private WorldItem FindNearestTarget(float nearestDistance = float.PositiveInfinity)
+    private WorldItem FindNearestTarget(float nearestDistance = float.PositiveInfinity) =>
+        FindNearestTarget(null, out _, nearestDistance);
+
+    private WorldItem FindNearestTarget(Camera aimCamera, out float aimScore, float nearestDistance = float.PositiveInfinity)
     {
         // Door leaves can move in Update, before the next physics step.
         Physics.SyncTransforms();
@@ -304,6 +344,8 @@ public sealed class PlayerInteractor : MonoBehaviour
         }
 
         WorldItem nearest = null;
+        WorldItem aimed = null;
+        aimScore = float.PositiveInfinity;
         for (int i = 0; i < count; i++)
         {
             Collider candidateCollider = nearbyColliders[i];
@@ -317,6 +359,14 @@ public sealed class PlayerInteractor : MonoBehaviour
                 continue;
 
             var point = candidate.PickupPoint;
+            if (aimCamera != null && TryGetRaidAimScore(aimCamera, point, out float score) &&
+                (score < aimScore || (score == aimScore && candidate == Target)) &&
+                CanReachPickup(origin, point, candidate, requireFacing: false))
+            {
+                aimed = candidate;
+                aimScore = score;
+            }
+
             float distance = (point - origin).sqrMagnitude;
             // Keep an equally close existing target to avoid cancelling between tied colliders.
             if ((distance < nearestDistance || (distance == nearestDistance && nearest != null && candidate == Target)) &&
@@ -327,10 +377,35 @@ public sealed class PlayerInteractor : MonoBehaviour
             }
         }
 
-        return nearest;
+        return aimed != null ? aimed : nearest;
     }
 
-    internal bool CanReachPickup(Vector3 origin, Vector3 point, WorldItem item = null)
+    private static bool TryGetRaidAimScore(Camera camera, Vector3 point, out float score)
+    {
+        Vector3 viewport = camera.WorldToViewportPoint(point);
+        float x = (viewport.x - 0.5f) / RaidAimHalfWidth;
+        float y = (viewport.y - 0.5f) / RaidAimHalfHeight;
+        score = x * x + y * y;
+        return viewport.z >= camera.nearClipPlane && score <= 1f;
+    }
+
+    private WorldItem FindCurrentPickupTarget() => pickingUsesAim
+        ? FindRetainedRaidPickup(pickingTarget) : FindNearestTarget();
+
+    private WorldItem FindRetainedRaidPickup(WorldItem item)
+    {
+        if (item == null || !item.isActiveAndEnabled || !item.CanBePickedUp || item.Item == null)
+            return null;
+
+        Physics.SyncTransforms();
+        Vector3 origin = character != null ? character.bounds.center : transform.position;
+        return CanReachPickup(origin, item.PickupPoint, item, requireFacing: false) ? item : null;
+    }
+
+    internal bool CanReachPickup(Vector3 origin, Vector3 point, WorldItem item = null) =>
+        CanReachPickup(origin, point, item, requireFacing: true);
+
+    private bool CanReachPickup(Vector3 origin, Vector3 point, WorldItem item, bool requireFacing)
     {
         if (item != null && !item.HasPickupSupport(character, player)) return false;
         var body = PickupBody;
@@ -344,10 +419,9 @@ public sealed class PlayerInteractor : MonoBehaviour
         axis.y = Mathf.Clamp(contact.y, origin.y - halfSegment, origin.y + halfSegment);
         float reach = radius + PickupContactGap;
         if ((contact - axis).sqrMagnitude > reach * reach) return false;
-        // Placement queries have no item yet and may choose their facing later.
-        // Live pickups must touch the front of the squirrel, not its back/sides.
+        // Camera aim can acquire an item before the squirrel has turned toward it.
         var facing = Vector3.ProjectOnPlane(point - origin, Vector3.up);
-        if (item != null && facing.sqrMagnitude > 0.000001f &&
+        if (requireFacing && item != null && facing.sqrMagnitude > 0.000001f &&
             Vector3.Dot(transform.forward, facing.normalized) < 0.5f) return false;
 
         Vector3 offset = contact - origin;
@@ -401,7 +475,7 @@ public sealed class PlayerInteractor : MonoBehaviour
         return true;
     }
 
-    private void BeginPickup(float heldSince = -1f)
+    private void BeginPickup(float heldSince = -1f, bool retainTarget = false)
     {
         if (!KeyboardBindings.Held(KeyboardAction.Interact)) return;
         ItemData item = Target.Item;
@@ -419,6 +493,7 @@ public sealed class PlayerInteractor : MonoBehaviour
 
         pickingTarget = Target;
         pickingItem = item;
+        pickingUsesAim = retainTarget;
         pickupStartedAt = heldSince < 0f ? Time.time : heldSince;
         pickingDuration = CalculateConfiguredPickupDuration(item.weight);
         IsPicking = true;
@@ -432,7 +507,7 @@ public sealed class PlayerInteractor : MonoBehaviour
         ItemData item = pickingItem;
         IsPicking = false;
         if (IsInteractionBlocked() || worldItem == null || !worldItem.isActiveAndEnabled || worldItem.Item != item ||
-            !ReferenceEquals(worldItem, Target) || !ReferenceEquals(worldItem, FindNearestTarget()))
+            !ReferenceEquals(worldItem, Target) || !ReferenceEquals(worldItem, FindCurrentPickupTarget()))
         {
             ResetPickup();
             return;
@@ -474,6 +549,7 @@ public sealed class PlayerInteractor : MonoBehaviour
         IsPicking = false;
         pickingTarget = null;
         pickingItem = null;
+        pickingUsesAim = false;
         pickupStartedAt = 0f;
         pickingDuration = 0f;
         SetProgress(0f);

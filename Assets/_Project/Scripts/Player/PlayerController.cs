@@ -1,8 +1,14 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 [RequireComponent(typeof(CharacterController), typeof(PlayerInputReader))]
 public partial class PlayerController : MonoBehaviour
 {
+    private const float RaidRunThreshold = 0.65f;
+    private const float RaidRunTurnBraking = 0.22f;
+    private const float RaidRunAirSteering = 0.65f;
+    private const float RaidRunAirBraking = 0.2f;
+
     [SerializeField, Min(0f)] private float moveSpeed = 5.5f;
     [SerializeField, Min(0f)] private float sneakSpeed = 3f;
     [SerializeField, Min(0f)] private float jumpHeight = 1.1f;
@@ -43,6 +49,9 @@ public partial class PlayerController : MonoBehaviour
     private PlayerInteractor interactor;
     private ItemEquipment equipment;
     private PlayerNoiseEmitter noiseEmitter;
+    private ThirdPersonCamera raidLook;
+    private Camera raidView;
+    private bool carryingRaidJumpMomentum;
     private readonly RaycastHit[] groundHits = new RaycastHit[8];
 
     public StateMachine<PlayerController> Machine { get; private set; }
@@ -54,6 +63,12 @@ public partial class PlayerController : MonoBehaviour
     public string CurrentStateName => Machine?.CurrentStateName ?? string.Empty;
     public PlayerPusher Pusher => playerPusher;
     public PlayerClimber Climber => playerClimber;
+    internal bool UseRaidLocomotion { get; private set; } = true;
+    internal bool SupportsRaidLocomotion => raidLook != null && raidView != null;
+    internal Camera RaidInteractionCamera => UseRaidLocomotion && SupportsRaidLocomotion &&
+        raidLook.isActiveAndEnabled && !raidLook.IsFirstPerson ? raidView : null;
+    private bool IsRunning => moveSpeed > 0f && !CurrentInput.SneakHeld &&
+        HorizontalVelocity.magnitude >= moveSpeed * RaidRunThreshold;
     internal bool CanGrabClimb { get; private set; }
     public bool IsQuiet => Machine?.Current is PlayerGroundedState && CurrentInput.SneakHeld;
     public bool IsGrounded => character.isGrounded || HasGroundContact();
@@ -137,6 +152,11 @@ public partial class PlayerController : MonoBehaviour
         playerPusher = GetComponent<PlayerPusher>();
         playerClimber = GetComponent<PlayerClimber>();
         interactor = GetComponent<PlayerInteractor>();
+        if (gameObject.scene.name == "02_HouseRaid" && movementReference != null)
+        {
+            raidLook = movementReference.GetComponent<ThirdPersonCamera>();
+            raidView = movementReference.GetComponent<Camera>();
+        }
         if (GetComponent<PlayerDoorGripFeedback>() == null)
             gameObject.AddComponent<PlayerDoorGripFeedback>();
         equipment = GetComponent<ItemEquipment>();
@@ -158,6 +178,10 @@ public partial class PlayerController : MonoBehaviour
 
     private void Update()
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (SupportsRaidLocomotion && Keyboard.current?.f3Key.wasPressedThisFrame == true)
+            ToggleRaidLocomotion();
+#endif
         CurrentInput = inputReader.Read();
         // Jump buffer: remember a press briefly so a press just before landing still jumps.
         float dt = Time.deltaTime;
@@ -169,9 +193,33 @@ public partial class PlayerController : MonoBehaviour
         Machine.Tick(dt);
     }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    private float showRaidControlModeUntil;
+    internal string RaidControlModeLabel => UseRaidLocomotion ? "조작: 새 방식 [F3]" : "조작: 기존 방식 [F3]";
+
+    internal void ToggleRaidLocomotion()
+    {
+        if (!SupportsRaidLocomotion || !KeyboardBindings.AllowsDebugShortcut(Key.F3) || DebugPanel_TEMP.BlocksEscape)
+            return;
+        UseRaidLocomotion = !UseRaidLocomotion;
+        showRaidControlModeUntil = Time.unscaledTime + 2f;
+    }
+
+    private void OnGUI()
+    {
+        if (Time.unscaledTime >= showRaidControlModeUntil)
+            return;
+
+        Rect safe = Screen.safeArea;
+        float width = Mathf.Min(160f, safe.width);
+        GUI.Box(new Rect(safe.center.x - width * 0.5f, Screen.height - safe.yMax + 12f, width, 26f), RaidControlModeLabel);
+    }
+#endif
+
     internal void BeginJump()
     {
         AirborneSpeed = GroundedSpeed;
+        carryingRaidJumpMomentum = IsRunning && RaidInteractionCamera != null;
         VerticalVelocity = Mathf.Sqrt(jumpHeight * CarriedWeightEffects.JumpHeight * -2f * gravity);
         if (VerticalVelocity > 0f)
         {
@@ -189,6 +237,7 @@ public partial class PlayerController : MonoBehaviour
     // Called every grounded tick: refreshes coyote time.
     internal void MarkGrounded()
     {
+        carryingRaidJumpMomentum = false;
         lastGroundedTime = Time.time;
         coyoteAvailable = true;
         jumpCutAvailable = false;
@@ -223,15 +272,22 @@ public partial class PlayerController : MonoBehaviour
         var direction = input / inputAmount;
         float targetSpeed = GroundedSpeed * inputAmount;
         float along = Vector3.Dot(HorizontalVelocity, direction);
+        // Keep precise low-speed control. At a run, let the old direction carry into a turn.
+        float turnBraking = groundDeceleration;
+        if (RaidInteractionCamera != null && IsRunning)
+        {
+            float running = Mathf.InverseLerp(moveSpeed * RaidRunThreshold, moveSpeed, HorizontalVelocity.magnitude);
+            turnBraking *= Mathf.Lerp(1f, RaidRunTurnBraking, running);
+        }
         var sideways = HorizontalVelocity - along * direction;
-        sideways = Vector3.MoveTowards(sideways, Vector3.zero, groundDeceleration * deltaTime);
+        sideways = Vector3.MoveTowards(sideways, Vector3.zero, turnBraking * deltaTime);
 
         // Recover speed in the new direction after braking through zero on a reversal.
         float forwardTime = deltaTime;
         if (along < 0f)
         {
-            float brakingTime = Mathf.Min(forwardTime, -along / groundDeceleration);
-            along = Mathf.MoveTowards(along, 0f, groundDeceleration * brakingTime);
+            float brakingTime = Mathf.Min(forwardTime, -along / turnBraking);
+            along = Mathf.MoveTowards(along, 0f, turnBraking * brakingTime);
             forwardTime -= brakingTime;
         }
         float rate = along > targetSpeed ? groundDeceleration : groundAcceleration;
@@ -239,6 +295,15 @@ public partial class PlayerController : MonoBehaviour
         float speedLimit = Mathf.Max(GroundedSpeed,
             HorizontalVelocity.magnitude - groundDeceleration * deltaTime);
         HorizontalVelocity = Vector3.ClampMagnitude(direction * along + sideways, speedLimit);
+    }
+
+    internal void SteerInAir(Vector3 input, float deltaTime)
+    {
+        bool hasInput = input.sqrMagnitude > 0.0001f;
+        float steering = hasInput ? AirAcceleration : AirDeceleration;
+        if (carryingRaidJumpMomentum && RaidInteractionCamera != null)
+            steering *= hasInput ? RaidRunAirSteering : RaidRunAirBraking;
+        HorizontalVelocity = Vector3.MoveTowards(HorizontalVelocity, input * AirborneSpeed, steering * deltaTime);
     }
 
     private void OnControllerColliderHit(ControllerColliderHit hit)
@@ -335,7 +400,15 @@ public partial class PlayerController : MonoBehaviour
         // Special movement states retain their own facing (push target, wall, or door).
         bool freeMovement = Machine?.Current is PlayerGroundedState ||
                             (Machine?.Current is PlayerAirborneState && WallJumpVelocity == Vector3.zero);
-        if (faceCameraDirection && movementReference != null && freeMovement)
+        if (freeMovement && RaidInteractionCamera != null)
+        {
+            var interactionFacing = interactor != null ? interactor.RaidInteractionFacing : Vector3.zero;
+            if (interactionFacing.sqrMagnitude > 0.0001f)
+                facing = interactionFacing;
+            else if (Machine.Current is PlayerGroundedState && IsRunning)
+                facing = HorizontalVelocity;
+        }
+        else if (faceCameraDirection && movementReference != null && freeMovement)
         {
             facing = Vector3.ProjectOnPlane(movementReference.forward, Vector3.up);
             if (facing.sqrMagnitude < 0.0001f)
@@ -449,6 +522,7 @@ public partial class PlayerController : MonoBehaviour
 
     private void ClearJump()
     {
+        carryingRaidJumpMomentum = false;
         jumpAwaitingLanding = false;
         jumpBufferTimer = 0f;
         coyoteAvailable = false;
