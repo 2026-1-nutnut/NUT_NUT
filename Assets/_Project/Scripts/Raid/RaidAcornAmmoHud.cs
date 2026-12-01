@@ -4,10 +4,14 @@ using UnityEngine.UI;
 
 internal sealed class RaidAcornAmmoHud
 {
+    private const double PickupHintSeconds = 10.0;
     private readonly Canvas canvas;
     private readonly RectTransform tray;
     private readonly Image icon;
     private readonly Text label;
+    private readonly GameObject pickupHint;
+    private int ammoCount;
+    private double pickupHintUntil;
     private Vector2 lastAnchor = new Vector2(-1f, -1f);
 
     internal RaidAcornAmmoHud(Scene scene)
@@ -49,20 +53,70 @@ internal sealed class RaidAcornAmmoHud
         label.color = new Color32(255, 219, 154, 255);
         label.raycastTarget = false;
         Place(label.rectTransform, 77f, 67f, 38f);
+
+        pickupHint = new GameObject("Acorn Controls Hint", typeof(RectTransform), typeof(Image));
+        var hintRect = pickupHint.GetComponent<RectTransform>();
+        hintRect.SetParent(tray, false);
+        hintRect.anchorMin = hintRect.anchorMax = Vector2.one;
+        hintRect.pivot = new Vector2(1f, 0f);
+        // Leave room for the lives row above the ammo plate.
+        hintRect.anchoredPosition = new Vector2(0f, 62f);
+        hintRect.sizeDelta = new Vector2(276f, 40f);
+        var hintBackground = pickupHint.GetComponent<Image>();
+        hintBackground.raycastTarget = false;
+        hintBackground.color = background.color;
+
+        var hintText = new GameObject("Acorn Controls Text", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+        hintText.rectTransform.SetParent(hintRect, false);
+        hintText.rectTransform.anchorMin = Vector2.zero;
+        hintText.rectTransform.anchorMax = Vector2.one;
+        hintText.rectTransform.offsetMin = new Vector2(12f, 0f);
+        hintText.rectTransform.offsetMax = new Vector2(-12f, 0f);
+        hintText.font = GamePanelStyle.Current?.Body ?? label.font;
+        hintText.fontSize = 24;
+        hintText.alignment = TextAnchor.MiddleCenter;
+        hintText.color = label.color;
+        hintText.raycastTarget = false;
+        hintText.text = "우클릭 조준 · 좌클릭 발사";
+        pickupHint.SetActive(false);
         canvas.enabled = false;
     }
 
     internal void Show(Sprite sprite, int count)
     {
         if (canvas == null) return;
-        canvas.enabled = count > 0;
+        ammoCount = count;
+        canvas.enabled = count > 0 || pickupHint.activeSelf;
         if (!canvas.enabled) return;
-        icon.sprite = sprite;
+        if (sprite != null) icon.sprite = sprite;
         label.text = $"× {count}";
         UpdateSafeArea();
     }
 
-    internal void UpdateSafeArea()
+    internal void ShowPickupHint()
+    {
+        pickupHintUntil = Time.unscaledTimeAsDouble + PickupHintSeconds;
+        pickupHint.SetActive(true);
+        canvas.enabled = true;
+        UpdateSafeArea();
+    }
+
+    internal void HidePickupHint()
+    {
+        if (canvas == null) return;
+        pickupHint.SetActive(false);
+        canvas.enabled = ammoCount > 0;
+    }
+
+    internal void Update()
+    {
+        if (canvas == null) return;
+        if (pickupHint.activeSelf && Time.unscaledTimeAsDouble >= pickupHintUntil)
+            HidePickupHint();
+        UpdateSafeArea();
+    }
+
+    private void UpdateSafeArea()
     {
         if (canvas == null || !canvas.enabled || Screen.width <= 0 || Screen.height <= 0) return;
         Rect safe = Screen.safeArea;
