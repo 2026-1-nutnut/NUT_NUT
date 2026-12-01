@@ -29,6 +29,10 @@ public sealed class RaidExitCutscene : MonoBehaviour
     [SerializeField, Min(0.1f)] private float homeownerSpeed = 1.6f;
     [SerializeField, Min(10f)] private float fieldOfView = 48f;
 
+    private TitleScreenFade defeatFade;
+    private Action recoverDefeat;
+    private bool holdsDefeatInput;
+
     private bool playing;
     private readonly List<Action> restoreStage = new();
     private static readonly int Run = Animator.StringToHash("Base Layer.Run");
@@ -57,15 +61,33 @@ public sealed class RaidExitCutscene : MonoBehaviour
     internal void Cancel()
     {
         StopAllCoroutines();
+        if (defeatFade != null) defeatFade.Cancel();
+        defeatFade = null;
+        recoverDefeat = null;
         playing = false;
+        RestoreStage();
+    }
+
+    private void RestoreStage()
+    {
         for (int i = restoreStage.Count - 1; i >= 0; i--) restoreStage[i]();
         restoreStage.Clear();
     }
 
     private void OnDisable()
     {
-        if (gameObject.scene.isLoaded && GameManager.Instance?.CurrentPhase == DayPhase.NightRaid) Cancel();
-        else restoreStage.Clear();
+        if (gameObject.scene.isLoaded && GameManager.Instance?.CurrentPhase == DayPhase.NightRaid)
+        {
+            if (recoverDefeat != null) recoverDefeat();
+            else Cancel();
+        }
+        else
+        {
+            if (defeatFade != null) defeatFade.Cancel();
+            ReleaseDefeatInput();
+            restoreStage.Clear();
+            recoverDefeat = null;
+        }
     }
 
     private IEnumerator Play(Action onFinished)
@@ -212,6 +234,253 @@ public sealed class RaidExitCutscene : MonoBehaviour
         playing = false;
     }
 
+    internal bool TryPlayDefeat(NpcBrain captor, PlayerCaptureResponse capture, Action finish, Action recover)
+    {
+        if (playing || !isActiveAndEnabled || extraction == null || frontDoor == null || cameraPoint == null ||
+            capture == null || capture.transform != player || captor == null) return false;
+        if (shotCamera == null) shotCamera = Camera.main;
+        if (shotCamera == null) return false;
+        var animator = captor.GetComponentInChildren<Animator>();
+        if (animator == null || !animator.isHuman) return false;
+        var head = animator.GetBoneTransform(HumanBodyBones.Head);
+        var thigh = animator.GetBoneTransform(HumanBodyBones.RightUpperLeg);
+        var shin = animator.GetBoneTransform(HumanBodyBones.RightLowerLeg);
+        var foot = animator.GetBoneTransform(HumanBodyBones.RightFoot);
+        if (head == null || thigh == null || shin == null || foot == null) return false;
+
+        playing = true;
+        recoverDefeat = recover;
+        StartCoroutine(PlayDefeat(captor, capture, animator, head, thigh, shin, foot, finish));
+        return true;
+    }
+
+    private IEnumerator PlayDefeat(NpcBrain captor, PlayerCaptureResponse capture, Animator animator,
+        Transform head, Transform thigh, Transform shin, Transform foot, Action finish)
+    {
+        Transform owner = captor.transform;
+        var character = capture.GetComponent<CharacterController>();
+        Vector3 bodyOffset = character.center;
+        Vector3 squirrelFace = bodyOffset + new Vector3(0f, character.height * 0.17f, character.radius * 0.56f);
+        var visibleBody = player.GetComponentInChildren<SkinnedMeshRenderer>();
+        if (visibleBody != null)
+        {
+            foreach (var bone in visibleBody.bones)
+            {
+                if (bone == null || !bone.name.EndsWith("Head", StringComparison.OrdinalIgnoreCase)) continue;
+                squirrelFace = player.InverseTransformPoint(bone.position) + Vector3.forward * 0.035f;
+                break;
+            }
+        }
+
+        HideHud();
+        Suspend(FindFirstObjectByType<GrabFeedback>());
+        Suspend(capture.GetComponent<RaidAcornSling>());
+        RevealPlayerModel();
+        RememberPose(shotCamera.transform);
+        Suspend(shotCamera.GetComponent<ThirdPersonCamera>());
+        float previousFov = shotCamera.fieldOfView;
+        float previousNearClip = shotCamera.nearClipPlane;
+        restoreStage.Add(() =>
+        {
+            if (shotCamera == null) return;
+            shotCamera.fieldOfView = previousFov;
+            shotCamera.nearClipPlane = previousNearClip;
+        });
+        shotCamera.nearClipPlane = 0.035f;
+        holdsDefeatInput = true;
+        TownInputLock.Lock();
+        restoreStage.Add(ReleaseDefeatInput);
+
+        var fillObject = new GameObject("Defeat Close-up Light");
+        fillObject.transform.SetParent(transform, false);
+        var fill = fillObject.AddComponent<Light>();
+        fill.type = LightType.Point;
+        fill.color = new Color(1f, 0.87f, 0.72f);
+        fill.range = 2f;
+        fill.intensity = 0.38f;
+        restoreStage.Add(() => { if (fillObject != null) Destroy(fillObject); });
+
+        // Both close-ups happen at the catch location while the hand still drives the squirrel pose.
+        capture.FaceSidewaysWhileHeld = true;
+        restoreStage.Add(() => { if (capture != null) capture.FaceSidewaysWhileHeld = false; });
+        yield return null;
+        yield return FrameFace(() => player.TransformPoint(squirrelFace) + Vector3.up * 0.03f,
+            () => player.forward, fill, 0.77f, 0.85f, 0.56f, -0.27f);
+        capture.FaceSidewaysWhileHeld = false;
+        yield return FrameFace(() => head.position + owner.forward * 0.055f + Vector3.up * 0.025f,
+            () => owner.forward, fill, 0.82f, 1.20f, 0.72f, 0.25f);
+        defeatFade = TitleScreenFade.Begin();
+        yield return defeatFade.DipToBlack(0.36f);
+        yield return null;
+        Destroy(fillObject);
+
+        // Reset the stage behind black. The player remains captured throughout the shot.
+        Vector3 doorPoint = extraction.transform.position;
+        Vector3 outward = Vector3.ProjectOnPlane(extraction.Outward, Vector3.up).normalized;
+        Vector3 right = Vector3.Cross(Vector3.up, outward);
+        Vector3 cameraStart = cameraPoint.position;
+        Vector3 cameraSide = right * (Vector3.Dot(cameraStart - doorPoint, right) >= 0f ? 1f : -1f);
+        Vector3 doorFocus = doorPoint + Vector3.up * 0.65f;
+        Vector3 closer = doorPoint + outward * 2.7f + cameraSide * 0.30f + Vector3.up * 0.45f;
+        Quaternion facingOut = Quaternion.LookRotation(outward, Vector3.up);
+
+        RememberPose(owner);
+        RememberPose(player);
+        capture.DefeatPoseControlled = true;
+        restoreStage.Add(() => { if (capture != null) capture.DefeatPoseControlled = false; });
+        owner.SetPositionAndRotation(Ground(doorPoint - outward * 0.73f - right * 0.12f), facingOut);
+
+        var bridge = captor.GetComponent<NpcAnimatorBridge>();
+        Suspend(bridge);
+        PrepareAnimator(animator);
+        RememberPose(animator.transform);
+        animator.transform.localPosition = Vector3.zero;
+        int idle = Animator.StringToHash("Base Layer.Idle");
+        if (animator.HasState(0, idle))
+        {
+            animator.Play(idle, 0, 0f);
+            animator.Update(0f);
+        }
+        Suspend(animator);
+        RememberPose(thigh);
+        RememberPose(shin);
+        Quaternion thighIdle = thigh.localRotation;
+        Quaternion shinIdle = shin.localRotation;
+
+        Transform leaf = frontDoor.transform;
+        RememberPose(leaf);
+        Suspend(frontDoor);
+        frontDoor.GetClosedPose(out Vector3 closedPos, out Quaternion closedRot, out Vector3 closedScale);
+        leaf.SetLocalPositionAndRotation(closedPos, closedRot);
+        leaf.localScale = closedScale;
+        Quaternion openRot = closedRot * Quaternion.Euler(0f, 90f, 0f);
+
+        const float kickHipAngle = -59f;
+        const float kickKneeAngle = 8f;
+        PoseKick(kickHipAngle, kickKneeAngle);
+        Vector3 launch = foot.position + outward * 0.12f - Vector3.up * 0.08f;
+        PoseKick(0f, 0f);
+        Vector3 poisedPosition = new Vector3(launch.x, doorPoint.y + 0.06f, launch.z);
+        player.SetPositionAndRotation(poisedPosition, facingOut);
+        AimShot(cameraStart, doorFocus, 38f);
+        defeatFade.Reveal();
+        while (defeatFade != null && TitleScreenFade.IsActive) yield return null;
+        defeatFade = null;
+
+        const float impactAt = 0.80f;
+        for (float t = 0f; t < impactAt; t += ShotDelta)
+        {
+            float door = Ease(t / 0.48f);
+            leaf.localRotation = Quaternion.Slerp(closedRot, openRot, door);
+            float windup = Ease((t - 0.40f) / 0.23f);
+            float strike = Ease((t - 0.63f) / (impactAt - 0.63f));
+            PoseKick(Mathf.Lerp(21f * windup, kickHipAngle, strike), Mathf.Lerp(44f * windup, kickKneeAngle, strike));
+            player.position = Vector3.Lerp(poisedPosition, launch, Mathf.Pow(strike, 3f));
+            AimShot(Vector3.Lerp(cameraStart, closer, Ease(t / impactAt)), doorFocus, Mathf.Lerp(38f, 37f, door));
+            yield return null;
+        }
+
+        PoseKick(kickHipAngle, kickKneeAngle);
+        player.SetPositionAndRotation(launch, facingOut);
+        captor.PlayExpulsionImpact(player.TransformPoint(bodyOffset));
+        const float flightBeforeFade = 0.70f;
+        bool fading = false;
+        for (float t = 0f; t < flightBeforeFade + fadeDuration; t += ShotDelta)
+        {
+            float follow = Ease(t / 0.42f);
+            float close = Ease(t / flightBeforeFade);
+            float recoil = Ease(t / 0.46f);
+            PoseKick(Mathf.Lerp(kickHipAngle, 0f, recoil), Mathf.Lerp(kickKneeAngle, 0f, recoil));
+            Vector3 airborne = launch + outward * (5.2f * t) - cameraSide * (0.36f * t)
+                + Vector3.up * (2.2f * t - 1.45f * t * t);
+            player.SetPositionAndRotation(airborne, facingOut * Quaternion.Euler(-18f - 175f * t, 35f * t, 175f * t));
+            Vector3 face = player.TransformPoint(squirrelFace);
+            Vector3 tracking = airborne + outward * Mathf.Lerp(1.65f, 0.69f, close)
+                + cameraSide * Mathf.Lerp(0.46f, 0.38f, close) + Vector3.up * 0.24f;
+            AimShot(Vector3.Lerp(closer, tracking, follow), Vector3.Lerp(doorFocus, face, follow),
+                Mathf.Lerp(37f, 33f, follow));
+            if (!fading && t >= flightBeforeFade)
+            {
+                fading = true;
+                finish();
+                if (!playing) yield break;
+            }
+            yield return null;
+        }
+        if (!fading) finish();
+
+        void PoseKick(float hipAngle, float kneeAngle)
+        {
+            thigh.localRotation = thighIdle;
+            shin.localRotation = shinIdle;
+            thigh.rotation = Quaternion.AngleAxis(hipAngle, right) * thigh.rotation;
+            shin.rotation = Quaternion.AngleAxis(kneeAngle, right) * shin.rotation;
+        }
+    }
+
+    private IEnumerator FrameFace(Func<Vector3> focusOf, Func<Vector3> frontOf, Light fill, float duration, float wide, float close,
+        float sideOffset)
+    {
+        Vector3 initialFocus = focusOf();
+        Vector3 front = Vector3.ProjectOnPlane(frontOf(), Vector3.up).normalized;
+        Vector3 right = Vector3.Cross(Vector3.up, front);
+        Vector3 elevatedFront = front + Vector3.up * 0.07f;
+        Vector3 cameraSide = right * sideOffset;
+        Vector3 direction = (elevatedFront + cameraSide).normalized;
+        Vector3 opposite = (elevatedFront - cameraSide).normalized;
+        float room = RoomForCloseUp(initialFocus, direction, wide);
+        ChooseAngle(opposite);
+        if (room < close)
+        {
+            ChooseAngle((front + Vector3.up * 0.45f + right * 1.65f).normalized);
+            ChooseAngle((front + Vector3.up * 0.45f - right * 1.65f).normalized);
+        }
+
+        for (float t = 0f; t < duration; t += ShotDelta)
+        {
+            float zoom = Ease(t / (duration * 0.8f));
+            Vector3 focus = focusOf();
+            float desiredDistance = Mathf.Lerp(wide, close, zoom);
+            float distance = RoomForCloseUp(focus, direction, desiredDistance);
+            float fov = Mathf.Lerp(54f, 45f, zoom);
+            if (distance < desiredDistance)
+                fov = Mathf.Min(78f, 2f * Mathf.Rad2Deg *
+                    Mathf.Atan(Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad) * desiredDistance / distance));
+            fill.transform.position = focus + direction * 0.78f + right * 0.14f + Vector3.up * 0.15f;
+            AimShot(focus + direction * distance, focus, fov);
+            yield return null;
+        }
+
+        void ChooseAngle(Vector3 candidate)
+        {
+            float candidateRoom = RoomForCloseUp(initialFocus, candidate, wide);
+            if (candidateRoom <= room + 0.1f) return;
+            room = candidateRoom;
+            direction = candidate;
+        }
+    }
+
+    private static float RoomForCloseUp(Vector3 focus, Vector3 direction, float distance) =>
+        Physics.SphereCast(focus, 0.05f, direction, out var obstacle, distance,
+            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+            ? Mathf.Max(0.10f, obstacle.distance - 0.05f) : distance;
+
+    private void AimShot(Vector3 position, Vector3 focus, float fov)
+    {
+        shotCamera.transform.SetPositionAndRotation(position, Quaternion.LookRotation(focus - position, Vector3.up));
+        shotCamera.fieldOfView = fov;
+    }
+
+    private void ReleaseDefeatInput()
+    {
+        if (!holdsDefeatInput) return;
+        holdsDefeatInput = false;
+        TownInputLock.Unlock();
+    }
+
+    private static float Ease(float value) => Mathf.SmoothStep(0f, 1f, value);
+    private static float ShotDelta => Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+
     private void FreezePlayer()
     {
         Suspend(player.GetComponent<PlayerController>());
@@ -243,7 +512,11 @@ public sealed class RaidExitCutscene : MonoBehaviour
             body.isKinematic = true;
             body.detectCollisions = false;
         }
-        // first-person views hide the body; this is a third-person shot
+        RevealPlayerModel();
+    }
+
+    private void RevealPlayerModel()
+    {
         foreach (var r in player.GetComponentsInChildren<Renderer>(true))
         {
             if (r.shadowCastingMode != ShadowCastingMode.ShadowsOnly) continue;

@@ -12,22 +12,18 @@ public sealed class RaidExtraction : MonoBehaviour
     [SerializeField, Min(0.1f)] private float radius = 1.5f;
     [SerializeField] private RaidDoor frontDoor;
     [SerializeField, Min(0.1f)] private float crossingHalfWidth = 0.48f;
-    [SerializeField, Min(0.1f)] private float insideDistance = 1.15f;
-    [SerializeField, Min(0.1f)] private float throwDistance = 0.72f;
-    [SerializeField, Tooltip("Optional getaway shot played when the squirrel leaves through the front door.")]
+    [SerializeField, Tooltip("Optional front-door cutscenes for extraction and defeat.")]
     private RaidExitCutscene exitCutscene;
 
     private Vector3 previousPosition;
     private bool transitionRequested;
     private bool exitShotPlaying;
+    private bool defeatShotPlaying;
     private PlayerController playerController;
     private GUIStyle promptStyle;
 
     internal bool HasFrontDoor => frontDoor != null;
     internal Vector3 Outward => transform.forward;
-    internal Vector3 InsideApproach => transform.position - Outward * insideDistance;
-    internal Vector3 OutsideThrowPoint => transform.position + Outward * throwDistance;
-    internal bool IsDoorOpen => frontDoor != null && frontDoor.IsOpened;
     private bool CanUseExitPoint => isActiveAndEnabled && !HasFrontDoor && !transitionRequested && player != null &&
         (player.position - transform.position).sqrMagnitude <= radius * radius &&
         GameManager.Instance != null && GameManager.Instance.CurrentPhase == DayPhase.NightRaid &&
@@ -50,11 +46,6 @@ public sealed class RaidExtraction : MonoBehaviour
         Vector3 local = transform.InverseTransformPoint(feet);
         return HasFrontDoor && !frontDoor.IsOpenOrOpening && Mathf.Abs(local.x) <= 0.58f &&
             Mathf.Abs(local.z) <= 0.8f && Mathf.Abs(local.y) <= 0.45f;
-    }
-
-    internal void OpenDoor(Vector3 from)
-    {
-        if (frontDoor != null) frontDoor.TryOpenFrom(from);
     }
 
     internal bool TryUseExitPoint() => CanUseExitPoint && Keyboard.current?.escapeKey.wasPressedThisFrame != true &&
@@ -97,7 +88,7 @@ public sealed class RaidExtraction : MonoBehaviour
         previousPosition = currentPosition;
 
         const float outsidePlane = 0.22f;
-        if (transitionRequested || exitShotPlaying || !frontDoor.IsOpenOrOpening ||
+        if (transitionRequested || exitShotPlaying || defeatShotPlaying || !frontDoor.IsOpenOrOpening ||
             inside.z > outsidePlane || outside.z <= outsidePlane) return;
         Vector3 crossing = Vector3.Lerp(inside, outside,
             (outsidePlane - inside.z) / (outside.z - inside.z));
@@ -123,6 +114,30 @@ public sealed class RaidExtraction : MonoBehaviour
         previousPosition = player.position;
     }
 
+    internal bool TryPlayDefeat(NpcBrain captor, PlayerCaptureResponse capture, Action discard, Action recover,
+        float fallbackFade)
+    {
+        if (exitShotPlaying || defeatShotPlaying || transitionRequested || !CanStartTransition()) return false;
+        if (exitCutscene != null)
+        {
+            void Recover()
+            {
+                defeatShotPlaying = false;
+                exitCutscene.Cancel();
+                previousPosition = player.position;
+                recover();
+            }
+
+            defeatShotPlaying = exitCutscene.TryPlayDefeat(captor, capture, () =>
+            {
+                if (!TryReturnToTown(RaidEndReason.Caught, discard, Recover, exitCutscene.FadeDuration))
+                    Recover();
+            }, Recover);
+            if (defeatShotPlaying) return true;
+        }
+        return TryReturnToTown(RaidEndReason.Caught, discard, recover, fallbackFade);
+    }
+
     // Same preconditions TryReturnToTown checks, so the getaway shot only starts when the return can follow it.
     private bool CanStartTransition()
     {
@@ -136,6 +151,7 @@ public sealed class RaidExtraction : MonoBehaviour
     {
         if (transitionRequested) return true;
         if (exitShotPlaying && reason != RaidEndReason.Extracted) return false;
+        if (defeatShotPlaying && reason != RaidEndReason.Caught) return false;
         var manager = GameManager.Instance;
         var loader = FindFirstObjectByType<SceneLoader>();
         if (TitleScreenFade.IsActive || manager == null || loader == null ||
