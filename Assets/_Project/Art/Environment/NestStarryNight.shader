@@ -74,6 +74,26 @@ Shader "NutNut/Sky/Starry Night"
                 return glow * smoothstep(.951, .995, seed.z) * (.74 + .26 * sin(time * (.65 + seed.x) + seed.y * 51.0));
             }
 
+            // Centres of the blue whorls in the painted 4:1 panorama. Fade the
+            // magnification of source UVs to zero before each neighbouring motif.
+            float2 CompactWhorls(float2 uv)
+            {
+                float u = frac(uv.x);
+                float3 whorl; // centre UV, outer radius in panorama widths
+                if      (u < .052) whorl = float3(.017, .336, .032);
+                else if (u < .145) whorl = float3(.095, .530, .043);
+                else if (u < .230) whorl = float3(.188, .408, .041);
+                else if (u < .370) whorl = float3(.278, .596, .047);
+                else if (u < .512) whorl = float3(.470, .452, .042);
+                else if (u < .680) whorl = float3(.538, .320, .026);
+                else if (u < .865) whorl = float3(.804, .548, .060);
+                else if (u < .984) whorl = float3(.916, .684, .050);
+                else               whorl = float3(1.017, .336, .032);
+                float2 offset = float2(u, uv.y) - whorl.xy;
+                float radius = length(offset * float2(1, .25)) / whorl.z;
+                return uv + offset * (.16 * (1.0 - smoothstep(.58, 1.0, radius)));
+            }
+
             half4 Frag(Varyings input) : SV_Target
             {
                 float3 d = normalize(input.ray);
@@ -85,6 +105,8 @@ Shader "NutNut/Sky/Starry Night"
                 float azimuth = heading + .18 * sin(heading);
                 float altitude = elevation + .21 * sin(2.0 * elevation);
                 float2 uv = float2(0.5 + azimuth / TWO_PI, (altitude + 0.13) / 1.70);
+                float2 domeUV = uv;
+                uv = CompactWhorls(uv);
 
                 // Shortest longitude differences keep mip selection continuous on the back seam.
                 float2 dx = ddx(uv), dy = ddy(uv);
@@ -123,6 +145,8 @@ Shader "NutNut/Sky/Starry Night"
                 // The wave catches a little pearl light on its raised blue strokes, then
                 // falls back into ultramarine. Keep this out of the shadowed folds.
                 half ridge = cobalt * smoothstep(.08h, .37h, Luminance(paint));
+                // Deepen the midnight ground while retaining the light on the brush crests.
+                paint *= lerp(.68h, 1.0h, smoothstep(.025h, .33h, Luminance(paint)));
                 paint += ridge * crest * crest * half3(.056h, .075h, .06h);
                 half3 gold = lerp(half3(1.12h, .50h, .10h), half3(3.1h, 1.95h, .65h), sparks.r * crest);
                 half3 turquoise = lerp(half3(.035h, .47h, .62h), half3(.34h, 1.18h, 1.46h), sparks.g);
@@ -134,7 +158,7 @@ Shader "NutNut/Sky/Starry Night"
                        + sparks.g * (1.0h - .24h * crest) * turquoise
                        + sparks.b * half3(.022h, .16h, .24h);
                 // The stable atmospheric halo and incandescent centre stay attached to the star.
-                half halo = field.b;
+                half halo = pow(saturate(field.b), 1.18h);
                 half core = field.a;
                 half shimmer = 1.0h + .055h * sin(time * 1.08 + 10.0 * d.x + 8.7 * d.z);
                 float2 moonOffset = (uv - float2(.6245, .621)) * float2(4.0, 1.0);
@@ -153,18 +177,21 @@ Shader "NutNut/Sky/Starry Night"
                 float3 veilRay = normalize(d + .21 * eye / (48.0 + length(eye)));
                 half veil = Veil(veilRay, time);
                 paint = paint * (1.0h - .16h * veil) + half3(.013h, .038h, .076h) * veil;
-                paint += PinStars(uv, time) * half3(.41h, .54h, .78h) * smoothstep(.01, .15, elevation);
-                half3 ink = SRGBToLinear(half3(0.059h, 0.092h, 0.17h));
+                paint += PinStars(domeUV, time) * half3(.41h, .54h, .78h) * smoothstep(.01, .15, elevation);
+                half3 ink = SRGBToLinear(half3(.046h, .074h, .142h));
                 #if defined(UNITY_COLORSPACE_GAMMA)
-                    ink = half3(0.059h, 0.092h, 0.17h);
+                    ink = half3(.046h, .074h, .142h);
                 #endif
                 paint = lerp(ink, paint, smoothstep(-0.10, 0.08, elevation));
                 paint = lerp(paint, ink, smoothstep(1.27, 1.56, elevation));
                 // Keep the silhouette still against the moving sky. The range of the matte
                 // is -10 to +35 degrees, independent of the sky's vertical composition.
-                float2 landscapeUV = float2(uv.x + .015, (degrees(elevation) + 10.0) / 45.0);
+                float2 landscapeUV = float2(domeUV.x + .015, (degrees(elevation) + 10.0) / 45.0);
+                float2 landDx = ddx(landscapeUV), landDy = ddy(landscapeUV);
+                landDx.x -= round(landDx.x);
+                landDy.x -= round(landDy.x);
                 half4 landscape = SAMPLE_TEXTURE2D_GRAD(_Horizon, sampler_Horizon, landscapeUV,
-                    float2(dx.x, ddx(landscapeUV.y)), float2(dy.x, ddy(landscapeUV.y)));
+                    landDx, landDy);
                 paint = lerp(paint, landscape.rgb, landscape.a * smoothstep(-.65, -.18, elevation));
                 return half4(paint, 1.0h);
             }
