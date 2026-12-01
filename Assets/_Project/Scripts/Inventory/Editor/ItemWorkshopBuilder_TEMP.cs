@@ -124,12 +124,6 @@ public static class ItemWorkshopBuilder_TEMP
         controller.height = 1.4f;
         controller.radius = 0.3f;
         controller.center = new Vector3(0, 0.7f, 0);
-        var inventory = player.AddComponent<PlayerInventory>();
-        var inventorySettings = new SerializedObject(inventory);
-        inventorySettings.FindProperty("bagHeight").intValue = 3;
-        inventorySettings.FindProperty("startingBag").objectReferenceValue =
-            AssetDatabase.LoadAssetAtPath<BagData>("Assets/_Project/Data/Bags/Bag_Starter.asset");
-        inventorySettings.ApplyModifiedPropertiesWithoutUndo();
         var interactor = player.AddComponent<PlayerInteractor>();
         var pickupSettings = new SerializedObject(interactor);
         pickupSettings.FindProperty("showDebugPrompt").boolValue = false;
@@ -153,7 +147,7 @@ public static class ItemWorkshopBuilder_TEMP
         cameraSettings.FindProperty("minZoom").floatValue = 5f;
         cameraSettings.FindProperty("maxZoom").floatValue = 22f;
         cameraSettings.ApplyModifiedPropertiesWithoutUndo();
-        AddInventoryUI(inventory);
+        AddInventoryUI(equipment);
         var body = new GameObject("Player model TEMP").transform;
         body.SetParent(player.transform, false);
         Part(body, "Body", PrimitiveType.Capsule, new Vector3(0, 0.85f, 0), new Vector3(0.5f, 0.5f, 0.5f), green);
@@ -208,7 +202,7 @@ public static class ItemWorkshopBuilder_TEMP
         }
     }
 
-    public static void AddInventoryUI(PlayerInventory inventory)
+    private static void AddInventoryUI(ItemEquipment equipment)
     {
         var canvasObject = new GameObject("Inventory Canvas", typeof(Canvas), typeof(UnityEngine.UI.CanvasScaler), typeof(UnityEngine.UI.GraphicRaycaster));
         var canvas = canvasObject.GetComponent<Canvas>();
@@ -221,18 +215,14 @@ public static class ItemWorkshopBuilder_TEMP
         var panel = (GameObject)PrefabUtility.InstantiatePrefab(prefab, canvasObject.transform);
         foreach (var ui in panel.GetComponentsInChildren<InventoryUI>(true))
         {
-            var settings = new SerializedObject(ui);
-            settings.FindProperty("playerInventory").objectReferenceValue = inventory;
-            settings.ApplyModifiedPropertiesWithoutUndo();
-            PrefabUtility.RecordPrefabInstancePropertyModifications(ui);
             var equipmentUI = ui.GetComponentInChildren<FootwearEquipmentUI>(true);
             if (equipmentUI == null)
-                equipmentUI = FootwearEquipmentUIBuilder_TEMP.Create(ui.transform, inventory.GetComponent<ItemEquipment>(),
+                equipmentUI = FootwearEquipmentUIBuilder_TEMP.Create(ui.transform, equipment,
                     AssetDatabase.LoadAssetAtPath<Font>("Assets/_Project/Prefabs/UI/Art/Fonts/Jua-Regular.ttf"));
             if (equipmentUI != null)
             {
                 var equipmentSettings = new SerializedObject(equipmentUI);
-                equipmentSettings.FindProperty("equipment").objectReferenceValue = inventory.GetComponent<ItemEquipment>();
+                equipmentSettings.FindProperty("equipment").objectReferenceValue = equipment;
                 equipmentSettings.ApplyModifiedPropertiesWithoutUndo();
                 PrefabUtility.RecordPrefabInstancePropertyModifications(equipmentUI);
             }

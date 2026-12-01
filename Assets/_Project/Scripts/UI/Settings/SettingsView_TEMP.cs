@@ -40,6 +40,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     };
 
     private GameObject overlay;
+    [NonSerialized] private bool controlsBuilt;
     private Font font;
     private bool ownsFont;
     private Sprite rounded;
@@ -186,9 +187,16 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
 
     private void EnsureBuilt()
     {
-        if (overlay != null) return;
-        font = ResolveFont();
-        rounded = CreateRoundedSprite();
+        if (controlsBuilt && overlay != null) return;
+        // Runtime button listeners and the switch wrapper don't survive an assembly reload.
+        if (overlay != null)
+        {
+            overlay.SetActive(false);
+            Destroy(overlay);
+        }
+        resolutions.Clear();
+        if (font == null) font = ResolveFont();
+        if (rounded == null) rounded = CreateRoundedSprite();
         overlay = new GameObject("SettingsCanvas_TEMP", typeof(RectTransform), typeof(Canvas),
             typeof(CanvasScaler), typeof(GraphicRaycaster));
         overlay.transform.SetParent(transform, false);
@@ -245,6 +253,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         saveButton.onClick.AddListener(() => SaveRequested?.Invoke());
         closeButton.onClick.AddListener(() => CloseRequested?.Invoke());
         overlay.SetActive(false);
+        controlsBuilt = true;
     }
 
     private void BuildGraphics(Transform page)

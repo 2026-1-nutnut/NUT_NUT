@@ -48,7 +48,7 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
                 { kind: RaidUtilityItemData.UtilityKind.HideBox } box || box.reuseCooldown <= 0f)
             return;
 
-        float remaining = owner.HideBoxCooldownRemaining;
+        float remaining = owner.CooldownRemaining(PlacementId);
         SetCooldownVisible(remaining > 0f);
         if (showingCooldown) cooldownRing.SetProgress(remaining / box.reuseCooldown);
     }

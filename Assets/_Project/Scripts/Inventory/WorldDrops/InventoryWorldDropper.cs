@@ -39,6 +39,7 @@ public sealed class InventoryWorldDropper : MonoBehaviour
             preparedRoot.transform.SetPositionAndRotation(position, rotation);
             preparedStack = preparedRoot.AddComponent<DroppedItemStack>();
             preparedStack.Initialize(prefab, placement.Count, actor, placement.RemainingUses, geometry);
+            preparedStack.Preview.ReadyAt = placement.ReadyAt;
 
             // Object creation can invoke other components. Revalidate the exact
             // placement before the inventory transaction is allowed to commit.

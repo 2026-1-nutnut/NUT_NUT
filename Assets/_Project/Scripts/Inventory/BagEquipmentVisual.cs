@@ -1,6 +1,5 @@
 using UnityEngine;
 
-[RequireComponent(typeof(PlayerInventory))]
 public sealed class BagEquipmentVisual : MonoBehaviour
 {
     [SerializeField] private Transform bagAnchor;
@@ -9,15 +8,22 @@ public sealed class BagEquipmentVisual : MonoBehaviour
 
     private void OnEnable()
     {
-        inventory = GetComponent<PlayerInventory>();
-        inventory.OnBagChanged += Show;
-        Show(inventory.CurrentBag);
+        InventoryProvider.OnCurrentChanged += Bind;
+        Bind(InventoryProvider.Current);
     }
 
     private void OnDisable()
     {
+        InventoryProvider.OnCurrentChanged -= Bind;
+        Bind(null);
+    }
+
+    private void Bind(IInventory current)
+    {
         if (inventory != null) inventory.OnBagChanged -= Show;
-        Clear();
+        inventory = current as PlayerInventory;
+        if (inventory != null) inventory.OnBagChanged += Show;
+        Show(inventory != null ? inventory.CurrentBag : null);
     }
 
     private void Clear()

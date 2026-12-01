@@ -98,7 +98,7 @@ public static class ItemPickupPileChecks_TEMP
             "Assets/_Project/Scenes/Sandbox/Sandbox_Items.unity", "Sandbox_Items must be active.");
         run.interactor = UnityEngine.Object.FindFirstObjectByType<PlayerInteractor>();
         Require(run.interactor != null, "No scene interactor found.");
-        run.inventory = run.interactor.GetComponent<PlayerInventory>();
+        run.inventory = InventoryProvider.Current as PlayerInventory;
         Require(run.inventory != null && ReferenceEquals(InventoryProvider.Current, run.inventory),
             "Fresh scene inventory is not registered; verification will not register it for you.");
         run.character = run.interactor.GetComponent<CharacterController>();

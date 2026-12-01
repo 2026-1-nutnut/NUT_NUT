@@ -190,20 +190,16 @@ public static class BagEquipmentBuilder_TEMP
     private static void ConfigureItemSandbox(BagData[] bags)
     {
         var scene = EditorSceneManager.OpenScene("Assets/_Project/Scenes/Sandbox/Sandbox_Items.unity");
-        var inventory = Object.FindFirstObjectByType<PlayerInventory>();
-        var settings = new SerializedObject(inventory);
-        SetObject(settings, "startingBag", bags[0]);
-        settings.FindProperty("bagHeight").intValue = 3;
-        settings.ApplyModifiedPropertiesWithoutUndo();
-        var anchor = inventory.transform.Find("Bag Anchor");
+        var player = Object.FindFirstObjectByType<PlayerInteractor>();
+        var anchor = player.transform.Find("Bag Anchor");
         if (anchor == null)
         {
             anchor = new GameObject("Bag Anchor").transform;
-            anchor.SetParent(inventory.transform, false);
+            anchor.SetParent(player.transform, false);
         }
         anchor.localPosition = new Vector3(0, 0.49f, -0.30f);
-        var visual = inventory.GetComponent<BagEquipmentVisual>();
-        if (visual == null) visual = inventory.gameObject.AddComponent<BagEquipmentVisual>();
+        var visual = player.GetComponent<BagEquipmentVisual>();
+        if (visual == null) visual = player.gameObject.AddComponent<BagEquipmentVisual>();
         var visualSettings = new SerializedObject(visual);
         SetObject(visualSettings, "bagAnchor", anchor);
         visualSettings.ApplyModifiedPropertiesWithoutUndo();

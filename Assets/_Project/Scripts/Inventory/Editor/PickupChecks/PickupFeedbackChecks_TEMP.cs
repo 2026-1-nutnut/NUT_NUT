@@ -83,7 +83,7 @@ public static class PickupFeedbackChecks_TEMP
             "Assets/_Project/Scenes/Sandbox/Sandbox_Items.unity", "Open Sandbox_Items first.");
         run.actor = UnityEngine.Object.FindFirstObjectByType<PlayerInteractor>();
         Require(run.actor != null, "PlayerInteractor is missing.");
-        run.inventory = run.actor.GetComponent<PlayerInventory>();
+        run.inventory = InventoryProvider.Current as PlayerInventory;
         Require(run.inventory != null && ReferenceEquals(InventoryProvider.Current, run.inventory),
             "The real scene inventory must already be registered.");
         run.hud = run.actor.GetComponent<ItemPickupFeedback>();
