@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-// TEMP: 마을 테스트용 디버그 패널. F1로 열고 닫으며 아이템 추가, 도토리 추가, 하루 단계 넘기기를 한다.
+// TEMP: 마을과 아이템 연습방에서 F1로 여는 디버그 패널.
 // 단계 넘기기: MorningNest → StartRaid("debug") 후 바로 EndRaid(Extracted)로 약탈 후 마을(EveningSort, 다리 위치),
 // 그 밖은 GameManager.Instance.AdvancePhase()(EveningSort에서는 취침 연출 없이 바로 다음 날).
 // 인벤토리는 InventoryProvider.Current(IInventory)로만 접근한다(PlayerInventory/GridInventory 직접 참조 금지).
@@ -47,6 +47,7 @@ public class DebugPanel_TEMP : MonoBehaviour
     private bool rowsBuilt;
     private int shownAcorns = int.MinValue;
     private GameManager subscribedManager;
+    private Text lightingButtonLabel;
 
     // 디버그 패널이 열려 있거나 이번 프레임에 Esc로 닫혔으면 true. 다른 패널은 이때 Esc를 무시한다.
     public static bool BlocksEscape => openCount > 0 || escapeClosedFrame == Time.frameCount;
@@ -69,6 +70,7 @@ public class DebugPanel_TEMP : MonoBehaviour
         }
 
         BuildRows();
+        RefreshLightingLabel();
         SetStatus(InventoryProvider.Current == null ? noInventoryMessage : string.Empty);
         shownAcorns = int.MinValue;
         RefreshAcorns();
@@ -134,29 +136,76 @@ public class DebugPanel_TEMP : MonoBehaviour
     {
         if (closeButton == null) return;
 
+        bool returning = gameObject.scene.path == GameManager.DebugItemRoomScenePath;
         const float width = 248f;
         const float gap = 16f;
-        var button = Instantiate(closeButton, closeButton.transform.parent);
-        button.name = "GoToItemRoomButton";
         var closeRect = (RectTransform)closeButton.transform;
-        var rect = (RectTransform)button.transform;
-        rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
-        rect.anchoredPosition = closeRect.anchoredPosition - Vector2.right * ((closeRect.rect.width + width) * .5f + gap);
-        button.GetComponentInChildren<Text>(true).text = "아이템 방으로 가기";
-        button.onClick = new Button.ButtonClickedEvent();
-        Bind(button, GoToItemRoom);
+        var position = closeRect.anchoredPosition - Vector2.right * ((closeRect.rect.width + width) * .5f + gap);
+        var label = AddActionButton("GoToItemRoomButton", position, width, Travel);
+        label.text = returning ? "마을로 돌아가기" : "아이템 방으로 가기";
+        if (returning && advancePhaseButton != null)
+            advancePhaseButton.gameObject.SetActive(false);
     }
 
-    private void GoToItemRoom()
+    private void Travel()
     {
         if (!isOpen) return;
         var manager = GameManager.Instance;
-        if (manager != null && manager.TryEnterDebugItemRoom())
+        bool returning = gameObject.scene.path == GameManager.DebugItemRoomScenePath;
+        if (manager != null && (returning ? manager.TryReturnFromDebugItemRoom() : manager.TryEnterDebugItemRoom()))
+        {
+            if (returning) DebugLightingPreview_TEMP.RememberItemRoomChoice(gameObject.scene);
             Close();
+        }
         else
-            SetStatus("지금은 아이템 방으로 이동할 수 없어요.");
+            SetStatus(returning ? "지금은 마을로 돌아갈 수 없어요." : "지금은 아이템 방으로 이동할 수 없어요.");
     }
 #endif
+
+    private void AddLightingButton()
+    {
+        if (!DebugLightingPreview_TEMP.IsSupported(gameObject.scene) || closeButton == null ||
+            advancePhaseButton == null || dayPhaseText == null) return;
+
+        // 왼쪽에는 날짜와 단계, 오른쪽에는 조명 전환과 마을 전용 단계 넘기기를 둔다.
+        var phaseRect = dayPhaseText.rectTransform;
+        var advanceRect = (RectTransform)advancePhaseButton.transform;
+        float y = advanceRect.anchoredPosition.y;
+        phaseRect.anchoredPosition = new Vector2(-246f, y);
+        phaseRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 368f);
+        advanceRect.anchoredPosition = new Vector2(316f, y);
+        advanceRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 208f);
+        float x = advancePhaseButton.gameObject.activeSelf ? 82f : 316f;
+        lightingButtonLabel = AddActionButton("ToggleLightingButton", new Vector2(x, y), 208f, ToggleLighting);
+        RefreshLightingLabel();
+    }
+
+    private Text AddActionButton(string objectName, Vector2 position, float width, UnityEngine.Events.UnityAction action)
+    {
+        var button = Instantiate(closeButton, closeButton.transform.parent);
+        button.name = objectName;
+        var rect = (RectTransform)button.transform;
+        rect.anchoredPosition = position;
+        rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+        button.onClick = new Button.ButtonClickedEvent();
+        Bind(button, action);
+        return button.GetComponentInChildren<Text>(true);
+    }
+
+    private void ToggleLighting()
+    {
+        if (!isOpen) return;
+        var scene = gameObject.scene;
+        if (!DebugLightingPreview_TEMP.SetNight(scene, !DebugLightingPreview_TEMP.IsNight(scene)))
+            SetStatus("이 씬의 조명을 전환할 수 없어요.");
+        RefreshLightingLabel();
+    }
+
+    private void RefreshLightingLabel()
+    {
+        if (lightingButtonLabel != null)
+            lightingButtonLabel.text = DebugLightingPreview_TEMP.IsNight(gameObject.scene) ? "낮으로 바꾸기" : "밤으로 바꾸기";
+    }
 
     private void OnEnable()
     {
@@ -168,6 +217,7 @@ public class DebugPanel_TEMP : MonoBehaviour
         // OnEnable 시점에 GameManager가 아직 없었을 수 있어 한 번 더 시도한다.
         SubscribeGameManager();
         RefreshDayPhase();
+        AddLightingButton();
     }
 
     private void OnDisable()

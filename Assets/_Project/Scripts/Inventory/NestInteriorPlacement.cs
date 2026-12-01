@@ -14,7 +14,7 @@ public sealed class NestInteriorPlacement : MonoBehaviour
     private static readonly Color BlockedTint = new(1f, .25f, .20f, .49f);
     private static readonly List<Decoration> SessionDecorations = new();
     private static NestInteriorPlacement current;
-    internal static bool CanStartHere => current != null && current.IsInsidePlacementArea;
+    internal static bool CanStartHere => current != null && current.IsInsidePlacementArea(null);
     [SerializeField] private BoxCollider workshopFloor;
     private readonly List<Decoration> workshopDecorations = new();
     private readonly Dictionary<Decoration, WorldItem> placedItems = new();
@@ -23,12 +23,14 @@ public sealed class NestInteriorPlacement : MonoBehaviour
 
     private sealed class Decoration
     {
+        public string SceneName;
         public WorldItem Prefab;
         public Vector3 LocalPosition;
         public Quaternion LocalRotation;
         public Bounds Bounds;
         public Vector3 Scale;
         public int RemainingUses = -1;
+        public double ReadyAt;
     }
 
     private NestRoomController room;
@@ -57,22 +59,30 @@ public sealed class NestInteriorPlacement : MonoBehaviour
     private int quarterTurns;
     private string failure;
 
-    private List<Decoration> Decorations => workshopFloor != null || raidPlacement ? workshopDecorations : SessionDecorations;
+    private const string StarryPaintingId = "picture_frame_4";
+    internal static bool HasStarryPainting => SessionDecorations.Exists(d => d.Prefab.Item.id == StarryPaintingId);
 
-    private bool IsInsidePlacementArea
+    private List<Decoration> StorageFor(Decoration decoration)
     {
-        get
-        {
-            if (raidPlacement)
-                return workshopPlayer != null && RaidUtilityItems.Current?.GetOccupiedBox(workshopPlayer) == null &&
-                       workshopPlayer.Machine?.Current is not (PlayerCapturedState or PlayerDoorHangState);
-            if (workshopFloor == null) return room != null && room.IsInsideNest;
-            if (workshopPlayer == null) return false;
-            Vector3 feet = workshopPlayer.FeetPosition;
-            Bounds bounds = workshopFloor.bounds;
-            return feet.y >= bounds.max.y - .1f && feet.y <= bounds.max.y + 2f &&
-                   bounds.Contains(new Vector3(feet.x, bounds.center.y, feet.z));
-        }
+        if (!raidPlacement && workshopFloor == null) return SessionDecorations;
+        if ((decoration.SceneName is "01_Nest" or "Sandbox_Items") && decoration.Prefab.Item.id == StarryPaintingId)
+            return SessionDecorations;
+        return workshopDecorations;
+    }
+    private bool UsesSceneFloor(ItemData item) => raidPlacement || (workshopFloor != null &&
+        item is RaidUtilityItemData { kind: RaidUtilityItemData.UtilityKind.HideBox });
+
+    private bool IsInsidePlacementArea(ItemData item)
+    {
+        if (UsesSceneFloor(item))
+            return workshopPlayer != null && RaidUtilityItems.Current?.GetOccupiedBox(workshopPlayer) == null &&
+                   workshopPlayer.Machine?.Current is not (PlayerCapturedState or PlayerDoorHangState);
+        if (workshopFloor == null) return room != null && room.IsInsideNest;
+        if (workshopPlayer == null) return false;
+        Vector3 feet = workshopPlayer.FeetPosition;
+        Bounds bounds = workshopFloor.bounds;
+        return feet.y >= bounds.max.y - .1f && feet.y <= bounds.max.y + 2f &&
+               bounds.Contains(new Vector3(feet.x, bounds.center.y, feet.z));
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -94,7 +104,7 @@ public sealed class NestInteriorPlacement : MonoBehaviour
         root.AddComponent<NestInteriorPlacement>().raidPlacement = raid;
     }
 
-    private void Awake() => current = this;
+    private void OnEnable() => current = this;
 
     private void Start()
     {
@@ -122,15 +132,16 @@ public sealed class NestInteriorPlacement : MonoBehaviour
                 }
         }
 
-        foreach (var decoration in Decorations)
-            placedItems.Add(decoration, Spawn(decoration, true));
+        foreach (var decoration in SessionDecorations)
+            if (decoration.SceneName == gameObject.scene.name)
+                placedItems.Add(decoration, Spawn(decoration, true));
 
         if (interactor != null) interactor.OnPickedUp += HandleDecorationPickup;
     }
 
     internal static string StartPlacement(PlayerInventory inventory, InventoryPlacement placement, WorldItem prefab)
     {
-        if (!CanStartHere)
+        if (current == null || !current.IsInsidePlacementArea(placement.Item))
             return "지금은 인테리어를 배치할 수 없어요.";
         return current.Begin(inventory, placement, prefab);
     }
@@ -139,7 +150,7 @@ public sealed class NestInteriorPlacement : MonoBehaviour
     {
         if (ghost != null || TownInputLock.IsLocked || SettingsController.IsOpen)
             return "다른 상호작용을 끝낸 뒤 다시 시도해 주세요.";
-        if ((!raidPlacement && floor == null) || viewCamera == null || inventoryToggle == null || itemPrefab == null ||
+        if ((!UsesSceneFloor(placement.Item) && floor == null) || viewCamera == null || inventoryToggle == null || itemPrefab == null ||
             itemPrefab.Item != placement.Item || placement.Count != 1 || bag == null ||
             !ReferenceEquals(InventoryProvider.Current, bag) || !bag.CanDiscardPlacement(placement.Id))
             return "지금은 배치할 수 없어요.";
@@ -239,7 +250,7 @@ public sealed class NestInteriorPlacement : MonoBehaviour
         var keyboard = Keyboard.current;
         if (keyboard?.escapeKey.wasPressedThisFrame == true || KeyboardBindings.Pressed(KeyboardAction.Inventory) ||
             TownInputLock.IsLocked || SettingsController.IsOpen || DebugPanel_TEMP.BlocksEscape ||
-            !IsInsidePlacementArea || inventoryToggle.IsInventoryPanelVisible)
+            !IsInsidePlacementArea(source.Item) || inventoryToggle.IsInventoryPanelVisible)
         {
             Cancel();
             return;
@@ -263,7 +274,8 @@ public sealed class NestInteriorPlacement : MonoBehaviour
         canPlace = false;
         bool hasSurface;
         RaycastHit hit;
-        if (raidPlacement)
+        bool sceneFloor = UsesSceneFloor(source.Item);
+        if (sceneFloor)
         {
             hasSurface = Physics.Raycast(ray, out hit, 80f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             floor = hasSurface ? hit.collider : null;
@@ -272,11 +284,11 @@ public sealed class NestInteriorPlacement : MonoBehaviour
         {
             hasSurface = floor.Raycast(ray, out hit, 80f);
         }
-        bool floorHit = hasSurface && hit.normal.y >= .75f && (!raidPlacement || hit.collider.GetComponentInParent<WorldItem>() == null);
+        bool floorHit = hasSurface && hit.normal.y >= .75f && (!sceneFloor || hit.collider.GetComponentInParent<WorldItem>() == null);
         Vector3 aim = hit.point;
         if (!floorHit)
         {
-            var groundPlane = new Plane(Vector3.up, raidPlacement ? workshopPlayer.FeetPosition : nest.position);
+            var groundPlane = new Plane(Vector3.up, sceneFloor ? workshopPlayer.FeetPosition : nest.position);
             if (!groundPlane.Raycast(ray, out var distance) || distance > 80f)
             {
                 ApplyPreviewAppearance(false);
@@ -304,7 +316,7 @@ public sealed class NestInteriorPlacement : MonoBehaviour
 
     private bool TryGetFloor(Vector3 point, out RaycastHit hit)
     {
-        if (raidPlacement)
+        if (UsesSceneFloor(source.Item))
         {
             var supportRay = new Ray(point + Vector3.up * .14f, Vector3.down);
             return Physics.Raycast(supportRay, out hit, .26f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
@@ -331,7 +343,7 @@ public sealed class NestInteriorPlacement : MonoBehaviour
         for (int i = 0; i < count; i++)
         {
             var hit = overlaps[i];
-            if ((raidPlacement && !hit.isTrigger || hit == floor) && !Physics.ComputePenetration(clearanceProbe, position, rotation,
+            if ((UsesSceneFloor(source.Item) && !hit.isTrigger || hit == floor) && !Physics.ComputePenetration(clearanceProbe, position, rotation,
                     hit, hit.transform.position, hit.transform.rotation, out _, out _)) continue;
             if (!hit.isTrigger || hit.GetComponentInParent<WorldItem>() != null) return false;
             var station = hit.GetComponentInParent<TownInteractable>();
@@ -375,12 +387,14 @@ public sealed class NestInteriorPlacement : MonoBehaviour
 
         var decoration = new Decoration
         {
+            SceneName = gameObject.scene.name,
             Prefab = prefab,
             LocalPosition = nest.InverseTransformPoint(ghost.position),
             LocalRotation = Quaternion.Inverse(nest.rotation) * ghost.rotation,
             Bounds = modelBounds,
             Scale = modelScale,
-            RemainingUses = source.RemainingUses
+            RemainingUses = source.RemainingUses,
+            ReadyAt = source.ReadyAt
         };
         var result = Spawn(decoration, false);
         try
@@ -404,9 +418,10 @@ public sealed class NestInteriorPlacement : MonoBehaviour
             }
         }
 
-        Decorations.Add(decoration);
+        StorageFor(decoration).Add(decoration);
         placedItems.Add(decoration, result);
         result.gameObject.SetActive(true);
+        RefreshTownSky(decoration);
         Physics.SyncTransforms();
         Cancel();
     }
@@ -416,19 +431,27 @@ public sealed class NestInteriorPlacement : MonoBehaviour
         var instance = Instantiate(decoration.Prefab, nest, false);
         instance.gameObject.SetActive(false);
         instance.RemainingUses = decoration.RemainingUses;
+        instance.ReadyAt = decoration.ReadyAt;
+        instance.IsPlacedHideBox = instance.Item is RaidUtilityItemData { kind: RaidUtilityItemData.UtilityKind.HideBox };
         if (gameObject.scene.path == RaidUtilityItems.PracticeScenePath && instance.Item.id == "jack_in_the_box")
             instance.CanBePickedUp = false;
         instance.name = decoration.Prefab.Item.displayName;
         instance.transform.SetLocalPositionAndRotation(decoration.LocalPosition, decoration.LocalRotation);
-        var volume = instance.gameObject.AddComponent<BoxCollider>();
         instance.transform.localScale = Vector3.one;
         var parentScale = instance.transform.lossyScale;
         var scale = decoration.Scale;
         instance.transform.localScale = new Vector3(scale.x / parentScale.x, scale.y / parentScale.y, scale.z / parentScale.z);
-        var inverseScale = new Vector3(1f / scale.x, 1f / scale.y, 1f / scale.z);
-        volume.center = Vector3.Scale(decoration.Bounds.center, inverseScale);
-        volume.size = Vector3.Scale(decoration.Bounds.size, inverseScale);
+        if (!instance.IsPlacedHideBox)
+        {
+            var volume = instance.gameObject.AddComponent<BoxCollider>();
+            var inverseScale = new Vector3(1f / scale.x, 1f / scale.y, 1f / scale.z);
+            volume.center = Vector3.Scale(decoration.Bounds.center, inverseScale);
+            volume.size = Vector3.Scale(decoration.Bounds.size, inverseScale);
+        }
         PlacedInteriorItem.Configure(instance, raidPlacement);
+        if (workshopFloor != null && (gameObject.scene.name is "01_Nest" or "Sandbox_Items") &&
+            instance.Item.id == StarryPaintingId)
+            instance.gameObject.AddComponent<NestStarryNightPainting>();
         instance.gameObject.SetActive(visible);
         return instance;
     }
@@ -452,7 +475,14 @@ public sealed class NestInteriorPlacement : MonoBehaviour
             }
         if (recovered == null) return;
         placedItems.Remove(recovered);
-        Decorations.Remove(recovered);
+        StorageFor(recovered).Remove(recovered);
+        RefreshTownSky(recovered);
+    }
+
+    private void RefreshTownSky(Decoration decoration)
+    {
+        if (decoration.SceneName == GameManager.DefaultSettlementSceneName && decoration.Prefab.Item.id == StarryPaintingId)
+            FindFirstObjectByType<TownLighting>()?.RefreshSky();
     }
 
     private void Cancel()
@@ -465,6 +495,8 @@ public sealed class NestInteriorPlacement : MonoBehaviour
         foreach (var material in previewMaterials.Values) Destroy(material);
         previewMaterials.Clear();
         ghost = null;
+        source = default;
+        if (workshopFloor != null) floor = workshopFloor;
         canPlace = false;
         if (inventory != null && inventoryToggle != null) inventoryToggle.SetWorkshopPlacementOpen(false);
         inventory = null;

@@ -17,14 +17,14 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     private const int CustomPreset = 3;
     private const int ExitTabIndex = 3;
 
-    private static readonly Color Paper = new Color32(255, 248, 226, 255);
-    private static readonly Color Ink = new Color32(30, 48, 35, 255);
-    private static readonly Color Leaf = new Color32(42, 86, 65, 255);
-    private static readonly Color Mint = new Color32(224, 236, 212, 255);
-    private static readonly Color RowA = new Color32(251, 242, 216, 255);
-    private static readonly Color RowB = new Color32(244, 239, 214, 255);
-    private static readonly Color Track = new Color32(196, 209, 177, 255);
-    private static readonly Color Edge = new Color32(174, 145, 97, 255);
+    private static readonly Color Paper = GamePanelStyle.Cream;
+    private static readonly Color Ink = GamePanelStyle.Ink;
+    private static readonly Color Leather = GamePanelStyle.Leather;
+    private static readonly Color Tan = GamePanelStyle.Tan;
+    private static readonly Color RowA = new Color32(250, 234, 211, 255);
+    private static readonly Color RowB = new Color32(238, 213, 183, 255);
+    private static readonly Color Track = new Color32(188, 147, 117, 255);
+    private static readonly Color Edge = GamePanelStyle.Walnut;
 
     private static readonly FullScreenMode[] ScreenModes =
     {
@@ -40,10 +40,9 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     };
 
     private GameObject overlay;
+    [NonSerialized] private bool controlsBuilt;
     private Font font;
-    private bool ownsFont;
     private Sprite rounded;
-    private Texture2D roundedTexture;
     private RectTransform[] pages;
     private Button[] tabs;
     private Text[] tabLabels;
@@ -105,13 +104,6 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
 
     private void OnDisable() => Hide();
 
-    private void OnDestroy()
-    {
-        if (ownsFont && font != null) Destroy(font);
-        if (rounded != null) Destroy(rounded);
-        if (roundedTexture != null) Destroy(roundedTexture);
-    }
-
     public void Refresh(float master, float bgm, float sfx, float sensitivity, FullScreenMode mode, Vector2Int resolution)
     {
         EnsureBuilt();
@@ -155,7 +147,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
             bool waiting = capturing == action;
             keyLabels[i].text = waiting ? "키 입력 대기" : bindings.Label(action);
             keyLabels[i].color = waiting ? Paper : Ink;
-            keyButtons[i].targetGraphic.color = waiting ? Leaf : Mint;
+            keyButtons[i].targetGraphic.color = waiting ? Leather : Tan;
         }
     }
 
@@ -186,9 +178,16 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
 
     private void EnsureBuilt()
     {
-        if (overlay != null) return;
-        font = ResolveFont();
-        rounded = CreateRoundedSprite();
+        if (controlsBuilt && overlay != null) return;
+        // Runtime button listeners and the switch wrapper don't survive an assembly reload.
+        if (overlay != null)
+        {
+            overlay.SetActive(false);
+            Destroy(overlay);
+        }
+        resolutions.Clear();
+        if (font == null) font = GamePanelStyle.Current.Body;
+        rounded = GamePanelStyle.Current.Surface;
         overlay = new GameObject("SettingsCanvas_TEMP", typeof(RectTransform), typeof(Canvas),
             typeof(CanvasScaler), typeof(GraphicRaycaster));
         overlay.transform.SetParent(transform, false);
@@ -203,7 +202,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
 
         var shade = Rect("Shade_TEMP", overlay.transform, 0f, 0f, 0f, 0f);
         Stretch(shade);
-        Surface(shade, new Color(0.045f, 0.085f, 0.06f, 0.73f), false).raycastTarget = true;
+        Surface(shade, new Color(0.12f, 0.08f, 0.06f, 0.62f), false).raycastTarget = true;
 
         var edge = Rect("SettingsPanel_TEMP", shade, 0f, 0f, CardWidth, CardHeight);
         edge.anchorMin = edge.anchorMax = edge.pivot = Vector2.one * 0.5f;
@@ -211,7 +210,10 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         Surface(edge, Edge);
         var card = Rect("Paper", edge, 2f, 2f, CardWidth - 4f, CardHeight - 4f);
         Surface(card, Paper);
-        Label("Title", card, "환경설정", 36, 31, 22, 420, 52).fontStyle = FontStyle.Bold;
+        Surface(Rect("Header", card, 12f, 10f, CardWidth - 28f, 65f), GamePanelStyle.Walnut);
+        var title = Label("Title", card, "환경설정", 34, 32, 15, 420, 54);
+        title.font = GamePanelStyle.Current.Heading;
+        title.color = Paper;
 
         string[] tabNames = { "Graphics", "Sound", "Controls", "Exit" };
         string[] tabCaptions = { "그래픽", "사운드", "조작", "타이틀로 돌아가기" };
@@ -223,7 +225,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
             int pageIndex = index;
             float tabWidth = index == ExitTabIndex ? 216f : 178f;
             tabs[index] = ButtonAt(card, tabNames[index] + " Tab", tabCaptions[index], 32f + index * 190f,
-                85f, tabWidth, 44f, Mint, Ink, out tabLabels[index]);
+                85f, tabWidth, 44f, Tan, Ink, out tabLabels[index]);
             tabs[index].onClick.AddListener(() => SelectTab(pageIndex));
             pages[index] = Rect(tabNames[index] + " Page", card, 32f, 149f, ContentWidth, 423f);
         }
@@ -236,15 +238,17 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         SelectTab(0);
         actionStatus = Label("Actions Status", card, "", 18, 32f, 570f, ContentWidth, 34f);
         Surface(Rect("Footer Rule", card, 32f, 610f, ContentWidth, 2f), Edge, false);
-        var reset = ButtonAt(card, "Reset", "기본값", 32f, 636f, 140f, 46f, Mint, Ink, out _);
-        applyButton = ButtonAt(card, "Apply", "적용", 428f, 636f, 136f, 46f, Mint, Ink, out _);
-        saveButton = ButtonAt(card, "Save", "저장", 580f, 636f, 136f, 46f, Leaf, Paper, out _);
-        closeButton = ButtonAt(card, "Close", "닫기", 732f, 636f, 136f, 46f, RowB, Ink, out _);
+        var reset = ButtonAt(card, "Reset", "기본값", 32f, 636f, 140f, 46f, Tan, Ink, out _);
+        applyButton = ButtonAt(card, "Apply", "적용", 580f, 636f, 136f, 46f, Tan, Ink, out _);
+        saveButton = ButtonAt(card, "Save", "저장", 732f, 636f, 136f, 46f, Leather, Paper, out _);
+        closeButton = ButtonAt(card, "Close", "닫기", 829f, 14f, 58f, 58f, RowB, Ink, out _);
+        GamePanelStyle.Current.SetCloseIcon(closeButton);
         reset.onClick.AddListener(() => ResetRequested?.Invoke());
         applyButton.onClick.AddListener(() => ApplyRequested?.Invoke());
         saveButton.onClick.AddListener(() => SaveRequested?.Invoke());
         closeButton.onClick.AddListener(() => CloseRequested?.Invoke());
         overlay.SetActive(false);
+        controlsBuilt = true;
     }
 
     private void BuildGraphics(Transform page)
@@ -308,7 +312,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
             Surface(row, rowIndex % 2 == 0 ? RowA : RowB);
             Label(action + " Label", row, KeyboardCaptions[i], 19, 13f, 0f, 226f, rowHeight - 3f);
             keyButtons[i] = ButtonAt(row, action + " Key", "", columnWidth - 167f, 2f, 159f,
-                rowHeight - 7f, Mint, Ink, out keyLabels[i]);
+                rowHeight - 7f, Tan, Ink, out keyLabels[i]);
             keyButtons[i].onClick.AddListener(() => KeyBindingRequested?.Invoke(action));
         }
     }
@@ -319,9 +323,9 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         const float buttonHeight = 58f;
         const float buttonX = (ContentWidth - buttonWidth) / 2f;
         returnToTitleButton = ButtonAt(page, "ReturnToTitle", "타이틀로 돌아가기", buttonX, 56f,
-            buttonWidth, buttonHeight, Leaf, Paper, out _);
+            buttonWidth, buttonHeight, Leather, Paper, out _);
         var quitButton = ButtonAt(page, "QuitGame", "게임 종료하기", buttonX, 132f,
-            buttonWidth, buttonHeight, Mint, Ink, out _);
+            buttonWidth, buttonHeight, Tan, Ink, out _);
         returnToTitleButton.gameObject.name = "ReturnToTitle";
         quitButton.gameObject.name = "QuitGame";
         returnToTitleButton.onClick.AddListener(() => ReturnToTitleRequested?.Invoke());
@@ -336,7 +340,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         {
             bool selected = page == index;
             pages[page].gameObject.SetActive(selected);
-            ((Image)tabs[page].targetGraphic).color = selected ? Leaf : Mint;
+            ((Image)tabs[page].targetGraphic).color = selected ? Leather : Tan;
             tabLabels[page].color = selected ? Paper : Ink;
         }
     }
@@ -371,7 +375,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         Surface(rail, Track);
         var fill = Rect("Fill", rail, 0f, 0f, 0f, 0f);
         Stretch(fill);
-        Surface(fill, Leaf);
+        Surface(fill, Leather);
         var handleArea = Rect("Handle Area", root, 0f, 0f, 0f, 0f);
         Stretch(handleArea);
         handleArea.offsetMin = new Vector2(10f, 0f);
@@ -379,7 +383,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         var handle = Rect("Handle", handleArea, 0f, 0f, 24f, 24f);
         handle.anchorMin = handle.anchorMax = handle.pivot = Vector2.one * 0.5f;
         handle.anchoredPosition = Vector2.zero;
-        var handleImage = Surface(handle, Leaf);
+        var handleImage = Surface(handle, Leather);
         var slider = root.gameObject.AddComponent<Slider>();
         slider.minValue = min;
         slider.maxValue = max;
@@ -460,8 +464,8 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         toggle.targetGraphic = itemBackground;
         toggle.graphic = check;
         var colors = toggle.colors;
-        colors.highlightedColor = Mint;
-        colors.selectedColor = Mint;
+        colors.highlightedColor = Tan;
+        colors.selectedColor = Tan;
         toggle.colors = colors;
 
         var scroll = template.gameObject.AddComponent<ScrollRect>();
@@ -523,34 +527,6 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         return image;
     }
 
-    private Sprite CreateRoundedSprite()
-    {
-        const int size = 40;
-        const int radius = 12;
-        const float center = (size - 1) * 0.5f;
-        var pixels = new Color32[size * size];
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                float edgeX = Mathf.Max(0f, Mathf.Abs(x - center) - (center - radius));
-                float edgeY = Mathf.Max(0f, Mathf.Abs(y - center) - (center - radius));
-                float alpha = Mathf.Clamp01(radius + .5f - Mathf.Sqrt(edgeX * edgeX + edgeY * edgeY));
-                pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(alpha * 255f));
-            }
-        }
-        roundedTexture = new Texture2D(size, size, TextureFormat.RGBA32, false)
-        {
-            name = "Settings Rounded Surface",
-            wrapMode = TextureWrapMode.Clamp,
-            filterMode = FilterMode.Bilinear
-        };
-        roundedTexture.SetPixels32(pixels);
-        roundedTexture.Apply(false, true);
-        return Sprite.Create(roundedTexture, new UnityEngine.Rect(0f, 0f, size, size), Vector2.one * .5f, 100f, 0,
-            SpriteMeshType.FullRect, Vector4.one * (radius + 1));
-    }
-
     private void UpdateResolutionOptions()
     {
         resolutions.Sort((left, right) =>
@@ -575,26 +551,6 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
 
     private static string Percent(float value) => $"{Mathf.RoundToInt(value * 100f)}%";
     private static string Multiplier(float value) => $"{value:F2}배";
-
-    private Font ResolveFont()
-    {
-        var style = Resources.Load<PickupFeedbackStyle>("NutNutPickupFeedbackStyle");
-        if (style != null && HasKorean(style.Font)) return style.Font;
-        var fallback = Font.CreateDynamicFontFromOSFont(new[]
-        {
-            "Malgun Gothic", "맑은 고딕", "Noto Sans CJK KR", "Apple SD Gothic Neo", "Arial Unicode MS"
-        }, 22);
-        if (HasKorean(fallback))
-        {
-            ownsFont = true;
-            return fallback;
-        }
-        if (fallback != null) Destroy(fallback);
-        return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-    }
-
-    private static bool HasKorean(Font candidate) =>
-        candidate != null && candidate.HasCharacter('설') && candidate.HasCharacter('정') && candidate.HasCharacter('효');
 
     private static RectTransform Rect(string name, Transform parent, float x, float y, float width, float height)
     {
@@ -637,7 +593,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
 
         public void Paint(bool enabled)
         {
-            track.color = enabled ? Leaf : Track;
+            track.color = enabled ? Leather : Track;
             knob.anchoredPosition = new Vector2(enabled ? 42f : 4f, -3f);
             value.text = enabled ? "켜짐" : "꺼짐";
         }

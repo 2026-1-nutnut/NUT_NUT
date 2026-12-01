@@ -24,12 +24,21 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
+    - _MilkyWay:
+        m_Texture: {fileID: 2800000, guid: 41bcc6a901ce405983b40ba111b0b997, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MoonSurface:
+        m_Texture: {fileID: 2800000, guid: 896c96e7e3d428b47bfecc3f608093fe, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _StarField:
         m_Texture: {fileID: 2800000, guid: 92036c40f89c4b5e95cd69c470bc56b6, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _MilkyWayIntensity: 1
     - _NightStars: 1
     - _StarRadiance: 1.8
     m_Colors:

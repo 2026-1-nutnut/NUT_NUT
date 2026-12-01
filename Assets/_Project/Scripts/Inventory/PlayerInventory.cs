@@ -14,18 +14,14 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
     private GridInventory inventory;
     private BagData currentBag;
     private InventoryPlacement? equippedBagPlacement;
-    private double hideBoxReadyAt;
     private readonly long[] quickSlotPlacements = new long[QuickSlotCount];
     private int quickSlot = -1;
     private InventoryPlacement? equippedShoe;
 
     internal bool IsSessionInventory => sessionInventory;
-    internal float HideBoxCooldownRemaining => Mathf.Max(0f, (float)(hideBoxReadyAt - Time.timeAsDouble));
     internal int SelectedQuickSlot => quickSlot;
     internal ItemData EquippedFootwear => equippedShoe?.Item;
     internal event Action OnFootwearChanged;
-
-    internal void StartHideBoxCooldown(float seconds) => hideBoxReadyAt = Time.timeAsDouble + seconds;
 
     internal void SelectQuickSlot(int slot)
     {
@@ -56,6 +52,15 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
 
     internal void ClearQuickSlot(int slot) => quickSlotPlacements[slot] = 0;
 
+    private void AssignPickedUpUtility(InventoryPlacement placement)
+    {
+        if (!(placement.Item is RaidUtilityItemData) || Array.IndexOf(quickSlotPlacements, placement.Id) >= 0)
+            return;
+
+        int slot = Array.IndexOf(quickSlotPlacements, 0L);
+        if (slot >= 0) quickSlotPlacements[slot] = placement.Id;
+    }
+
     private void RemoveMissingQuickSlots()
     {
         for (int i = 0; i < quickSlotPlacements.Length; i++)
@@ -76,6 +81,7 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
                 inventory = new GridInventory(BagData.ColumnCount,
                     startingBag != null ? startingBag.height : UnequippedBagHeight, practiceInventory);
                 inventory.OnInventoryChanged += RemoveMissingQuickSlots;
+                inventory.ItemAdded += AssignPickedUpUtility;
                 if (startingBag != null && startingBag.item != null)
                     equippedBagPlacement = new InventoryPlacement(0, startingBag.item, Vector2Int.zero, startingBag.item.iconSize);
             }
@@ -239,8 +245,7 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
         else
         {
 #if UNITY_EDITOR
-            // The item room uses a local bag while the town's bag stays in Services.
-            if ((practiceInventory || gameObject.scene.path == GameManager.DebugItemRoomScenePath) &&
+            if (practiceInventory &&
                 InventoryProvider.Current is PlayerInventory { IsSessionInventory: true } session)
                 InventoryProvider.Unregister(session);
 #endif
@@ -258,8 +263,11 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
 
     private void RegisterSessionInventory(Scene scene)
     {
-        // Build scenes use one shared model; sandbox scenes provide their own fixtures.
-        if (scene.IsValid() && scene.isLoaded && scene.buildIndex >= 0 && !InventoryProvider.HasInventory)
+        bool usesSession = scene.buildIndex >= 0;
+#if UNITY_EDITOR
+        usesSession |= scene.path == GameManager.DebugItemRoomScenePath;
+#endif
+        if (scene.IsValid() && scene.isLoaded && usesSession && !InventoryProvider.HasInventory)
             InventoryProvider.Register(this);
     }
 
@@ -277,8 +285,8 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
 
     public bool CanAdd(ItemData item) => Inventory.CanAdd(item);
     public bool TryAdd(ItemData item) => Inventory.TryAdd(item);
-    internal bool TryAdd(ItemData item, int remainingUses, Vector3? worldSize = null) =>
-        Inventory.TryAdd(item, remainingUses, worldSize);
+    internal bool TryAdd(ItemData item, int remainingUses, Vector3? worldSize = null, double readyAt = 0) =>
+        Inventory.TryAdd(item, remainingUses, worldSize, readyAt);
     public bool Remove(ItemData item) => Inventory.Remove(item);
 
     public bool TryGetPlacement(long placementId, out InventoryPlacement placement) =>
@@ -289,7 +297,6 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
 
     public bool TryDiscardPlacement(long placementId, out InventoryPlacement removed) =>
         Inventory.TryRemovePlacement(placementId, BagWidth, BagHeight, out removed);
-    internal bool TrySpendUse(long id) => Inventory.TrySpendUse(id);
 
     public bool CanMove(long placementId, Vector2Int position, bool rotated) => Inventory.CanMove(placementId, position, rotated);
     public bool TryMove(long placementId, Vector2Int position, bool rotated) => Inventory.TryMove(placementId, position, rotated);
