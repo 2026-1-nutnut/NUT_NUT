@@ -14,7 +14,6 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     private const float RowHeight = 47f;
     private const float ControlX = 299f;
     private const float ControlWidth = 519f;
-    private const int CustomPreset = 3;
     private const int ExitTabIndex = 3;
 
     private static readonly Color Paper = GamePanelStyle.Cream;
@@ -41,7 +40,8 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
 
     private GameObject overlay;
     [NonSerialized] private bool controlsBuilt;
-    private Font font;
+    private Font mediumFont;
+    private Font semiboldFont;
     private Sprite rounded;
     private RectTransform[] pages;
     private Button[] tabs;
@@ -58,9 +58,11 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     private Text sfxValue;
     private Text alertValue;
     private Text sensitivityValue;
-    private Dropdown screenModeDropdown;
-    private Dropdown resolutionDropdown;
-    private Dropdown graphicsPresetDropdown;
+    private Button[] screenModeButtons;
+    private Button[] graphicsPresetButtons;
+    private Text graphicsPresetLabel;
+    private Text resolutionLabel;
+    private int resolutionIndex;
     private SettingsSwitch muteSwitch;
     private readonly Text[] keyLabels = new Text[KeyboardBindings.ActionCount];
     private readonly Button[] keyButtons = new Button[KeyboardBindings.ActionCount];
@@ -69,10 +71,9 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     private Button closeButton;
     private Button returnToTitleButton;
     private Text actionStatus;
-    private Button googleButton, logoutButton;
+    private Button googleButton, logoutButton, gameSaveButton, gameLoadButton;
     private Text cloudStatus;
     private GameSaveSync cloud;
-    private int shownGraphicsPreset;
     private readonly List<Vector2Int> resolutions = new List<Vector2Int>();
 
     public event Action<float> MasterVolumeChanged;
@@ -118,10 +119,11 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     {
         if (cloud == null || googleButton == null) return;
         googleButton.interactable = cloud.CanCancelSignIn || !cloud.Busy;
+        gameSaveButton.interactable = gameLoadButton.interactable = !cloud.Busy;
         logoutButton.gameObject.SetActive(cloud.AccountSlot);
         logoutButton.interactable = !cloud.Busy;
         cloudStatus.text = cloud.CanCancelSignIn ? "Google 버튼을 다시 눌러 로그인 취소" :
-            cloud.Status ?? (cloud.Linked ? "Google Drive 동기화" : "Google로 로그인");
+            cloud.Status ?? (cloud.Linked ? "Google Drive 세이브" : "기기 세이브 · Google로 로그인");
     }
 
     public void Refresh(float master, float bgm, float sfx, float sensitivity, FullScreenMode mode, Vector2Int resolution)
@@ -133,22 +135,21 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         ShowSlider(sensitivitySlider, sensitivityValue, sensitivity, Multiplier);
 
         int modeIndex = mode == FullScreenMode.MaximizedWindow ? 1 : Array.IndexOf(ScreenModes, mode);
-        screenModeDropdown.SetValueWithoutNotify(modeIndex >= 0 ? modeIndex : 2);
-        var current = CurrentResolution();
-        if (!resolutions.Contains(current))
+        ShowSelected(screenModeButtons, modeIndex);
+        if (!resolutions.Contains(resolution))
         {
-            resolutions.Add(current);
-            UpdateResolutionOptions();
+            resolutions.Add(resolution);
+            SortResolutions();
         }
-        var resolutionIndex = resolutions.IndexOf(resolution);
-        resolutionDropdown.SetValueWithoutNotify(resolutionIndex >= 0 ? resolutionIndex : resolutions.IndexOf(current));
+        resolutionIndex = resolutions.IndexOf(resolution);
+        resolutionLabel.text = $"{resolution.x} × {resolution.y}";
     }
 
     public void RefreshGraphics(int preset)
     {
         EnsureBuilt();
-        shownGraphicsPreset = Mathf.Clamp(preset, 0, CustomPreset);
-        graphicsPresetDropdown.SetValueWithoutNotify(shownGraphicsPreset);
+        ShowSelected(graphicsPresetButtons, preset);
+        graphicsPresetLabel.text = preset < graphicsPresetButtons.Length ? "그래픽 품질" : "그래픽 품질 (사용자 지정)";
     }
 
     public void RefreshSound(bool muted, float alertVolume)
@@ -206,7 +207,8 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
             Destroy(overlay);
         }
         resolutions.Clear();
-        if (font == null) font = GamePanelStyle.Current.Body;
+        mediumFont = Resources.Load<Font>("Paperlogy-5Medium");
+        semiboldFont = GamePanelStyle.Current.Body;
         rounded = GamePanelStyle.Current.Surface;
         overlay = new GameObject("SettingsCanvas_TEMP", typeof(RectTransform), typeof(Canvas),
             typeof(CanvasScaler), typeof(GraphicRaycaster));
@@ -231,14 +233,23 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         var card = Rect("Paper", edge, 2f, 2f, CardWidth - 4f, CardHeight - 4f);
         Surface(card, Paper);
         Surface(Rect("Header", card, 12f, 10f, CardWidth - 28f, 65f), GamePanelStyle.Walnut);
-        var title = Label("Title", card, "환경설정", 34, 32, 15, 420, 54);
-        title.font = GamePanelStyle.Current.Heading;
+        var title = Label("Title", card, "환경설정", 34, 32, 15, 150, 54);
+        title.font = semiboldFont;
         title.color = Paper;
         cloud = GetComponent<GameSaveSync>();
-        cloudStatus = Label("Cloud save status", card, "", 17, 225, 18, 440, 48, TextAnchor.MiddleRight);
+        cloudStatus = Label("Cloud save status", card, "", 17, 186, 16, 303, 53, TextAnchor.MiddleRight);
+        cloudStatus.resizeTextForBestFit = true;
+        cloudStatus.resizeTextMinSize = 13;
+        cloudStatus.resizeTextMaxSize = 17;
+        cloudStatus.verticalOverflow = VerticalWrapMode.Truncate;
         cloudStatus.color = Paper;
-        logoutButton = ButtonAt(card, "Sign out", "로그아웃", 676, 22, 85, 40, Tan, Ink, out var logoutLabel);
+        logoutButton = ButtonAt(card, "Sign out", "로그아웃", 499, 22, 80, 40, Tan, Ink, out var logoutLabel);
         logoutLabel.fontSize = 17;
+        gameLoadButton = ButtonAt(card, "Load Game", "불러오기", 587, 22, 84, 40, Tan, Ink, out var loadLabel);
+        gameSaveButton = ButtonAt(card, "Save Game", "게임 저장", 679, 22, 85, 40, Tan, Ink, out var saveLabel);
+        loadLabel.fontSize = saveLabel.fontSize = 17;
+        gameLoadButton.onClick.AddListener(() => cloud?.LoadGame());
+        gameSaveButton.onClick.AddListener(() => cloud?.SaveGame());
         var google = Rect("Google Sign In", card, 772, 20, 46, 46);
         var icon = google.gameObject.AddComponent<Image>();
         icon.sprite = Resources.Load<Sprite>("GoogleSignIn");
@@ -274,7 +285,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         Surface(Rect("Footer Rule", card, 32f, 610f, ContentWidth, 2f), Edge, false);
         var reset = ButtonAt(card, "Reset", "기본값", 32f, 636f, 140f, 46f, Tan, Ink, out _);
         applyButton = ButtonAt(card, "Apply", "적용", 580f, 636f, 136f, 46f, Tan, Ink, out _);
-        saveButton = ButtonAt(card, "Save", "저장", 732f, 636f, 136f, 46f, Leather, Paper, out _);
+        saveButton = ButtonAt(card, "Save", "설정 저장", 732f, 636f, 136f, 46f, Leather, Paper, out _);
         closeButton = ButtonAt(card, "Close", "닫기", 829f, 14f, 58f, 58f, RowB, Ink, out _);
         GamePanelStyle.Current.SetCloseIcon(closeButton);
         reset.onClick.AddListener(() => ResetRequested?.Invoke());
@@ -287,29 +298,34 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
 
     private void BuildGraphics(Transform page)
     {
-        screenModeDropdown = ChoiceRow(page, 0, "Screen Mode", "화면 모드", "전체화면", "테두리 없는 창", "창 모드");
-        screenModeDropdown.onValueChanged.AddListener(index => ScreenModeChanged?.Invoke(ScreenModes[index]));
+        screenModeButtons = ChoiceButtons(Row(page, 0, "Screen Mode", "화면 모드"),
+            new[] { "전체화면", "테두리 없는 창", "창 모드" }, index => ScreenModeChanged?.Invoke(ScreenModes[index]));
 
-        resolutionDropdown = ChoiceRow(page, 1, "Resolution", "해상도");
+        var row = Row(page, 1, "Resolution", "해상도");
+        const float arrowWidth = 64f;
+        var previous = ButtonAt(row, "Previous Resolution", "◀", ControlX, 3f, arrowWidth, RowHeight - 9f, Tan, Ink, out _);
+        var next = ButtonAt(row, "Next Resolution", "▶", ControlX + ControlWidth - arrowWidth, 3f, arrowWidth,
+            RowHeight - 9f, Tan, Ink, out _);
+        resolutionLabel = Label("Current Resolution", row, "", 21, ControlX + arrowWidth, 3f,
+            ControlWidth - 2f * arrowWidth, RowHeight - 9f, TextAnchor.MiddleCenter);
         resolutions.AddRange(Screen.resolutions.Select(value => new Vector2Int(value.width, value.height))
             .Where(value => value.x > 0 && value.y > 0).Distinct());
-        if (!resolutions.Contains(CurrentResolution())) resolutions.Add(CurrentResolution());
-        UpdateResolutionOptions();
-        resolutionDropdown.onValueChanged.AddListener(index =>
-        {
-            if (index >= 0 && index < resolutions.Count) ResolutionChanged?.Invoke(resolutions[index]);
-        });
+        var current = CurrentResolution();
+        if (!resolutions.Contains(current)) resolutions.Add(current);
+        SortResolutions();
+        previous.onClick.AddListener(() => StepResolution(-1));
+        next.onClick.AddListener(() => StepResolution(1));
 
-        graphicsPresetDropdown = ChoiceRow(page, 2, "Graphics Preset", "그래픽 품질", "낮음", "보통", "높음", "사용자 지정");
-        graphicsPresetDropdown.onValueChanged.AddListener(index =>
-        {
-            if (index == CustomPreset)
-            {
-                graphicsPresetDropdown.SetValueWithoutNotify(shownGraphicsPreset);
-                return;
-            }
-            GraphicsPresetChanged?.Invoke(index);
-        });
+        var qualityRow = Row(page, 2, "Graphics Preset", "그래픽 품질");
+        graphicsPresetLabel = qualityRow.GetComponentInChildren<Text>();
+        graphicsPresetButtons = ChoiceButtons(qualityRow, new[] { "낮음", "보통", "높음" },
+            index => GraphicsPresetChanged?.Invoke(index));
+    }
+
+    private void StepResolution(int direction)
+    {
+        int index = (resolutionIndex + direction + resolutions.Count) % resolutions.Count;
+        ResolutionChanged?.Invoke(resolutions[index]);
     }
 
     private void BuildSound(Transform page)
@@ -387,12 +403,28 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         return row;
     }
 
-    private Dropdown ChoiceRow(Transform parent, int index, string id, string caption, params string[] options)
+    private Button[] ChoiceButtons(RectTransform row, string[] choices, Action<int> select)
     {
-        var row = Row(parent, index, id, caption);
-        var dropdown = DropdownAt(row, id, ControlX, 3f, ControlWidth, RowHeight - 9f);
-        dropdown.AddOptions(new List<string>(options));
-        return dropdown;
+        const float gap = 5f;
+        float width = (ControlWidth - (choices.Length - 1) * gap) / choices.Length;
+        var buttons = new Button[choices.Length];
+        for (int i = 0; i < choices.Length; i++)
+        {
+            int index = i;
+            buttons[i] = ButtonAt(row, choices[i], choices[i], ControlX + i * (width + gap), 3f,
+                width, RowHeight - 9f, Tan, Ink, out _);
+            buttons[i].onClick.AddListener(() => select(index));
+        }
+        return buttons;
+    }
+
+    private static void ShowSelected(Button[] buttons, int selected)
+    {
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            buttons[i].targetGraphic.color = i == selected ? Leather : Tan;
+            buttons[i].GetComponentInChildren<Text>().color = i == selected ? Paper : Ink;
+        }
     }
 
     private Slider SliderRow(Transform parent, int index, string id, string caption, float min, float max,
@@ -401,7 +433,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         var row = Row(parent, index, id, caption);
         var root = Rect(id + " Slider", row, ControlX, 3f, ControlWidth - 108f, RowHeight - 9f);
         Surface(root, new Color(1f, 1f, 1f, .01f), false).raycastTarget = true;
-        var rail = Rect("Rail", root, 0f, 0f, 0f, 8f);
+        var rail = Rect("Rail", root, 0f, 0f, 0f, 6f);
         rail.anchorMin = new Vector2(0f, 0.5f);
         rail.anchorMax = new Vector2(1f, 0.5f);
         rail.pivot = Vector2.one * 0.5f;
@@ -410,11 +442,13 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         var fill = Rect("Fill", rail, 0f, 0f, 0f, 0f);
         Stretch(fill);
         Surface(fill, Leather);
-        var handleArea = Rect("Handle Area", root, 0f, 0f, 0f, 0f);
-        Stretch(handleArea);
-        handleArea.offsetMin = new Vector2(10f, 0f);
-        handleArea.offsetMax = new Vector2(-10f, 0f);
-        var handle = Rect("Handle", handleArea, 0f, 0f, 24f, 24f);
+        // Slider drives its handle to stretch vertically across this area.
+        var handleArea = Rect("Handle Area", root, 0f, 0f, -20f, 18f);
+        handleArea.anchorMin = new Vector2(0f, .5f);
+        handleArea.anchorMax = new Vector2(1f, .5f);
+        handleArea.pivot = Vector2.one * .5f;
+        handleArea.anchoredPosition = Vector2.zero;
+        var handle = Rect("Handle", handleArea, 0f, 0f, 20f, 0f);
         handle.anchorMin = handle.anchorMax = handle.pivot = Vector2.one * 0.5f;
         handle.anchoredPosition = Vector2.zero;
         var handleImage = Surface(handle, Leather);
@@ -426,7 +460,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         slider.targetGraphic = handleImage;
         var value = Label(id + " value", row, "", 21, ControlX + ControlWidth - 98f, 0f, 97f, RowHeight - 3f,
             TextAnchor.MiddleRight);
-        value.fontStyle = FontStyle.Bold;
+        value.font = semiboldFont;
         valueLabel = value;
         slider.onValueChanged.AddListener(next =>
         {
@@ -458,67 +492,6 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         return control;
     }
 
-    private Dropdown DropdownAt(Transform parent, string name, float x, float y, float width, float height)
-    {
-        var root = Rect(name + " Dropdown", parent, x, y, width, height);
-        var background = Surface(root, Paper);
-        background.raycastTarget = true;
-        var caption = Label("Caption", root, "", 21, 15f, 0f, width - 61f, height);
-        Label("Arrow", root, "▼", 14, width - 40f, 0f, 24f, height, TextAnchor.MiddleCenter);
-
-        var template = Rect("Template", root, 0f, 0f, 0f, 170f);
-        template.anchorMin = Vector2.zero;
-        template.anchorMax = new Vector2(1f, 0f);
-        template.pivot = new Vector2(0.5f, 1f);
-        template.anchoredPosition = new Vector2(0f, -4f);
-        Surface(template, Edge);
-        var viewport = Rect("Viewport", template, 0f, 0f, 0f, 0f);
-        Stretch(viewport);
-        viewport.offsetMin = new Vector2(2f, 2f);
-        viewport.offsetMax = new Vector2(-2f, -2f);
-        Surface(viewport, Paper, false).raycastTarget = true;
-        viewport.gameObject.AddComponent<RectMask2D>();
-
-        const float itemHeight = 40f;
-        var content = Rect("Content", viewport, 0f, 0f, 0f, itemHeight);
-        content.anchorMin = new Vector2(0f, 1f);
-        content.anchorMax = Vector2.one;
-        content.pivot = new Vector2(0.5f, 1f);
-        content.anchoredPosition = Vector2.zero;
-        var item = Rect("Item", content, 0f, 0f, 0f, itemHeight);
-        item.anchorMin = new Vector2(0f, 1f);
-        item.anchorMax = Vector2.one;
-        item.pivot = new Vector2(0.5f, 0.5f);
-        item.anchoredPosition = new Vector2(0f, -itemHeight * 0.5f);
-        var itemBackground = Surface(item, Paper, false);
-        itemBackground.raycastTarget = true;
-        var check = Label("Checkmark", item, "●", 13, 10f, 0f, 20f, itemHeight, TextAnchor.MiddleCenter);
-        var itemText = Label("Item Label", item, "", 20, 38f, 0f, width - 57f, itemHeight);
-        var toggle = item.gameObject.AddComponent<Toggle>();
-        toggle.targetGraphic = itemBackground;
-        toggle.graphic = check;
-        var colors = toggle.colors;
-        colors.highlightedColor = Tan;
-        colors.selectedColor = Tan;
-        toggle.colors = colors;
-
-        var scroll = template.gameObject.AddComponent<ScrollRect>();
-        scroll.content = content;
-        scroll.viewport = viewport;
-        scroll.horizontal = false;
-        scroll.movementType = ScrollRect.MovementType.Clamped;
-        scroll.scrollSensitivity = 30f;
-
-        var dropdown = root.gameObject.AddComponent<Dropdown>();
-        dropdown.targetGraphic = background;
-        dropdown.template = template;
-        dropdown.captionText = caption;
-        dropdown.itemText = itemText;
-        dropdown.alphaFadeSpeed = 0f;
-        template.gameObject.SetActive(false);
-        return dropdown;
-    }
-
     private Button ButtonAt(Transform parent, string name, string caption, float x, float y, float width, float height,
         Color background, Color foreground, out Text label)
     {
@@ -527,7 +500,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         surface.raycastTarget = true;
         label = Label("Caption", root, caption, 22, 0f, 0f, width, height, TextAnchor.MiddleCenter);
         label.color = foreground;
-        label.fontStyle = FontStyle.Bold;
+        label.font = semiboldFont;
         var button = root.gameObject.AddComponent<Button>();
         button.targetGraphic = surface;
         return button;
@@ -539,7 +512,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         var rect = Rect(name, parent, x, y, width, height);
         var label = rect.gameObject.AddComponent<Text>();
         label.text = text;
-        label.font = font;
+        label.font = mediumFont;
         label.fontSize = size;
         label.color = Ink;
         label.alignment = anchor;
@@ -561,7 +534,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         return image;
     }
 
-    private void UpdateResolutionOptions()
+    private void SortResolutions()
     {
         resolutions.Sort((left, right) =>
         {
@@ -570,8 +543,6 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
             int width = right.x.CompareTo(left.x);
             return width != 0 ? width : right.y.CompareTo(left.y);
         });
-        resolutionDropdown.ClearOptions();
-        resolutionDropdown.AddOptions(resolutions.Select(value => $"{value.x} × {value.y}").ToList());
     }
 
     private static Vector2Int CurrentResolution() =>

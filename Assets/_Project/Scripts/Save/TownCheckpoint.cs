@@ -51,6 +51,8 @@ internal sealed class TownCheckpoint
     }
 
     public int version, day, acorns, extraRows, selectedSlot;
+    public bool tutorialCompleted;
+    public int tutorialNextLine;
     public DayPhase phase;
     public string bag;
     public SavedStack pouch, shoes, wornBag;
@@ -68,7 +70,8 @@ internal sealed class TownCheckpoint
     {
         var catalog = Catalog;
         var store = NestStorageProvider.Current;
-        var save = new TownCheckpoint { version = 1, day = game.CurrentDay, phase = game.CurrentPhase,
+        var save = new TownCheckpoint { version = 2, day = game.CurrentDay, phase = game.CurrentPhase,
+            tutorialCompleted = TownIntroCutscene.Completed, tutorialNextLine = TownIntroCutscene.NextLine,
             extraRows = store.Rows - NestStorageProvider.BaseRows,
             upgrades = Counters(NestStateProvider.Current.Levels),
             purchases = ShopState.Day == game.CurrentDay ? Counters(ShopState.Purchases) : Array.Empty<Counter>(),
@@ -83,11 +86,13 @@ internal sealed class TownCheckpoint
     {
         if (string.IsNullOrEmpty(json) || json.Length > 2_000_000) throw new InvalidDataException("세이브 크기 오류");
         var s = JsonUtility.FromJson<TownCheckpoint>(json);
-        if (s == null || s.version != 1 || s.day < 1 || s.day == int.MaxValue ||
+        if (s == null || s.version is not (1 or 2) || s.tutorialNextLine < 0 || s.day < 1 || s.day == int.MaxValue ||
             s.phase is not (DayPhase.MorningNest or DayPhase.EveningSort) || s.items == null ||
             s.storage == null || s.upgrades == null || s.purchases == null || s.decorations == null ||
             s.shortcuts?.Length != PlayerInventory.QuickSlotCount || s.acorns < 0 || s.extraRows < 0 || s.extraRows > 1000)
             throw new InvalidDataException("지원하지 않거나 손상된 세이브입니다.");
+        if (s.version == 1)
+            s.tutorialCompleted = s.day > 1 || s.phase == DayPhase.EveningSort;
         return s;
     }
 
@@ -117,6 +122,7 @@ internal sealed class TownCheckpoint
             NestStateProvider.Restore(nest);
             ShopState.Restore(day, purchases);
             furniture();
+            TownIntroCutscene.RestoreProgress(tutorialCompleted, tutorialNextLine);
         };
     }
 }

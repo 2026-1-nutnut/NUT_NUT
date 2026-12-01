@@ -14,6 +14,7 @@ public class TownThirdPersonCameraLink_TEMP : MonoBehaviour
     private ThirdPersonCamera thirdPerson;
     private bool pausedByLock;
     private bool wasInitialized;
+    private bool framingEntry;
 
     private void Awake()
     {
@@ -23,14 +24,18 @@ public class TownThirdPersonCameraLink_TEMP : MonoBehaviour
     private void Update()
     {
         bool locked = TownInputLock.IsLocked;
-        if (locked && thirdPerson.enabled)
+        if (!locked) framingEntry = false;
+        // The title fade and first-day intro can lock input before the first LateUpdate.
+        // Keep following the spawn as the player settles onto the bridge during the fade.
+        thirdPerson.OrbitInputLocked = locked && framingEntry;
+        if (locked && !framingEntry && thirdPerson.enabled)
         {
             // 끄면 ThirdPersonCamera.OnDisable이 커서를 풀고 카메라는 그 자리에 멈춘다.
             wasInitialized = InitializedField != null && (bool)InitializedField.GetValue(thirdPerson);
             thirdPerson.enabled = false;
             pausedByLock = true;
         }
-        else if (!locked && pausedByLock)
+        else if ((!locked || framingEntry) && pausedByLock)
         {
             pausedByLock = false;
             thirdPerson.enabled = true;
@@ -53,11 +58,14 @@ public class TownThirdPersonCameraLink_TEMP : MonoBehaviour
         }
 
         wasInitialized = false;
+        framingEntry = true;
         InitializedField?.SetValue(thirdPerson, false);
     }
 
     private void OnDisable()
     {
+        framingEntry = false;
+        if (thirdPerson != null) thirdPerson.OrbitInputLocked = false;
         if (pausedByLock && thirdPerson != null)
         {
             pausedByLock = false;

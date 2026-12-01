@@ -21,6 +21,7 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
     internal bool IsSessionInventory => sessionInventory;
     internal int SelectedQuickSlot => quickSlot;
     internal ItemData EquippedFootwear => equippedShoe?.Item;
+    internal ItemEquipmentProfile EquippedFootwearProfile { get; private set; }
     internal event Action OnFootwearChanged;
 
     internal void SelectQuickSlot(int slot)
@@ -151,20 +152,36 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
         return (item == null || source.HasValue) && Inventory.CanExchangeBagItem(source?.Id, equippedShoe, BagWidth, BagHeight);
     }
 
-    internal bool TryChangeFootwear(ItemData item, long? placementId)
+    internal bool TryChangeFootwear(ItemEquipmentProfile profile, long? placementId)
     {
+        var item = profile != null ? profile.item : null;
         if (item == EquippedFootwear && !placementId.HasValue) return true;
         var source = item == null ? null : FindStoredItem(item, placementId);
         if (item != null && !source.HasValue) return false;
         var previous = equippedShoe;
+        var previousProfile = EquippedFootwearProfile;
+        EquippedFootwearProfile = profile;
         equippedShoe = source;
         if (!Inventory.TryExchangeBagItem(source?.Id, previous, BagWidth, BagHeight, preferPreviousPosition: true))
         {
+            EquippedFootwearProfile = previousProfile;
             equippedShoe = previous;
             return false;
         }
         OnFootwearChanged?.Invoke();
         return true;
+    }
+
+    internal void DiscardItemsOnExpulsion()
+    {
+        var grid = Inventory;
+        currentBag = null;
+        equippedBagPlacement = null;
+        equippedShoe = null;
+        EquippedFootwearProfile = null;
+        grid.ClearBagContents(BagData.ColumnCount, UnequippedBagHeight);
+        OnFootwearChanged?.Invoke();
+        OnBagChanged?.Invoke(null);
     }
 
     private InventoryPlacement? FindStoredItem(ItemData item, long? id)

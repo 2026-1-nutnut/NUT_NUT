@@ -236,6 +236,7 @@ public static class TownRiverWaterBuilder
 
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = true;
+        SettlementRiverbankBaker.Bake(water);
         EditorSceneManager.MarkSceneDirty(water.gameObject.scene);
 
         return $"[TownRiverWater] 수면 y={water.waterLevel}, 영역 {regions}개(작은 웅덩이 {skipped}개 제외), 사각형 {quads}개, 꼭짓점 {vertices.Count}";

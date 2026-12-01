@@ -30,6 +30,7 @@ public sealed class RaidUtilityItems : MonoBehaviour
     private Material trajectoryMaterial;
     private LineRenderer trajectory;
     private LineRenderer landingRing;
+    private readonly Collider[] trajectoryOverlaps = new Collider[8];
     private readonly RaycastHit[] trajectoryHits = new RaycastHit[16];
     private static readonly RaycastHit[] lineHits = new RaycastHit[16];
     private static readonly Vector2[] GroundOffsets =
@@ -210,7 +211,7 @@ public sealed class RaidUtilityItems : MonoBehaviour
         float pitch = view != null ? view.transform.forward.y : 0f;
         Vector3 origin = body.bounds.center;
         Vector3 velocity = forward * 5.5f + Vector3.up * Mathf.Clamp(3.1f + pitch * 4f, 1f, 5f);
-        var flight = new RaidUtilityDecoy.FireworkFlight(origin, velocity);
+        var flight = new RaidUtilityDecoy.FireworkFlight(origin, velocity, player.transform, null, trajectoryOverlaps);
         trajectory.positionCount = RaidUtilityDecoy.FireworkFlight.MaxSteps + 1;
         trajectory.SetPosition(0, origin);
         int step = 0;
@@ -220,7 +221,7 @@ public sealed class RaidUtilityItems : MonoBehaviour
             trajectory.SetPosition(++step, flight.Position);
         }
         trajectory.positionCount = step + 1;
-        trajectory.enabled = true;
+        trajectory.enabled = step > 0;
         landingRing.enabled = flight.HasLanded;
         if (flight.HasLanded)
         {

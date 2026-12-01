@@ -108,9 +108,7 @@ public sealed class RaidUtilityHideBox : MonoBehaviour
         {
             foreach (var resident in witnesses)
             {
-                if (!IsClose(resident)) continue;
-                if (RaidUtilityItems.BlockedBetween(resident.transform.position + Vector3.up, InteractionPoint,
-                        resident.transform, player.transform, worldItem != null ? worldItem.transform : null)) continue;
+                if (!CanOpenFrom(resident)) continue;
                 OpenedByResident = true;
                 break;
             }
@@ -156,6 +154,8 @@ public sealed class RaidUtilityHideBox : MonoBehaviour
         }
     }
 
-    private bool IsClose(NpcBrain resident) => resident != null && resident.isActiveAndEnabled &&
-        !resident.IsSleeping && (resident.transform.position - transform.position).sqrMagnitude < 2.56f;
+    internal bool CanOpenFrom(NpcBrain resident) => resident != null && resident.isActiveAndEnabled &&
+        !resident.IsSleeping && (resident.transform.position - transform.position).sqrMagnitude < 2.56f &&
+        !RaidUtilityItems.BlockedBetween(resident.transform.position + Vector3.up, InteractionPoint,
+            resident.transform, player.transform, worldItem != null ? worldItem.transform : transform);
 }

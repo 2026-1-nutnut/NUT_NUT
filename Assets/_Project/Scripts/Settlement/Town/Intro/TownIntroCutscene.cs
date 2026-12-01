@@ -1,17 +1,15 @@
 using System;
 using System.Collections;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 // 게임 시작 인트로 컷신: 검은 화면 → 그림 1장 페이드 인 → 다람쥐 혼잣말(타이핑) → 페이드 아웃 → 마을.
-// - 타이틀에서 시작해 1일차 아침(MorningNest)에 마을이 처음 열릴 때 한 번만 재생한다(같은 실행 중에는 다시 뜨지 않는다).
+// - 1일차 아침에는 현재 세이브에서 아직 읽지 않은 대사부터 재생한다. 완료하거나 건너뛰면 다시 뜨지 않는다.
 // - 이 씬을 에디터에서 바로 Play할 때는 playWhenOpenedDirectly가 켜져 있으면 재생한다.
 // - 재생 중에는 TownInputLock을 잡아 이동·상호작용·카메라를 막고, 끝나거나 꺼질 때 반드시 푼다.
-// - 진행: 클릭 / Space / 상호작용 키. 타이핑 중에는 문장 전체를 바로 보여 주고, 다 나온 뒤에는 다음 줄로 넘어간다.
-// - Skip 버튼 또는 Esc로 바로 페이드 아웃하고 끝낸다. 끝나면 Finished가 발생한다(다음 튜토리얼 단계가 여기에 붙는다).
-// UI는 실행 시 직접 만들며 글꼴·색은 GamePanelStyle.Current를 쓴다(RentTalk_TEMP 말풍선과 같은 모양).
+// - 대화창은 공용 TownDialogueBox를 쓴다(클릭 / Space / 상호작용 키로 진행, Skip 버튼·Esc).
+// - Skip이면 바로 페이드 아웃하고 끝낸다. 끝나면 Finished가 발생한다(첫날 튜토리얼이 여기에 붙는다).
 public class TownIntroCutscene : MonoBehaviour
 {
     [SerializeField] private IntroDialogueSet dialogue;
@@ -49,41 +47,29 @@ public class TownIntroCutscene : MonoBehaviour
 
     public bool IsPlaying { get; private set; }
 
-    private static readonly Color DialogueBadgeColor = new Color32(119, 81, 61, 255);
-
-    // 같은 실행 중 한 번만 재생한다.
-    private static bool playedThisRun;
+    internal static bool Completed { get; private set; }
+    internal static int NextLine { get; private set; }
+    internal static void RestoreProgress(bool completed, int nextLine)
+    {
+        Completed = completed;
+        NextLine = nextLine;
+    }
     // Play를 시작한 첫 씬. 이 씬이 그 씬이면 '직접 재생'으로 본다(TownDayFlow와 같은 방식).
     private static int startSceneHandle = -1;
 
     private bool holdsLock;
     private bool finishing;
-    private bool typing;
-    private readonly DialogueTypewriter writer = new DialogueTypewriter();
-    private bool waitingForInput;
-    private bool advanceRequested;
-    private int lineStartFrame = -1;
 
     private GameObject canvasObject;
     private CanvasGroup rootGroup;
     private CanvasGroup pictureGroup;
     private RectTransform pictureFrame;
-    private GameObject dialogueBox;
-    private GameObject nameBadge;
-    private Text nameText;
-    private Text dialogueText;
-    private Text dialogueMark;
-    private GameObject noticeCard;
-    private Text noticeText;
-    private Text noticeMark;
-    private RectTransform skipRect;
-    private Font bodyFont;
-    private Font headingFont;
+    private TownDialogueBox box;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStaticState()
     {
-        playedThisRun = false;
+        RestoreProgress(false, 0);
         startSceneHandle = -1;
     }
 
@@ -102,7 +88,6 @@ public class TownIntroCutscene : MonoBehaviour
             return;
         }
 
-        playedThisRun = true;
         IsPlaying = true;
         holdsLock = true;
         TownInputLock.Lock();
@@ -114,7 +99,7 @@ public class TownIntroCutscene : MonoBehaviour
 
     private bool ShouldPlay()
     {
-        if (playedThisRun || dialogue == null || dialogue.Lines.Count == 0)
+        if (Completed || dialogue == null || dialogue.Lines.Count == 0)
         {
             return false;
         }
@@ -155,58 +140,6 @@ public class TownIntroCutscene : MonoBehaviour
         }
     }
 
-    private void Update()
-    {
-        if (!IsPlaying || finishing)
-        {
-            return;
-        }
-
-        Keyboard keyboard = Keyboard.current;
-        if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
-        {
-            Skip();
-            return;
-        }
-
-        if (dialogueMark != null)
-        {
-            bool blink = waitingForInput && Mathf.Repeat(Time.unscaledTime, 1f) < 0.6f;
-            dialogueMark.enabled = blink && dialogueBox.activeSelf;
-            noticeMark.enabled = blink && noticeCard.activeSelf;
-        }
-
-        // 줄이 바뀐 프레임의 입력은 다음 줄로 넘기지 않는다.
-        if ((typing || waitingForInput) && Time.frameCount != lineStartFrame && AdvancePressed())
-        {
-            advanceRequested = true;
-        }
-    }
-
-    private bool AdvancePressed()
-    {
-        Keyboard keyboard = Keyboard.current;
-        if (keyboard != null && keyboard.spaceKey.wasPressedThisFrame)
-        {
-            return true;
-        }
-
-        if (KeyboardBindings.Pressed(KeyboardAction.Interact))
-        {
-            return true;
-        }
-
-        Mouse mouse = Mouse.current;
-        if (mouse != null && mouse.leftButton.wasPressedThisFrame)
-        {
-            // Skip 버튼 위의 클릭은 진행으로 보지 않는다(버튼이 처리한다).
-            Vector2 point = mouse.position.ReadValue();
-            return skipRect == null || !RectTransformUtility.RectangleContainsScreenPoint(skipRect, point, null);
-        }
-
-        return false;
-    }
-
     public void Skip()
     {
         if (!IsPlaying || finishing)
@@ -220,7 +153,7 @@ public class TownIntroCutscene : MonoBehaviour
 
     private IEnumerator PlayRoutine()
     {
-        // 타이틀 페이드·로딩 화면(이 캔버스보다 위)이 사라진 뒤에 그림을 보여 준다.
+        // 타이틀 페이드·로딩 화면(이 캔버스보다 위)이 사라진 뒤에 대사를 시작한다.
         float deadline = Time.realtimeSinceStartup + overlayWaitTimeout;
         while ((TitleScreenFade.IsActive || SceneLoadingScreen.IsVisible) && Time.realtimeSinceStartup < deadline)
         {
@@ -231,7 +164,7 @@ public class TownIntroCutscene : MonoBehaviour
 
         var lines = dialogue.Lines;
         bool pictureShown = false;
-        for (int i = 0; i < lines.Count; i++)
+        for (int i = NextLine; i < lines.Count; i++)
         {
             // 검은 화면 대사가 끝나면 대화창을 잠시 내리고 그림을 페이드 인한다.
             if (!pictureShown && i >= blackScreenLines)
@@ -240,7 +173,9 @@ public class TownIntroCutscene : MonoBehaviour
                 yield return ShowPicture();
             }
 
-            yield return ShowLine(lines[i]);
+            IntroDialogueSet.Line line = lines[i];
+            yield return box.Say(line.Speaker, line.Text, line.Style == IntroDialogueSet.LineStyle.Notice);
+            NextLine = i + 1;
         }
 
         yield return FinishRoutine();
@@ -248,8 +183,7 @@ public class TownIntroCutscene : MonoBehaviour
 
     private IEnumerator ShowPicture()
     {
-        dialogueBox.SetActive(false);
-        noticeCard.SetActive(false);
+        box.HideAll();
         if (pictureGroup == null)
         {
             yield break;
@@ -263,56 +197,12 @@ public class TownIntroCutscene : MonoBehaviour
         }, 0f, 1f, pictureFadeSeconds);
     }
 
-    private IEnumerator ShowLine(IntroDialogueSet.Line line)
-    {
-        bool notice = line.Style == IntroDialogueSet.LineStyle.Notice;
-        dialogueBox.SetActive(!notice);
-        noticeCard.SetActive(notice);
-        Text target = notice ? noticeText : dialogueText;
-
-        if (!notice)
-        {
-            bool hasSpeaker = !string.IsNullOrEmpty(line.Speaker);
-            nameBadge.SetActive(hasSpeaker);
-            nameText.text = hasSpeaker ? line.Speaker : string.Empty;
-        }
-
-        string full = line.Text;
-        lineStartFrame = Time.frameCount;
-        advanceRequested = false;
-        waitingForInput = false;
-        typing = true;
-
-        writer.Begin(full, text => target.text = text);
-        while (writer.IsTyping && !advanceRequested)
-        {
-            writer.Tick(Time.unscaledDeltaTime, charactersPerSecond);
-            yield return null;
-        }
-
-        writer.Complete();
-        typing = false;
-        advanceRequested = false;
-        lineStartFrame = Time.frameCount;
-        waitingForInput = true;
-        while (!advanceRequested)
-        {
-            yield return null;
-        }
-
-        waitingForInput = false;
-        advanceRequested = false;
-    }
-
     private IEnumerator FinishRoutine()
     {
         finishing = true;
-        typing = false;
-        waitingForInput = false;
-        if (dialogueMark != null)
+        if (box != null)
         {
-            dialogueMark.enabled = false;
-            noticeMark.enabled = false;
+            box.InputEnabled = false;
         }
 
         // 화면 전체(검은 배경 포함)를 걷어 내어 마을이 드러나게 한다.
@@ -330,6 +220,8 @@ public class TownIntroCutscene : MonoBehaviour
 
         IsPlaying = false;
         ReleaseLock();
+        Completed = true;
+        GameSaveSync.Current?.SaveTown();
         TownPlayerTemp.BlockJump(jumpBlockAfterFinish);
         Finished?.Invoke();
     }
@@ -367,9 +259,6 @@ public class TownIntroCutscene : MonoBehaviour
     private void BuildUi()
     {
         GamePanelStyle style = GamePanelStyle.Current;
-        Font fallback = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        bodyFont = style != null && style.Body != null ? style.Body : fallback;
-        headingFont = style != null && style.Heading != null ? style.Heading : bodyFont;
 
         canvasObject = new GameObject("TownIntroCanvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(CanvasGroup));
         canvasObject.transform.SetParent(transform, false);
@@ -392,17 +281,14 @@ public class TownIntroCutscene : MonoBehaviour
             BuildPictureFrame(style);
         }
 
-        BuildDialogueBox(style);
-        BuildNoticeCard(style);
-        BuildSkipButton(style);
-
-        dialogueBox.SetActive(false);
-        noticeCard.SetActive(false);
+        box = TownDialogueBox.Create(canvasObject.transform);
+        box.CharactersPerSecond = charactersPerSecond;
+        box.SkipRequested += Skip;
     }
 
     private void BuildPictureFrame(GamePanelStyle style)
     {
-        // 검은 화면 가운데: 그림자 → 양피지 종이 → 그림. 전체를 살짝 기울인다.
+        // 검은 화면 가운데: 그림자 → 양피지 종이 → 그림. 양피지만 살짝 기울인다.
         float aspect = picture.rect.width / Mathf.Max(1f, picture.rect.height);
         Vector2 size = new Vector2(pictureMaxSize.x, pictureMaxSize.x / aspect);
         if (size.y > pictureMaxSize.y)
@@ -456,126 +342,6 @@ public class TownIntroCutscene : MonoBehaviour
         }
     }
 
-    private void BuildDialogueBox(GamePanelStyle style)
-    {
-        // 화면 아래 크림색 말풍선 + 기울어진 이름표(RentTalk_TEMP 말풍선과 같은 모양, 컷신용으로 조금 크게).
-        RectTransform bubble = CreateImage("Dialogue", canvasObject.transform, GamePanelStyle.Cream);
-        bubble.anchorMin = new Vector2(0.15f, 0f);
-        bubble.anchorMax = new Vector2(0.85f, 0f);
-        bubble.pivot = new Vector2(0.5f, 0f);
-        bubble.anchoredPosition = new Vector2(0f, 56f);
-        bubble.sizeDelta = new Vector2(0f, 210f);
-        Image surface = bubble.GetComponent<Image>();
-        if (style != null)
-        {
-            style.Paint(surface, GamePanelStyle.Cream);
-            surface.pixelsPerUnitMultiplier = 24f / 56f;
-        }
-
-        dialogueBox = bubble.gameObject;
-
-        dialogueText = CreateText("Text", bubble, bodyFont, 34, TextAnchor.MiddleLeft, GamePanelStyle.Ink);
-        Stretch(dialogueText.rectTransform, 0f);
-        dialogueText.rectTransform.offsetMin = new Vector2(56f, 30f);
-        dialogueText.rectTransform.offsetMax = new Vector2(-72f, -36f);
-        dialogueText.horizontalOverflow = HorizontalWrapMode.Wrap;
-        dialogueText.lineSpacing = 1.15f;
-
-        RectTransform badge = CreateImage("Speaker", bubble, DialogueBadgeColor);
-        Image badgeImage = badge.GetComponent<Image>();
-        if (style != null)
-        {
-            style.Paint(badgeImage, DialogueBadgeColor);
-            badgeImage.pixelsPerUnitMultiplier = 24f / 28f;
-        }
-
-        badge.anchorMin = badge.anchorMax = Vector2.up;
-        badge.sizeDelta = new Vector2(160f, 54f);
-        badge.anchoredPosition = new Vector2(70f, -14f);
-        badge.localRotation = Quaternion.Euler(0f, 0f, 6f);
-        nameBadge = badge.gameObject;
-        nameText = CreateText("Name", badge, headingFont, 30, TextAnchor.MiddleCenter, GamePanelStyle.Cream);
-        Stretch(nameText.rectTransform, 0f);
-
-        dialogueMark = CreateText("Next", bubble, bodyFont, 22, TextAnchor.MiddleCenter, DialogueBadgeColor);
-        dialogueMark.text = "▼";
-        RectTransform mark = dialogueMark.rectTransform;
-        mark.anchorMin = mark.anchorMax = new Vector2(1f, 0f);
-        mark.sizeDelta = new Vector2(32f, 30f);
-        mark.anchoredPosition = new Vector2(-44f, 30f);
-        dialogueMark.enabled = false;
-    }
-
-    private void BuildNoticeCard(GamePanelStyle style)
-    {
-        // 화면 가운데 종이 카드(전단지). 기울이지 않는다.
-        RectTransform shadow = CreateImage("NoticeShadow", canvasObject.transform, new Color(0f, 0f, 0f, 0.35f));
-        shadow.anchorMin = shadow.anchorMax = shadow.pivot = new Vector2(0.5f, 0.5f);
-        shadow.sizeDelta = new Vector2(820f, 620f);
-        shadow.anchoredPosition = new Vector2(10f, -12f);
-        if (style != null)
-        {
-            style.Paint(shadow.GetComponent<Image>(), new Color(0f, 0f, 0f, 0.35f));
-        }
-
-        RectTransform card = CreateImage("NoticeCard", shadow, GamePanelStyle.Cream);
-        card.anchorMin = card.anchorMax = card.pivot = new Vector2(0.5f, 0.5f);
-        card.sizeDelta = new Vector2(820f, 620f);
-        card.anchoredPosition = new Vector2(-10f, 12f);
-        card.localRotation = Quaternion.identity;
-        if (style != null)
-        {
-            Image cardImage = card.GetComponent<Image>();
-            style.Paint(cardImage, GamePanelStyle.Cream);
-            cardImage.pixelsPerUnitMultiplier = 24f / 56f;
-        }
-
-        noticeCard = shadow.gameObject;
-
-        noticeText = CreateText("Text", card, headingFont, 50, TextAnchor.MiddleCenter, GamePanelStyle.Ink);
-        Stretch(noticeText.rectTransform, 56f);
-        noticeText.horizontalOverflow = HorizontalWrapMode.Wrap;
-        noticeText.verticalOverflow = VerticalWrapMode.Overflow;
-        noticeText.lineSpacing = 1.2f;
-
-        noticeMark = CreateText("Next", card, bodyFont, 26, TextAnchor.MiddleCenter, DialogueBadgeColor);
-        noticeMark.text = "▼";
-        RectTransform mark = noticeMark.rectTransform;
-        mark.anchorMin = mark.anchorMax = new Vector2(1f, 0f);
-        mark.sizeDelta = new Vector2(36f, 34f);
-        mark.anchoredPosition = new Vector2(-44f, 36f);
-        noticeMark.enabled = false;
-    }
-
-    private void BuildSkipButton(GamePanelStyle style)
-    {
-        RectTransform rect = CreateImage("Skip", canvasObject.transform, GamePanelStyle.Leather);
-        rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one;
-        rect.sizeDelta = new Vector2(150f, 60f);
-        rect.anchoredPosition = new Vector2(-40f, -36f);
-        Image image = rect.GetComponent<Image>();
-        image.raycastTarget = true;
-        if (style != null)
-        {
-            style.Paint(image, GamePanelStyle.Leather);
-            image.pixelsPerUnitMultiplier = 24f / 28f;
-        }
-
-        Text label = CreateText("Label", rect, headingFont, 30, TextAnchor.MiddleCenter, GamePanelStyle.Cream);
-        label.text = "Skip ▶";
-        Stretch(label.rectTransform, 0f);
-
-        var button = rect.gameObject.AddComponent<Button>();
-        button.targetGraphic = image;
-        button.navigation = new Navigation { mode = Navigation.Mode.None };
-        ColorBlock colors = button.colors;
-        colors.highlightedColor = new Color(1.12f, 1.12f, 1.12f, 1f);
-        colors.pressedColor = new Color(0.85f, 0.85f, 0.85f, 1f);
-        button.colors = colors;
-        button.onClick.AddListener(Skip);
-        skipRect = rect;
-    }
-
     private static RectTransform CreateRect(string name, Transform parent)
     {
         var go = new GameObject(name, typeof(RectTransform));
@@ -591,20 +357,6 @@ public class TownIntroCutscene : MonoBehaviour
         image.color = color;
         image.raycastTarget = false;
         return (RectTransform)go.transform;
-    }
-
-    private static Text CreateText(string name, Transform parent, Font font, int size, TextAnchor anchor, Color color)
-    {
-        var go = new GameObject(name, typeof(RectTransform), typeof(Text));
-        go.transform.SetParent(parent, false);
-        var text = go.GetComponent<Text>();
-        text.font = font;
-        text.fontSize = size;
-        text.color = color;
-        text.alignment = anchor;
-        text.supportRichText = true;
-        text.raycastTarget = false;
-        return text;
     }
 
     private static void Stretch(RectTransform rect, float inset)

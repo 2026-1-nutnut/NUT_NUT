@@ -1,0 +1,52 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bc5e2b4d990321a46ad3c46740a1519b, type: 3}
+  m_Name: TutorialDialogue_Day1_Landlord
+  m_EditorClassIdentifier: Assembly-CSharp::TutorialDialogueSet
+  before:
+  - speaker: "\uCCAD\uC124\uBAA8"
+    text: "\uC624. \uAC8C\uC2DC\uD310 \uAE00\uC744 \uBCF4\uACE0 \uC654\uB2E4\uACE0?"
+  - speaker: "\uCCAD\uC124\uBAA8"
+    text: "\uC5B4\uC11C \uC640\uB77C, \uC6B0\uB9AC \uC138\uC785\uC790!"
+  - speaker: "\uB2E4\uB78C\uC950"
+    text: "\uC800, \uADF8 \uD3EC\uADFC\uD55C \uB465\uC9C0... \uC880 \uBCFC \uC218
+      \uC788\uC744\uAE4C\uC694?"
+  - speaker: "\uCCAD\uC124\uBAA8"
+    text: "\uADF8\uB798. \uADF8\uB7F0\uB370 \uACE7 \uD584\uC2A4\uD130 \uC528\uB3C4
+      \uACC4\uC57D\uD558\uB7EC \uC628\uB2E4\uACE0 \uD588\uAC70\uB4E0."
+  - speaker: "\uCCAD\uC124\uBAA8"
+    text: "\uC694\uC998 \uACA8\uC6B8\uC7A0 \uC2DC\uC98C\uC774\uB77C... \uB9E4\uBB3C\uB3C4
+      \uB9CE\uC774 \uC5C6\uB294\uB370 \uBC29\uC744 \uC6D0\uD558\uB294 \uB140\uC11D\uB4E4\uC774
+      \uB9CE\uC544."
+  - speaker: "\uCCAD\uC124\uBAA8"
+    text: "\uC9C0\uAE08 \uACC4\uC57D \uC548 \uD558\uBA74 \uC785\uC8FC\uAC00 \uC5B4\uB824\uC6B8
+      \uAC83 \uAC19\uC740\uB370?"
+  choices:
+  - label: "\uACC4\uC57D\uD55C\uB2E4"
+    lines: []
+  - label: "\uADF8\uB798\uB3C4 \uC9D1 \uBA3C\uC800 \uBCF4\uACE0..."
+    lines:
+    - speaker: "\uCCAD\uC124\uBAA8"
+      text: "(\uBA3C \uACF3\uC744 \uBCF4\uBA70) \uC74C? \uC800\uAE30 \uD584\uC2A4\uD130
+        \uC528\uAC00 \uC624\uB294 \uAC74\uAC00?"
+    - speaker: "\uB2E4\uB78C\uC950"
+      text: "\uCC0D\uC744\uAC8C\uC694! \uCC0D\uC744\uAC8C\uC694!"
+  after:
+  - speaker: "\uCCAD\uC124\uBAA8"
+    text: "\uACC4\uC57D \uB05D! \uC774\uC81C \uBB34\uB974\uAE30 \uC5C6\uC5B4!"
+  - speaker: "\uB2E4\uB78C\uC950"
+    text: "\uC800, \uD584\uC2A4\uD130 \uC528\uB294\uC694...?"
+  - speaker: "\uCCAD\uC124\uBAA8"
+    text: "\uD584\uC2A4\uD130 \uC528? \uC544~ \uADF8 \uB140\uC11D\uC740 \uC606 \uB9C8\uC744\uB85C
+      \uC774\uC0AC\uAC14\uC5B4."
+  - speaker: "\uB2E4\uB78C\uC950"
+    text: "... \uC9D1 \uBCF4\uB7EC\uAC00\uC694."

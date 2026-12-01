@@ -18,9 +18,10 @@ internal sealed class GameSaveSync : MonoBehaviour
     private CancellationTokenSource lifetime;
     private CancellationTokenSource signIn;
     private bool busy, changingSlot, unreadable, returning, startedFromTitle;
-    private bool finishing, readyToQuit;
+    private bool finishing, readyToQuit, resumeLoadedGame;
     private float nextLocal, nextCloud;
-    internal bool Busy => busy;
+    private string loadingDestination;
+    internal bool Busy => busy || returning || resumeLoadedGame || finishing;
     internal bool CanCancelSignIn => signIn != null && !changingSlot;
     internal bool Linked => drive != null;
     internal bool AccountSlot => profile != Guest;
@@ -80,20 +81,12 @@ internal sealed class GameSaveSync : MonoBehaviour
         try {
             RememberInitial();
             var json = Read(profile);
-            if (json == null) { startedFromTitle = true; return true; }
-            var player = Player ?? throw new InvalidOperationException("가방 준비 중입니다.");
-            TownCheckpoint checkpoint;
-            Action apply;
-            try {
-                checkpoint = TownCheckpoint.Parse(json);
-                apply = checkpoint.Prepare(player);
-            } catch (Exception) when (File.Exists(PathFor(profile) + ".bak")) {
-                json = File.ReadAllText(PathFor(profile) + ".bak");
-                checkpoint = TownCheckpoint.Parse(json);
-                apply = checkpoint.Prepare(player);
-                Write(profile, json, PathFor(profile) + ".damaged-" + Guid.NewGuid().ToString("N"));
-                SetStatus("이전 로컬 백업을 복구했습니다.");
+            if (json == null) {
+                TownIntroCutscene.RestoreProgress(false, 0);
+                startedFromTitle = true;
+                return true;
             }
+            var apply = PrepareLocal(ref json, out var checkpoint);
             apply();
             day = checkpoint.day;
             phase = checkpoint.phase;
@@ -104,31 +97,128 @@ internal sealed class GameSaveSync : MonoBehaviour
         } catch (Exception e) { unreadable = true; SetStatus("불러오기 실패 · " + e.Message); return false; }
     }
 
-    internal void SaveTown()
+    private Action PrepareLocal(ref string json, out TownCheckpoint checkpoint)
+    {
+        var player = Player ?? throw new InvalidOperationException("가방 준비 중입니다.");
+        try {
+            checkpoint = TownCheckpoint.Parse(json);
+            return checkpoint.Prepare(player);
+        } catch (Exception) when (File.Exists(PathFor(profile) + ".bak")) {
+            json = File.ReadAllText(PathFor(profile) + ".bak");
+            checkpoint = TownCheckpoint.Parse(json);
+            var apply = checkpoint.Prepare(player);
+            Write(profile, json, PathFor(profile) + ".damaged-" + Guid.NewGuid().ToString("N"));
+            SetStatus("이전 로컬 백업을 복구했습니다.");
+            return apply;
+        }
+    }
+
+    internal void SaveTown() => TrySaveTown(false);
+
+    internal void OnLoadingStarted(string destination) => loadingDestination = destination;
+
+    private void LateUpdate()
+    {
+        if (loadingDestination == null) return;
+        bool enteringTown = loadingDestination == GameManager.DefaultSettlementSceneName;
+        loadingDestination = null;
+        if (returning || resumeLoadedGame) return;
+        // Raid extraction and confiscation callbacks finish after the transition request.
+        // Capture their result before showing the destination, even if the raid scene is still active.
+        TrySaveTown(false, enteringTown);
+        if (Linked && lastWritten != null && Digest(lastWritten) != PlayerPrefs.GetString(BaselineKey))
+            nextCloud = Time.unscaledTime;
+    }
+
+    private bool TrySaveTown(bool manual, bool enteringTown = false)
     {
         var game = GameManager.Instance;
         if (!startedFromTitle || returning || unreadable || game == null || Player == null || !Player.IsSessionInventory ||
-            SceneManager.GetActiveScene().name != GameManager.DefaultSettlementSceneName ||
-            game.CurrentPhase is not (DayPhase.MorningNest or DayPhase.EveningSort)) return;
+            (!enteringTown && SceneManager.GetActiveScene().name != GameManager.DefaultSettlementSceneName) ||
+            game.CurrentPhase is not (DayPhase.MorningNest or DayPhase.EveningSort)) {
+            if (manual) SetStatus("게임 시작 후 둥지의 아침·저녁에 저장할 수 있습니다.");
+            return false;
+        }
         try {
             string json = JsonUtility.ToJson(TownCheckpoint.Capture(game, Player));
-            if (json == lastWritten) return;
+            if (json == lastWritten && (!manual || File.Exists(PathFor(profile)))) return true;
             Write(profile, json);
             lastWritten = json;
             nextCloud = Mathf.Min(nextCloud, Time.unscaledTime + 2f);
-        } catch (Exception e) { SetStatus("로컬 저장 실패 · " + e.Message); }
+            return true;
+        } catch (Exception e) { SetStatus("로컬 저장 실패 · " + e.Message); return false; }
+    }
+
+    internal void SaveGame()
+    {
+        if (Busy) return;
+        if (unreadable) { SetStatus("저장 파일을 먼저 복구하거나 불러와 주세요."); return; }
+        if (AtTitle) {
+            if (!File.Exists(PathFor(profile))) { SetStatus("아직 저장할 둥지 기록이 없습니다."); return; }
+        } else if (!TrySaveTown(true)) return;
+
+        if (!Linked) { SetStatus("이 기기에 게임 저장 완료"); return; }
+        SetStatus("기기 저장 완료 · Drive 동기화 중…");
+        Run(() => Synchronize(false), failurePrefix: "기기 저장 완료 · ");
+    }
+
+    internal void LoadGame()
+    {
+        if (Busy) return;
+        SetStatus(Linked ? "Drive에서 불러오는 중…" : "이 기기에서 불러오는 중…");
+        Run(LoadCheckpoint, failurePrefix: "불러오기 실패 · ");
+    }
+
+    private async Task LoadCheckpoint()
+    {
+        var scene = SceneManager.GetActiveScene();
+        var game = GameManager.Instance;
+        if (game == null || !game.TryGetComponent<SceneLoader>(out var loader) || !loader.isActiveAndEnabled ||
+            (!AtTitle && !game.CanReturnToTitle)) { SetStatus("씬 전환 후 다시 시도하세요."); return; }
+        if (Linked) {
+            var file = await drive.Latest(lifetime.Token);
+            if (file == null) { SetStatus("이 Google 계정에 저장된 게임이 없습니다."); return; }
+            var json = await ReadRemote(drive, file, lifetime.Token);
+            if (!SettingsController.IsOpen || SceneManager.GetActiveScene() != scene) {
+                SetStatus("불러오기가 취소되었습니다."); return;
+            }
+            var local = Read(profile);
+            if (local != json) {
+                ArchiveDivergence(profile, local, PlayerPrefs.GetString(BaselineKey), file.md5Checksum);
+                Write(profile, json);
+            }
+            SetBaseline(file.md5Checksum);
+        } else {
+            var local = Read(profile);
+            if (local == null) { SetStatus("이 기기에 저장된 게임이 없습니다."); return; }
+            PrepareLocal(ref local, out _);
+        }
+        unreadable = false;
+        if (!AtTitle) {
+            returning = true; // Do not save the outgoing scene over the selected checkpoint.
+            if (!game.RequestReturnToTitle()) { returning = false; SetStatus("타이틀에서 다시 시도하세요."); return; }
+        }
+        resumeLoadedGame = true;
+        SettingsController.CloseIfOpen();
     }
 
     private void Update()
     {
         if (returning && AtTitle) returning = false;
+        if (resumeLoadedGame) {
+            if (!AtTitle || busy) return;
+            resumeLoadedGame = false;
+            if (GameManager.Instance.BeginFromTitle()) SetStatus("저장한 게임을 불러왔습니다.");
+            else SettingsController.TryOpen();
+            return;
+        }
         if (Time.unscaledTime >= nextLocal)
         {
             nextLocal = Time.unscaledTime + 2;
             SaveTown();
         }
         if (!finishing && !busy && drive != null && !returning && !unreadable && Time.unscaledTime >= nextCloud)
-            Run(() => Synchronize(AtTitle));
+            Run(() => Synchronize(AtTitle && !SceneLoadingScreen.IsVisible));
     }
 
     private void OnApplicationPause(bool paused) { if (paused) SaveTown(); }
@@ -164,7 +254,7 @@ internal sealed class GameSaveSync : MonoBehaviour
     internal void ConnectOrSync()
     {
         if (CanCancelSignIn) { CancelSignIn(); return; }
-        if (busy) return;
+        if (Busy) return;
         SaveTown();
         if (drive != null) Run(() => Synchronize(true));
         else
@@ -297,14 +387,14 @@ internal sealed class GameSaveSync : MonoBehaviour
         PlayerPrefs.Save();
     }
 
-    private async void Run(Func<Task> operation, CancellationTokenSource attempt = null)
+    private async void Run(Func<Task> operation, CancellationTokenSource attempt = null, string failurePrefix = "")
     {
         bool IsCurrent() => this != null && (attempt == null || signIn == attempt);
         busy = true;
         Changed?.Invoke();
         try { await operation(); }
-        catch (OperationCanceledException) { if (IsCurrent()) SetStatus("연결 시간이 만료되었거나 취소되었습니다."); }
-        catch (Exception e) { if (IsCurrent()) SetStatus(e.Message); }
+        catch (OperationCanceledException) { if (IsCurrent()) SetStatus(failurePrefix + "연결 시간이 만료되었거나 취소되었습니다."); }
+        catch (Exception e) { if (IsCurrent()) SetStatus(failurePrefix + e.Message); }
         finally {
             if (IsCurrent()) {
                 signIn = null;

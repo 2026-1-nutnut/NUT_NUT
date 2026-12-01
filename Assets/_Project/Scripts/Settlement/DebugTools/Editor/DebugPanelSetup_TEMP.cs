@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -8,7 +10,7 @@ using UnityEngine.UI;
 // TEMP: 03_Settlement에 DebugCanvas_TEMP(디버그 패널)를 만들고 아이템 목록을 채운다.
 // 메뉴: NutNut > Town > Setup Debug Panel (TEMP)
 // 여러 번 실행해도 캔버스는 한 번만 만들고, 아이템 목록은 매번 Data/Items, Data/Shop의 모든 ItemData로 다시 채운다(중복 없음).
-// 아이템 에셋이 늘면 다시 실행하고 씬을 저장한다.
+// 플레이와 개발 빌드에서는 씬에 저장된 목록도 현재 아이템 데이터와 동기화한다.
 public static class DebugPanelSetup_TEMP
 {
     private const string SceneName = "03_Settlement";
@@ -25,24 +27,26 @@ public static class DebugPanelSetup_TEMP
         SceneManager.sceneLoaded += OnSceneLoaded;
         EditorApplication.playModeStateChanged += OnPlayModeChanged;
         // A script reload during Play does not load the scene again.
-        EditorApplication.delayCall += CheckActiveItemRoom;
+        EditorApplication.delayCall += CheckActiveScene;
     }
 
     private static void OnPlayModeChanged(PlayModeStateChange state)
     {
-        if (state == PlayModeStateChange.EnteredPlayMode) CheckActiveItemRoom();
+        if (state == PlayModeStateChange.EnteredPlayMode) CheckActiveScene();
     }
 
-    private static void CheckActiveItemRoom() => EnsureItemRoomPanel(SceneManager.GetActiveScene());
+    private static void CheckActiveScene() => PreparePanel(SceneManager.GetActiveScene());
 
-    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => EnsureItemRoomPanel(scene);
+    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => PreparePanel(scene);
 
-    private static void EnsureItemRoomPanel(Scene scene)
+    private static void PreparePanel(Scene scene)
     {
-        if (!Application.isPlaying || !scene.isLoaded || scene.path != ItemRoomPath || FindPanel(scene) != null)
+        if (!Application.isPlaying || !scene.isLoaded || (scene.path != ItemRoomPath && scene.name != SceneName))
             return;
 
-        Configure(scene, null);
+        var panel = FindPanel(scene);
+        if (panel != null) FillItems(panel);
+        else if (scene.path == ItemRoomPath) Configure(scene, null);
     }
 
     private static DebugPanel_TEMP FindPanel(Scene scene)
@@ -78,8 +82,14 @@ public static class DebugPanelSetup_TEMP
         font = AssetDatabase.LoadAssetAtPath<Font>(FontPath);
         DebugPanel_TEMP panel = existing != null ? existing : CreateCanvas(scene);
         EnsureDayPhaseRow(panel);
-        ItemData[] items = FindItems();
+        int count = FillItems(panel);
+        if (existing == null) panel.gameObject.SetActive(true);
+        return count;
+    }
 
+    private static int FillItems(DebugPanel_TEMP panel)
+    {
+        ItemData[] items = FindItems();
         var so = new SerializedObject(panel);
         SerializedProperty itemsProp = so.FindProperty("items");
         itemsProp.arraySize = items.Length;
@@ -89,8 +99,19 @@ public static class DebugPanelSetup_TEMP
         }
 
         so.ApplyModifiedPropertiesWithoutUndo();
-        if (existing == null) panel.gameObject.SetActive(true);
         return items.Length;
+    }
+
+    private sealed class DevelopmentBuildItems : IProcessSceneWithReport
+    {
+        public int callbackOrder => 0;
+
+        public void OnProcessScene(Scene scene, BuildReport report)
+        {
+            if (report == null || (report.summary.options & BuildOptions.Development) == 0) return;
+            var panel = FindPanel(scene);
+            if (panel != null) FillItems(panel);
+        }
     }
 
     // 경로 순으로 정렬하고 GUID 기준으로 중복을 없앤다.

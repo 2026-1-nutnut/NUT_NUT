@@ -10,6 +10,7 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
     private const float FireworkLoudness = 26f;
     private const float AlarmLoudness = 22f;
     private static readonly List<RaidUtilityDecoy> ActiveBursts = new();
+    private readonly Collider[] travelOverlaps = new Collider[8];
     private readonly RaycastHit[] travelHits = new RaycastHit[16];
     private RaidUtilityItemData data;
     private NpcBrain[] residents;
@@ -42,7 +43,7 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         SettingsAudioGain.Bind(sound, SettingsAudioChannel.Sfx);
         if (IsFirework)
         {
-            flight = new FireworkFlight(transform.position, velocity);
+            flight = new FireworkFlight(transform.position, velocity, user, transform, travelOverlaps);
             transform.position = flight.BasePosition;
         }
         else if (data.fuse != null)
@@ -115,19 +116,40 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         internal const int MaxSteps = 60;
         private const float Radius = .11f;
         private const float Clearance = .01f;
+        private readonly bool blockedAtLaunch;
         private Vector3 velocity;
         private float age;
 
         internal Vector3 Position { get; private set; }
         internal Vector3 BasePosition => Position - Vector3.up * Radius;
         internal bool HasLanded { get; private set; }
-        internal bool IsFinished => HasLanded || age >= StepTime * MaxSteps - .0001f;
+        internal bool IsFinished => blockedAtLaunch || HasLanded || age >= StepTime * MaxSteps - .0001f;
 
-        internal FireworkFlight(Vector3 position, Vector3 velocity) : this()
+        internal FireworkFlight(Vector3 position, Vector3 velocity, Transform owner, Transform device,
+            Collider[] overlaps) : this()
         {
             Position = position;
             this.velocity = velocity;
+            // A sphere cast skips obstacles already intersecting its origin.
+            const int layers = Physics.DefaultRaycastLayers;
+            const QueryTriggerInteraction ignoreTriggers = QueryTriggerInteraction.Ignore;
+            int count = Physics.OverlapSphereNonAlloc(position, Radius, overlaps, layers, ignoreTriggers);
+            if (count == overlaps.Length)
+            {
+                overlaps = Physics.OverlapSphere(position, Radius, layers, ignoreTriggers);
+                count = overlaps.Length;
+            }
+            for (int i = 0; i < count; i++)
+            {
+                if (!IsObstacle(overlaps[i], owner, device)) continue;
+                blockedAtLaunch = true;
+                break;
+            }
         }
+
+        private static bool IsObstacle(Collider collider, Transform owner, Transform device) =>
+            (owner == null || !collider.transform.IsChildOf(owner)) &&
+            (device == null || !collider.transform.IsChildOf(device));
 
         internal void Advance(float seconds, Transform owner, Transform device, RaycastHit[] hits)
         {
@@ -153,8 +175,7 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
             for (int i = 0; i < count; i++)
             {
                 var hit = hits[i];
-                if (hit.distance >= nearest || (owner != null && hit.transform.IsChildOf(owner)) ||
-                    (device != null && hit.transform.IsChildOf(device))) continue;
+                if (hit.distance >= nearest || !IsObstacle(hit.collider, owner, device)) continue;
                 closest = hit;
                 nearest = hit.distance;
             }
