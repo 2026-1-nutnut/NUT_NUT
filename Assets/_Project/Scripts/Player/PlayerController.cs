@@ -13,6 +13,8 @@ public partial class PlayerController : MonoBehaviour
     [SerializeField, Min(0f)] private float sneakSpeed = 3f;
     [SerializeField, Min(0f)] private float jumpHeight = 1.1f;
     [SerializeField] private float gravity = -26f;
+    [SerializeField, Min(0.05f), Tooltip("Scale the player's gravity. Lower values give the same jump height more time in the air.")]
+    private float gravityScale = 0.65f;
     [SerializeField, Min(0f)] private float turnSpeed = 720f;
     [SerializeField] private float groundStickVelocity = -2f;
     [SerializeField] private Transform movementReference;
@@ -26,6 +28,10 @@ public partial class PlayerController : MonoBehaviour
     private float groundAcceleration = 46f;
     [SerializeField, Min(0.01f), Tooltip("m/s² when stopping, slowing down or reversing on the ground.")]
     private float groundDeceleration = 64f;
+    [SerializeField, Min(0f), Tooltip("Minimum seconds from rest to full run speed. Zero uses ground acceleration alone.")]
+    private float runUpTime = 0.6f;
+    [SerializeField, Min(0f), Tooltip("Minimum seconds to coast to rest when releasing a full run.")]
+    private float runStopTime = 0.18f;
     [SerializeField, Min(0.01f), Tooltip("m/s² of steering in the air.")]
     private float airAcceleration = 20f;
     [SerializeField, Min(0f), Tooltip("m/s² of horizontal braking when no direction is held in the air.")]
@@ -77,24 +83,27 @@ public partial class PlayerController : MonoBehaviour
     public float GroundedSpeed => (CurrentInput.SneakHeld ? sneakSpeed : moveSpeed) * (IsAcornAiming ? 0.5f : 1f);
     public float GroundStickVelocity => groundStickVelocity;
     internal float JumpHeight => jumpHeight;
+    private float JumpGravity => gravity * gravityScale;
     internal float JumpHorizontalRange(float rise)
         => moveSpeed * JumpFlightTime(rise);
 
     internal float JumpFlightTime(float rise)
     {
-        if (rise > jumpHeight || gravity >= 0f) return 0f;
-        float upTime = Mathf.Sqrt(2f * jumpHeight / -gravity);
+        float acceleration = JumpGravity;
+        if (rise > jumpHeight || acceleration >= 0f) return 0f;
+        float upTime = Mathf.Sqrt(2f * jumpHeight / -acceleration);
         float downTime = Mathf.Sqrt(2f * Mathf.Max(0f, jumpHeight - rise) /
-            (-gravity * Mathf.Max(1f, fallGravityMultiplier)));
+            (-acceleration * Mathf.Max(1f, fallGravityMultiplier)));
         return upTime + downTime;
     }
     internal float JumpRiseAt(float elapsed)
     {
-        float upTime = Mathf.Sqrt(2f * jumpHeight / -gravity);
+        float acceleration = JumpGravity;
+        float upTime = Mathf.Sqrt(2f * jumpHeight / -acceleration);
         if (elapsed <= upTime)
-            return Mathf.Sqrt(-2f * gravity * jumpHeight) * elapsed + gravity * elapsed * elapsed * 0.5f;
+            return Mathf.Sqrt(-2f * acceleration * jumpHeight) * elapsed + acceleration * elapsed * elapsed * 0.5f;
         float descent = elapsed - upTime;
-        return jumpHeight + gravity * fallGravityMultiplier * descent * descent * 0.5f;
+        return jumpHeight + acceleration * fallGravityMultiplier * descent * descent * 0.5f;
     }
     public float VerticalVelocity { get; internal set; }
     public float AirborneSpeed { get; internal set; }
@@ -223,7 +232,7 @@ public partial class PlayerController : MonoBehaviour
     {
         AirborneSpeed = GroundedSpeed;
         carryingRaidJumpMomentum = IsRunning && RaidInteractionCamera != null;
-        VerticalVelocity = Mathf.Sqrt(jumpHeight * CarriedWeightEffects.JumpHeight * -2f * gravity);
+        VerticalVelocity = Mathf.Sqrt(jumpHeight * CarriedWeightEffects.JumpHeight * -2f * JumpGravity);
         if (VerticalVelocity > 0f)
         {
             jumpAwaitingLanding = true;
@@ -265,10 +274,17 @@ public partial class PlayerController : MonoBehaviour
 
     internal void SteerOnGround(Vector3 input, float deltaTime)
     {
+        // Scenes set different top speeds. Scale the run-up by the active gait so
+        // a slower scene still traverses the reference curve over the same time.
+        bool freeRun = !CurrentInput.SneakHeld && !IsAcornAiming && moveSpeed > 0f;
+        float acceleration = freeRun && runUpTime > 0f
+            ? Mathf.Min(groundAcceleration, moveSpeed / runUpTime) : groundAcceleration;
+        float braking = freeRun && runStopTime > 0f
+            ? Mathf.Min(groundDeceleration, moveSpeed / runStopTime) : groundDeceleration;
         float inputAmount = input.magnitude;
         if (inputAmount < 0.001f)
         {
-            BrakeHorizontal(GroundedSpeed, groundDeceleration * deltaTime);
+            BrakeHorizontal(GroundedSpeed, braking * deltaTime);
             return;
         }
 
@@ -276,7 +292,7 @@ public partial class PlayerController : MonoBehaviour
         float targetSpeed = GroundedSpeed * inputAmount;
         float along = Vector3.Dot(HorizontalVelocity, direction);
         // Keep precise low-speed control. At a run, let the old direction carry into a turn.
-        float turnBraking = groundDeceleration;
+        float turnBraking = braking;
         if (RaidInteractionCamera != null && IsRunning)
         {
             float running = Mathf.InverseLerp(moveSpeed * RaidRunThreshold, moveSpeed, HorizontalVelocity.magnitude);
@@ -296,11 +312,11 @@ public partial class PlayerController : MonoBehaviour
         if (forwardTime > 0f)
         {
             along = along < targetSpeed
-                ? StepSpeedCurve(along, targetSpeed, groundAcceleration * forwardTime)
-                : Mathf.MoveTowards(along, targetSpeed, groundDeceleration * forwardTime);
+                ? StepSpeedCurve(along, targetSpeed, acceleration * forwardTime)
+                : Mathf.MoveTowards(along, targetSpeed, braking * forwardTime);
         }
         float speedLimit = Mathf.Max(GroundedSpeed,
-            HorizontalVelocity.magnitude - groundDeceleration * deltaTime);
+            HorizontalVelocity.magnitude - braking * deltaTime);
         var nextVelocity = Vector3.ClampMagnitude(direction * along + sideways, speedLimit);
         // Limit heading changes while carrying momentum. A reversal that has already
         // braked through zero can immediately accelerate in the opposite direction.
@@ -407,18 +423,19 @@ public partial class PlayerController : MonoBehaviour
     {
         float initialVelocity = VerticalVelocity;
         float verticalDisplacement;
-        float fallGravity = gravity * fallGravityMultiplier;
-        if (initialVelocity > 0f && initialVelocity + gravity * deltaTime < 0f)
+        float ascentGravity = JumpGravity;
+        float fallGravity = ascentGravity * fallGravityMultiplier;
+        if (initialVelocity > 0f && initialVelocity + ascentGravity * deltaTime < 0f)
         {
             // Apply the descent gravity for the portion of this frame after the apex.
-            float ascentTime = -initialVelocity / gravity;
+            float ascentTime = -initialVelocity / ascentGravity;
             float descentTime = deltaTime - ascentTime;
             VerticalVelocity = Mathf.Max(fallGravity * descentTime, -maxFallSpeed);
             verticalDisplacement = (initialVelocity * ascentTime + VerticalVelocity * descentTime) * 0.5f;
         }
         else
         {
-            float acceleration = initialVelocity > 0f ? gravity : fallGravity;
+            float acceleration = initialVelocity > 0f ? ascentGravity : fallGravity;
             VerticalVelocity = Mathf.Max(initialVelocity + acceleration * deltaTime, -maxFallSpeed);
             verticalDisplacement = (initialVelocity + VerticalVelocity) * 0.5f * deltaTime;
         }
@@ -549,7 +566,8 @@ public partial class PlayerController : MonoBehaviour
         AirborneSpeed = GroundedSpeed;
         CanGrabClimb = upwardVelocity > 0f;
         WallJumpVelocity = outwardVelocity;
-        VerticalVelocity = upwardVelocity;
+        // Wall jumps specify a launch speed; scale it to preserve their clearance.
+        VerticalVelocity = upwardVelocity * Mathf.Sqrt(gravityScale);
         Machine.ChangeState<PlayerAirborneState>();
         if (upwardVelocity > 0f && noiseEmitter != null)
             noiseEmitter.EmitJump();
