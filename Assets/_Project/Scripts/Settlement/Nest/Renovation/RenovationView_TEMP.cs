@@ -67,10 +67,7 @@ public class RenovationView_TEMP : MonoBehaviour, IRenovationView
 
     private void Awake()
     {
-        if (font == null)
-        {
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        }
+        ApplyPanelStyle();
 
         if (closeButton != null)
         {
@@ -78,6 +75,44 @@ public class RenovationView_TEMP : MonoBehaviour, IRenovationView
         }
 
         SetGuide(-1);
+    }
+
+    private void ApplyPanelStyle()
+    {
+        var style = GamePanelStyle.Current;
+        font = style.Body;
+        rowColor = GamePanelStyle.Cream;
+        rowMaxedColor = GamePanelStyle.Tan;
+        textColor = GamePanelStyle.Ink;
+        dimmedTextColor = new Color32(108, 78, 62, 255);
+        lackingColor = new Color32(157, 57, 43, 255);
+        if (panelRoot == null) return;
+
+        panelRoot.GetComponent<Image>().color = new Color(.12f, .08f, .06f, .58f);
+        foreach (var label in panelRoot.GetComponentsInChildren<Text>(true)) label.font = font;
+        if (listContent != null)
+        {
+            var list = listContent.parent;
+            style.Paint(list.GetComponent<Image>(), GamePanelStyle.Walnut);
+            style.Paint(list.parent.GetComponent<Image>(), GamePanelStyle.Leather);
+            var title = list.parent.Find("Title")?.GetComponent<Text>();
+            if (title != null) { title.font = style.Heading; title.color = GamePanelStyle.Cream; }
+        }
+        if (guideRoot != null)
+        {
+            var image = guideRoot.GetComponent<Image>() ?? guideRoot.AddComponent<Image>();
+            style.Paint(image, GamePanelStyle.Walnut);
+            image.raycastTarget = false;
+        }
+        if (guideDescription != null) guideDescription.color = GamePanelStyle.Cream;
+        if (dialogueBubble != null) style.Paint(dialogueBubble.GetComponent<Image>(), GamePanelStyle.Cream);
+        if (dialogueText != null) dialogueText.color = GamePanelStyle.Ink;
+        if (acornText != null) acornText.color = GamePanelStyle.Cream;
+        if (closeButton != null)
+        {
+            ((RectTransform)closeButton.transform).sizeDelta = new Vector2(80f, 80f);
+            style.SetCloseIcon(closeButton);
+        }
     }
 
     public void SetOpen(bool open)
@@ -350,6 +385,7 @@ public class RenovationView_TEMP : MonoBehaviour, IRenovationView
         row.visual.offsetMin = Vector2.zero;
         row.visual.offsetMax = Vector2.zero;
         row.background = visualObject.GetComponent<Image>();
+        GamePanelStyle.Current.Paint(row.background, rowColor);
         row.background.raycastTarget = false;
 
         var iconObject = new GameObject("Icon", typeof(RectTransform), typeof(Image));

@@ -25,6 +25,7 @@ public class RentTalk_TEMP : MonoBehaviour
     [Tooltip("켜면 밤(GameManager 단계 EveningSort)에만 대사를 띄운다. 낮에는 아무것도 하지 않는다.")]
     [SerializeField] private bool onlyAtNight;
 
+    [SerializeField] private string speakerName;
     private TownInteractable interactable;
     private GameObject canvasObject;
     private Text bodyText;
@@ -201,6 +202,29 @@ public class RentTalk_TEMP : MonoBehaviour
         markRect.anchorMin = markRect.anchorMax = markRect.pivot = new Vector2(1f, 0f);
         markRect.sizeDelta = new Vector2(60f, 60f);
         markRect.anchoredPosition = new Vector2(-28f, 18f);
+
+        if (!string.IsNullOrEmpty(speakerName))
+        {
+            var style = GamePanelStyle.Current;
+            style.Paint(frame.GetComponent<Image>(), GamePanelStyle.Leather);
+            style.Paint(box.GetComponent<Image>(), GamePanelStyle.Cream);
+            frame.offsetMin = new Vector2(130f, 50f);
+            frame.offsetMax = new Vector2(-130f, 50f + boxHeight);
+            bodyText.font = style.Body;
+            bodyText.color = GamePanelStyle.Ink;
+            bodyText.alignment = TextAnchor.MiddleLeft;
+            nextMark.color = GamePanelStyle.Leather;
+            var badge = CreateImage("Speaker", frame, GamePanelStyle.Leather);
+            style.Paint(badge.GetComponent<Image>(), GamePanelStyle.Leather);
+            badge.anchorMin = badge.anchorMax = badge.pivot = Vector2.up;
+            badge.sizeDelta = new Vector2(172f, 52f);
+            badge.anchoredPosition = new Vector2(28f, 25f);
+            var name = CreateText("Name", badge, 27, TextAnchor.MiddleCenter);
+            name.font = style.Heading;
+            name.text = speakerName;
+            name.color = GamePanelStyle.Cream;
+            Stretch(name.rectTransform, 0f);
+        }
 
         canvasObject.SetActive(false);
     }

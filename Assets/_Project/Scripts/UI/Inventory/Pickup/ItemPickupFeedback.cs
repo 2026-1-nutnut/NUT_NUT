@@ -23,6 +23,7 @@ public sealed class ItemPickupFeedback : MonoBehaviour
     private Text instruction;
     private Font font;
     private bool ownsFont;
+    private bool compactPickup;
     private Texture2D ringTexture;
     private Texture2D circleTexture;
     private Texture2D cardTexture;
@@ -111,7 +112,7 @@ public sealed class ItemPickupFeedback : MonoBehaviour
         if (target != null && (!target.isActiveAndEnabled || target.Item == null)) target = null;
         if (!blocked && target == null) target = InteriorMusicPlayer.FindNearby(interactor)?.Item;
         UpdateOutline(target);
-        bool hasStatus = !blocked && !string.IsNullOrEmpty(statusMessage) && Time.unscaledTime < statusExpires;
+        bool hasStatus = !compactPickup && !blocked && !string.IsNullOrEmpty(statusMessage) && Time.unscaledTime < statusExpires;
         ItemData item = target != null ? target.Item : hasStatus ? statusItem : null;
         bool visible = !blocked && item != null;
         canvasObject.SetActive(visible);
@@ -121,7 +122,9 @@ public sealed class ItemPickupFeedback : MonoBehaviour
             return;
         }
 
-        card.sizeDelta = new Vector2(Mathf.Min(456f, Mathf.Max(260f, Screen.width - 32f)), 112f);
+        card.sizeDelta = compactPickup
+            ? new Vector2(Mathf.Min(376f, Screen.width - 24f), 80f)
+            : new Vector2(Mathf.Min(456f, Mathf.Max(260f, Screen.width - 32f)), 112f);
         float quickBarClearance = inventoryToggle != null ? inventoryToggle.QuickBarClearance : 0f;
         card.anchoredPosition = new Vector2(0f, Mathf.Max(36f, quickBarClearance + 10f));
         bool picking = interactor.IsPicking && target != null;
@@ -129,9 +132,16 @@ public sealed class ItemPickupFeedback : MonoBehaviour
         progressRing.fillAmount = progress;
         var keys = KeyboardBindings.Current;
         string key = keys.ShortLabel(KeyboardAction.Interact);
+        itemName.text = string.IsNullOrWhiteSpace(item.displayName) ? item.id : item.displayName;
+        if (compactPickup)
+        {
+            progressText.text = key;
+            progressText.fontSize = key.Length > 2 ? 12 : 22;
+            instruction.text = $"{keys.Label(KeyboardAction.Interact)} 길게 눌러 줍기";
+            return;
+        }
         progressText.text = picking ? $"{Mathf.FloorToInt(progress * 100f)}%" : hasStatus && !statusFailed ? "✓" : key;
         progressText.fontSize = picking ? 17 : key.Length > 2 && !hasStatus ? 12 : 22;
-        itemName.text = string.IsNullOrWhiteSpace(item.displayName) ? item.id : item.displayName;
         float duration = target != null ? interactor.PickupDuration : interactor.CalculateConfiguredPickupDuration(item.weight);
         bool isMusicPlayer = target != null && target.TryGetComponent<InteriorMusicPlayer>(out _);
         bool isHideBox = RaidUtilityItems.Current != null && RaidUtilityItems.IsWorldHideBox(target);
@@ -160,8 +170,9 @@ public sealed class ItemPickupFeedback : MonoBehaviour
 
     private void BuildHud()
     {
+        compactPickup = gameObject.scene.name == GameManager.DefaultRaidSceneName;
         var style = Resources.Load<PickupFeedbackStyle>("NutNutPickupFeedbackStyle");
-        font = style != null ? style.Font : null;
+        font = compactPickup ? GamePanelStyle.Current.Body : style != null ? style.Font : null;
         if (font == null)
         {
             font = Font.CreateDynamicFontFromOSFont(new[] { "Noto Sans CJK KR", "Malgun Gothic", "Arial" }, 18);
@@ -182,7 +193,8 @@ public sealed class ItemPickupFeedback : MonoBehaviour
 
         Image background = MakeImage("PickupCard", canvasObject.transform, cardSprite, new Color32(255, 250, 229, 255));
         background.type = Image.Type.Sliced;
-        InventoryTheme.ApplyBorder(background);
+        if (compactPickup) GamePanelStyle.Current.Paint(background, GamePanelStyle.Cream);
+        else InventoryTheme.ApplyBorder(background);
         card = background.rectTransform;
         card.anchorMin = card.anchorMax = new Vector2(0.5f, 0f);
         card.pivot = new Vector2(0.5f, 0f);
@@ -210,6 +222,18 @@ public sealed class ItemPickupFeedback : MonoBehaviour
         PlaceText(itemDetails.rectTransform, 47f, 23f);
         instruction = MakeText("PickupInstruction", card, 15, FontStyle.Normal, Ink);
         PlaceText(instruction.rectTransform, 75f, 23f);
+        if (compactPickup)
+        {
+            disc.color = GamePanelStyle.Leather;
+            Place(disc.rectTransform, new Vector2(42f, 40f), new Vector2(52f, 52f));
+            track.enabled = progressRing.enabled = itemDetails.enabled = false;
+            itemName.font = GamePanelStyle.Current.Heading;
+            itemName.fontStyle = FontStyle.Normal;
+            itemName.color = GamePanelStyle.Ink;
+            instruction.color = GamePanelStyle.Leather;
+            PlaceText(itemName.rectTransform, 10f, 32f, 82f);
+            PlaceText(instruction.rectTransform, 42f, 27f, 82f);
+        }
     }
 
     private static Image MakeImage(string objectName, Transform parent, Sprite sprite, Color color)
@@ -254,12 +278,12 @@ public sealed class ItemPickupFeedback : MonoBehaviour
         rect.sizeDelta = size;
     }
 
-    private static void PlaceText(RectTransform rect, float top, float height)
+    private static void PlaceText(RectTransform rect, float top, float height, float left = 110f)
     {
         rect.anchorMin = new Vector2(0f, 1f);
         rect.anchorMax = Vector2.one;
         rect.pivot = new Vector2(0f, 1f);
-        rect.offsetMin = new Vector2(110f, -top - height);
+        rect.offsetMin = new Vector2(left, -top - height);
         rect.offsetMax = new Vector2(-18f, -top);
     }
 
