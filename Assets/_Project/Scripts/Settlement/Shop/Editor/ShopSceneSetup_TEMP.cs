@@ -214,6 +214,8 @@ public static class ShopSceneSetup_TEMP
         controllerSo.FindProperty("view").objectReferenceValue = view;
         GameObject shopPoint = GameObject.Find("InteractPoint_Shop");
         controllerSo.FindProperty("shopPoint").objectReferenceValue = shopPoint != null ? shopPoint.GetComponent<TownInteractable>() : null;
+        GameObject beaver = GameObject.Find("Beaver_Shopkeeper");
+        controllerSo.FindProperty("shopkeeper").objectReferenceValue = beaver != null ? beaver.GetComponent<CapsuleCollider>() : null;
         controllerSo.ApplyModifiedPropertiesWithoutUndo();
     }
 

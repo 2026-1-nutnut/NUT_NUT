@@ -4,6 +4,7 @@ using UnityEngine.InputSystem;
 
 // 상점 로직. 열기/닫기, 탭 상태, 목록 만들기, 거래 호출, 대사 선택, 뷰 갱신을 맡는다.
 // 표시는 IShopView로만 부르므로 ShopView_TEMP를 다른 구현으로 바꿔도 이 파일은 그대로 둔다.
+[DefaultExecutionOrder(100)]
 public class ShopController : MonoBehaviour
 {
     [SerializeField] private SettlementShop shop;
@@ -12,6 +13,8 @@ public class ShopController : MonoBehaviour
     [SerializeField] private MonoBehaviour view;
     [Tooltip("상점 상호작용 지점(InteractPoint_Shop). E 상호작용으로 연다.")]
     [SerializeField] private TownInteractable shopPoint;
+    [SerializeField] private CapsuleCollider shopkeeper;
+    private readonly ShopkeeperCameraShot cameraShot = new ShopkeeperCameraShot();
 
     [Header("시스템 메시지 (가방 가득 전용)")]
     [SerializeField] private string bagFullMessage = "가방이 가득 찼습니다!";
@@ -64,6 +67,7 @@ public class ShopController : MonoBehaviour
         category = ShopCategory.Buy;
         buyTab = ShopTab.Gear;
         ClearSelection();
+        cameraShot.Begin(Camera.main, shopkeeper);
         shopView.SetOpen(true);
         Say(ShopSituation.Opening, null);
         RefreshAll();
@@ -77,6 +81,7 @@ public class ShopController : MonoBehaviour
         }
 
         isOpen = false;
+        cameraShot.End();
         ClearSelection();
         if (shopView != null)
         {
@@ -188,6 +193,11 @@ public class ShopController : MonoBehaviour
             // TEMP 디버그 패널이 열려 있으면 Esc는 디버그 패널이 먼저 닫는다.
             Close();
         }
+    }
+
+    private void LateUpdate()
+    {
+        if (isOpen) cameraShot.Frame();
     }
 
     private bool EnsureReady()
