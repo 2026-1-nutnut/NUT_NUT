@@ -109,9 +109,10 @@ public class TownTutorialDay1 : MonoBehaviour
     [SerializeField, Min(0)] private int rentAmount = 700;
     [Tooltip("청설모 모델(RedSquirrel/RedSquirrel_Model). 둥지 앞으로 옮겼다가 끝나면 원래 자리로 되돌린다. 비어 있으면 markAnchor.")]
     [SerializeField] private Transform landlordModel;
-    [Tooltip("청설모가 퇴장할 때 걸어가는 곳(카메라 밖).")]
-    [SerializeField] private Transform landlordExitPoint;
-    [SerializeField, Min(0.1f)] private float landlordExitSeconds = 1.5f;
+    [Tooltip("청설모 퇴장(action LandlordExit) 때 페이드 아웃·페이드 인 시간(초, 각각).")]
+    [SerializeField, Min(0f)] private float landlordExitFadeSeconds = 0.5f;
+    [Tooltip("그 사이 검은 화면을 유지하는 시간(초).")]
+    [SerializeField, Min(0f)] private float landlordExitHoldSeconds = 0.3f;
     [Tooltip("계약 대화 뒤 둥지 앞으로 순간이동할 때 페이드 아웃·페이드 인 시간(초, 각각).")]
     [SerializeField, Min(0f)] private float nestFadeSeconds = 0.5f;
     [Tooltip("그 사이 검은 화면을 유지하는 시간(초).")]
@@ -413,6 +414,7 @@ public class TownTutorialDay1 : MonoBehaviour
         {
             // Skip: 남은 대사를 건너뛴다. 청설모는 이미 떠난 것으로 둔다.
             StopCoroutine(talk);
+            fadeImage.color = new Color(0f, 0f, 0f, 0f);
             if (cameraCut != null)
             {
                 StopCoroutine(cameraCut);
@@ -540,36 +542,13 @@ public class TownTutorialDay1 : MonoBehaviour
         cameraCut = null;
     }
 
-    // 청설모가 카메라 밖(LandlordExitPoint)으로 걸어가며 작아져 사라진다.
+    // 청설모 퇴장: 화면이 어두워진 사이 청설모를 치우고 다시 밝아진다. 그 뒤 다음 대사(다람쥐)가 이어진다.
     private IEnumerator LandlordExit()
     {
-        if (landlordModel == null)
-        {
-            yield break;
-        }
-
-        Vector3 from = landlordModel.position;
-        Vector3 to = landlordExitPoint != null ? landlordExitPoint.position : from;
-        Vector3 startScale = landlordModel.localScale;
-        Vector3 flat = to - from;
-        flat.y = 0f;
-        if (flat.sqrMagnitude > 0.0001f)
-        {
-            landlordModel.rotation = Quaternion.LookRotation(flat.normalized, Vector3.up);
-        }
-
-        for (float elapsed = 0f; elapsed < landlordExitSeconds; elapsed += Time.deltaTime)
-        {
-            float t = elapsed / landlordExitSeconds;
-            landlordModel.position = Vector3.Lerp(from, to, t);
-            // 마지막 절반 동안 작아지며 사라진다.
-            float shrink = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(0.5f, 1f, t));
-            landlordModel.localScale = startScale * shrink;
-            yield return null;
-        }
-
+        yield return FadeOverlay(0f, 1f, landlordExitFadeSeconds);
         HideLandlord();
-        landlordModel.localScale = startScale;
+        yield return new WaitForSecondsRealtime(landlordExitHoldSeconds);
+        yield return FadeOverlay(1f, 0f, landlordExitFadeSeconds);
     }
 
     // ---------- 청설모 자리 저장·복구 ----------

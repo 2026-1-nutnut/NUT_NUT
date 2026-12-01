@@ -9,9 +9,10 @@ public class TownObjectiveHud_TEMP : MonoBehaviour
 {
     [Tooltip("상점(10)·이정표(15) 등 마을 패널보다 아래에 둔다.")]
     [SerializeField] private int sortingOrder = 9;
+    [Tooltip("왼쪽 위 작은 표시의 카드 크기(배율 적용 전).")]
     [SerializeField] private Vector2 cardSize = new Vector2(900f, 200f);
-    [Tooltip("큰 카드 위치: 화면 위쪽 가운데에서 아래로 내린 거리.")]
-    [SerializeField] private float cardTopOffset = 150f;
+    [Tooltip("처음 크게 보일 때 화면 상단 가로 전체를 채우는 띠의 높이.")]
+    [SerializeField] private float bannerHeight = 220f;
     [Tooltip("작은 표시 배율과 왼쪽 위 여백.")]
     [SerializeField, Range(0.2f, 1f)] private float cornerScale = 0.5f;
     [SerializeField] private Vector2 cornerMargin = new Vector2(28f, 28f);
@@ -40,27 +41,31 @@ public class TownObjectiveHud_TEMP : MonoBehaviour
         EnsureUi();
         SetTexts(title, body);
         Canvas.ForceUpdateCanvases();
-        Vector2 bigPosition = BigPosition();
-        card.anchoredPosition = bigPosition;
-        card.localScale = Vector3.one * 0.9f;
+        // 처음에는 화면 상단 가로 전체를 채우는 띠로 내려온다.
+        Vector2 bannerSize = new Vector2(canvasRect.rect.width, bannerHeight);
+        card.anchoredPosition = new Vector2(0f, bannerHeight * 0.3f);
+        card.sizeDelta = bannerSize;
+        card.localScale = Vector3.one;
 
-        for (float elapsed = 0f; elapsed < 0.25f; elapsed += Time.unscaledDeltaTime)
+        for (float elapsed = 0f; elapsed < 0.3f; elapsed += Time.unscaledDeltaTime)
         {
-            float t = Mathf.SmoothStep(0f, 1f, elapsed / 0.25f);
+            float t = Mathf.SmoothStep(0f, 1f, elapsed / 0.3f);
             cardGroup.alpha = t;
-            card.localScale = Vector3.one * Mathf.Lerp(0.9f, 1f, t);
+            card.anchoredPosition = new Vector2(0f, Mathf.Lerp(bannerHeight * 0.3f, 0f, t));
             yield return null;
         }
 
         cardGroup.alpha = 1f;
-        card.localScale = Vector3.one;
+        card.anchoredPosition = Vector2.zero;
         yield return new WaitForSecondsRealtime(holdSeconds);
 
+        // 왼쪽 위 작은 표시로 줄어든다(크기·위치·배율을 함께 옮긴다).
         Vector2 cornerPosition = CornerPosition();
         for (float elapsed = 0f; elapsed < shrinkSeconds; elapsed += Time.unscaledDeltaTime)
         {
             float t = Mathf.SmoothStep(0f, 1f, elapsed / shrinkSeconds);
-            card.anchoredPosition = Vector2.Lerp(bigPosition, cornerPosition, t);
+            card.anchoredPosition = Vector2.Lerp(Vector2.zero, cornerPosition, t);
+            card.sizeDelta = Vector2.Lerp(bannerSize, cardSize, t);
             card.localScale = Vector3.one * Mathf.Lerp(1f, cornerScale, t);
             yield return null;
         }
@@ -77,16 +82,11 @@ public class TownObjectiveHud_TEMP : MonoBehaviour
     private void PlaceCorner()
     {
         card.anchoredPosition = CornerPosition();
+        card.sizeDelta = cardSize;
         card.localScale = Vector3.one * cornerScale;
     }
 
-    // 카드는 왼쪽 위 기준(anchor·pivot)으로 둔다. 큰 카드는 가로 가운데.
-    private Vector2 BigPosition()
-    {
-        float width = canvasRect.rect.width;
-        return new Vector2((width - cardSize.x) * 0.5f, -cardTopOffset);
-    }
-
+    // 카드는 왼쪽 위 기준(anchor·pivot)으로 둔다.
     private Vector2 CornerPosition() => new Vector2(cornerMargin.x, -cornerMargin.y);
 
     private void EnsureUi()
