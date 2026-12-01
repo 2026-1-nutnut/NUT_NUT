@@ -41,6 +41,8 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
     public bool CanBeCaught => RemainingLives > 0 && !activeCapture && Time.time >= immuneUntil && isActiveAndEnabled;
     public bool IsCaptured => activeCapture;
     public bool IsThrown => thrown;
+    internal bool DefeatPoseControlled { get; set; }
+    internal bool FaceSidewaysWhileHeld { get; set; }
     public Vector3 BodyPosition => character != null && character.enabled
         ? character.bounds.center : body != null ? body.worldCenterOfMass : transform.position;
     public Vector3 HeadPosition => character != null && character.enabled
@@ -109,7 +111,18 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         return true;
     }
 
-    internal void Throw(Vector3 forward, bool expelled = false)
+    internal bool TryPlayDefeat()
+    {
+        if (returningToTown) return true;
+        if (RemainingLives != 0 || Captor == null) return false;
+        if (extraction == null) extraction = FindFirstObjectByType<RaidExtraction>();
+        returningToTown = extraction != null &&
+            extraction.TryPlayDefeat(Captor, this, DiscardItemsOnExpulsion, RecoverAfterDefeat,
+                Mathf.Max(.05f, defeatFadeSeconds));
+        return returningToTown;
+    }
+
+    internal void Throw(Vector3 forward)
     {
         if (!activeCapture || thrown || IsReturningToTown) return;
         Captor = null;
@@ -124,24 +137,19 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
             + Vector3.down * 2f;
         body.angularVelocity = transform.right * 10f + Vector3.up * 3.5f;
         body.WakeUp();
-        if (RemainingLives == 0)
-        {
-            if (extraction == null) extraction = FindFirstObjectByType<RaidExtraction>();
-            returningToTown = expelled && extraction != null &&
-                extraction.TryReturnToTown(RaidEndReason.Caught, DiscardItemsOnExpulsion, AllowRecovery);
-            if (!returningToTown) AllowRecovery();
-        }
+        if (RemainingLives == 0) AllowRecovery();
     }
 
     private void LateUpdate()
     {
         healthHud.UpdateSafeArea();
-        if (!activeCapture) return;
+        if (!activeCapture || DefeatPoseControlled) return;
         if (!thrown)
         {
             if (Captor == null || !Captor.isActiveAndEnabled) { Throw(transform.forward); return; }
+            Vector3 facing = FaceSidewaysWhileHeld ? Captor.transform.right : -Captor.transform.forward;
             transform.SetPositionAndRotation(Captor.CatchHandPosition + caughtBodyOffset,
-                Quaternion.LookRotation(-Captor.transform.forward, Vector3.up) * Quaternion.Euler(0, 0, 20));
+                Quaternion.LookRotation(facing, Vector3.up) * Quaternion.Euler(0, 0, 20));
             return;
         }
         if (returningToTown) return;
@@ -194,6 +202,12 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         returningToTown = false;
     }
 
+    private void RecoverAfterDefeat()
+    {
+        AllowRecovery();
+        Throw(Captor != null ? Captor.transform.forward : transform.forward);
+    }
+
     private static void DiscardItemsOnExpulsion()
     {
         var inventory = InventoryProvider.Current;
@@ -214,6 +228,8 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
     {
         healthHud?.Hide();
         returningToTown = false;
+        DefeatPoseControlled = false;
+        FaceSidewaysWhileHeld = false;
         if (!activeCapture || player == null) return;
         Captor = null;
         body.isKinematic = true;
