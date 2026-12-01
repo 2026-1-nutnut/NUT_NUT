@@ -11,6 +11,7 @@ Shader "NutNut/Settlement/Grass"
         _WindSpeed ("Wind Speed", Range(0, 5)) = 1.65
         _FadeEnd ("Meadow fade distance (0 disables)", Float) = 0
         _MeadowField ("Meadow pigment and growth", 2D) = "black" {}
+        [NoScaleOffset] _GroundTransition ("Earth colour and painted floor weight", 2D) = "white" {}
     }
 
     SubShader
@@ -23,6 +24,8 @@ Shader "NutNut/Settlement/Grass"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Meadow/MeadowWind.hlsl"
         float4 _SettlementGrassActor;
+        TEXTURE2D(_GroundTransition);
+        SAMPLER(sampler_GroundTransition);
 
         CBUFFER_START(UnityPerMaterial)
             half4 _RootColor;
@@ -44,7 +47,7 @@ Shader "NutNut/Settlement/Grass"
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
 
-        float3 BendGrass(float3 positionOS, out float height, out float gust)
+        float3 BendGrass(float3 positionOS, out float height, out float gust, out half4 ground)
         {
             float3 positionWS = TransformObjectToWorld(positionOS);
             float bladeHeight = max(_BladeHeight, 0.001);
@@ -56,6 +59,14 @@ Shader "NutNut/Settlement/Grass"
             float wave = .10 + 1.12 * gust + .17 * ripple;
             // Keep the stem fixed at the soil line, including clumps with a buried pivot.
             float bend = saturate((positionOS.y - max(0.0, _BladeBase)) / bladeHeight);
+            ground = 1;
+            #ifdef _MEADOW_FIELD
+                float2 uv = positionWS.xz * _MeadowField_ST.xy + _MeadowField_ST.zw;
+                ground = SAMPLE_TEXTURE2D_LOD(_GroundTransition, sampler_GroundTransition, uv, 0);
+                float growth = lerp(.60, 1.0, ground.a);
+                positionWS.y -= (1.0 - growth) * worldHeight * bend;
+                worldHeight *= growth;
+            #endif
             positionWS.xz += float2(0.86, 0.51) * (worldHeight * _WindStrength * wave * bend * bend);
             positionWS.y -= .055 * worldHeight * wave * wave * bend * bend;
             if (_FadeEnd > 0)
@@ -129,7 +140,8 @@ Shader "NutNut/Settlement/Grass"
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
                 float height, crest;
-                output.positionWS = BendGrass(input.positionOS, height, crest);
+                half4 ground;
+                output.positionWS = BendGrass(input.positionOS, height, crest, ground);
                 output.positionCS = TransformWorldToHClip(output.positionWS);
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 float2 origin = TransformObjectToWorld(float3(0, 0, 0)).xz;
@@ -142,6 +154,7 @@ Shader "NutNut/Settlement/Grass"
                     half lightTip = smoothstep(.06h, .83h, height);
                     output.albedo = field * lerp(.76h, 1.19h, lightTip) *
                         lerp(half3(1,1,1), half3(1.29h,1.12h,.90h), lightTip * crest);
+                    output.albedo = lerp(output.albedo, ground.rgb, .55h * (1.0h-ground.a) * (1.0h-lightTip));
                 #endif
                 // The folded blades have a longitudinal UV and a green vertex-color mask.
                 output.leafSurface = float3(input.bladeUV, saturate(input.color.g - input.color.r));
@@ -192,6 +205,7 @@ Shader "NutNut/Settlement/Grass"
             HLSLPROGRAM
             #pragma target 3.5
             #pragma vertex ShadowVert
+            #pragma shader_feature_local_vertex _MEADOW_FIELD
             #pragma fragment ShadowFrag
             #pragma multi_compile_instancing
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
@@ -203,7 +217,8 @@ Shader "NutNut/Settlement/Grass"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 float height, gust;
-                float3 p = BendGrass(input.positionOS, height, gust);
+                half4 ground;
+                float3 p = BendGrass(input.positionOS, height, gust, ground);
                 half3 n = TransformObjectToWorldNormal(input.normalOS);
                 #if _CASTING_PUNCTUAL_LIGHT_SHADOW
                     float3 light = normalize(_LightPosition - p);
@@ -225,6 +240,7 @@ Shader "NutNut/Settlement/Grass"
             HLSLPROGRAM
             #pragma target 3.5
             #pragma vertex DepthVert
+            #pragma shader_feature_local_vertex _MEADOW_FIELD
             #pragma fragment DepthFrag
             #pragma multi_compile_instancing
             struct DepthVaryings
@@ -238,7 +254,8 @@ Shader "NutNut/Settlement/Grass"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
                 float height, gust;
-                output.positionCS = TransformWorldToHClip(BendGrass(input.positionOS, height, gust));
+                half4 ground;
+                output.positionCS = TransformWorldToHClip(BendGrass(input.positionOS, height, gust, ground));
                 return output;
             }
             half DepthFrag(DepthVaryings input) : SV_Target { return input.positionCS.z; }
@@ -252,6 +269,7 @@ Shader "NutNut/Settlement/Grass"
             HLSLPROGRAM
             #pragma target 3.5
             #pragma vertex NormalsVert
+            #pragma shader_feature_local_vertex _MEADOW_FIELD
             #pragma fragment NormalsFrag
             #pragma multi_compile_instancing
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
@@ -271,7 +289,8 @@ Shader "NutNut/Settlement/Grass"
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
                 float height, gust;
-                output.positionCS = TransformWorldToHClip(BendGrass(input.positionOS, height, gust));
+                half4 ground;
+                output.positionCS = TransformWorldToHClip(BendGrass(input.positionOS, height, gust, ground));
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 return output;
             }

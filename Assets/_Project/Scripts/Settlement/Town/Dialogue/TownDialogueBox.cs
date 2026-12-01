@@ -55,6 +55,7 @@ public class TownDialogueBox : MonoBehaviour
     private readonly List<Text> choiceLabels = new List<Text>();
 
     private bool typing;
+    private readonly DialogueTypewriter writer = new DialogueTypewriter();
     private bool waitingForInput;
     private bool advanceRequested;
     private bool choosing;
@@ -101,14 +102,20 @@ public class TownDialogueBox : MonoBehaviour
         waitingForInput = false;
         typing = true;
 
-        float shown = 0f;
-        while (shown < total && !advanceRequested)
+        // DialogueTypewriter가 글자 진행과 글자별 효과음을 맡고, 화면 표시는 지문 서식(Compose)으로 그린다.
+        const string HiddenMarker = "<color=#00000000>";
+        writer.Begin(text ?? string.Empty, rendered =>
         {
-            shown += CharactersPerSecond * Time.unscaledDeltaTime;
-            target.text = Compose(segments, Mathf.Clamp(Mathf.FloorToInt(shown), 0, total));
+            int marker = rendered.IndexOf(HiddenMarker, StringComparison.Ordinal);
+            target.text = Compose(segments, marker < 0 ? total : marker);
+        });
+        while (writer.IsTyping && !advanceRequested)
+        {
+            writer.Tick(Time.unscaledDeltaTime, CharactersPerSecond);
             yield return null;
         }
 
+        writer.Complete();
         target.text = Compose(segments, total);
         typing = false;
         advanceRequested = false;

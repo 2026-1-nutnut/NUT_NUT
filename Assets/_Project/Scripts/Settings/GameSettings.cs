@@ -168,7 +168,8 @@ public static class GameSettings
         {
             int mode = PlayerPrefs.GetInt(ModeKey, int.MinValue);
             var size = new Vector2Int(PlayerPrefs.GetInt(WidthKey, 0), PlayerPrefs.GetInt(HeightKey, 0));
-            if (IsValidMode(mode) && IsValidResolution(size) && IsAvailableResolution(size))
+            if (IsValidMode(mode) && IsValidResolution(size) &&
+                ((FullScreenMode)mode != FullScreenMode.ExclusiveFullScreen || IsAvailableResolution(size)))
             {
                 current.ScreenMode = (FullScreenMode)mode;
                 current.Resolution = size;

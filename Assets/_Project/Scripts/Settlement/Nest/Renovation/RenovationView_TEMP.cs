@@ -48,6 +48,7 @@ public class RenovationView_TEMP : MonoBehaviour, IRenovationView
     private readonly List<RenovationRowData> shownData = new List<RenovationRowData>();
     private readonly StringBuilder builder = new StringBuilder();
     private int guideIndex = -1;
+    private readonly DialogueTypewriter writer = new DialogueTypewriter();
 
     public event Action<int> PurchaseClicked;
     public event Action CloseClicked;
@@ -180,7 +181,7 @@ public class RenovationView_TEMP : MonoBehaviour, IRenovationView
         bool visible = !string.IsNullOrEmpty(line) && guideIndex >= 0;
         if (dialogueText != null)
         {
-            dialogueText.text = visible ? line : string.Empty;
+            writer.Begin(visible ? line : string.Empty, text => dialogueText.text = text);
         }
 
         if (dialogueBubble != null)
@@ -191,6 +192,7 @@ public class RenovationView_TEMP : MonoBehaviour, IRenovationView
 
     private void Update()
     {
+        writer.Tick(Time.unscaledDeltaTime);
         // 짧게 부드럽게(unscaled) 목표 배율로 움직인다.
         float range = Mathf.Max(0.0001f, hoverScale - 1f);
         float step = hoverScaleDuration <= 0f ? float.MaxValue : range / hoverScaleDuration * Time.unscaledDeltaTime;
