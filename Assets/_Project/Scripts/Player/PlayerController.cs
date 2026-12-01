@@ -16,7 +16,7 @@ public partial class PlayerController : MonoBehaviour
     private float automaticStepHeightLimit = 0.05f;
 
     [Header("Acceleration")]
-    [SerializeField, Min(0.01f), Tooltip("m/s² towards the input speed on the ground.")]
+    [SerializeField, Min(0.01f), Tooltip("Average acceleration from rest to full ground speed (m/s²).")]
     private float groundAcceleration = 46f;
     [SerializeField, Min(0.01f), Tooltip("m/s² when stopping, slowing down or reversing on the ground.")]
     private float groundDeceleration = 64f;
@@ -216,7 +216,7 @@ public partial class PlayerController : MonoBehaviour
         float inputAmount = input.magnitude;
         if (inputAmount < 0.001f)
         {
-            HorizontalVelocity = Vector3.MoveTowards(HorizontalVelocity, Vector3.zero, groundDeceleration * deltaTime);
+            BrakeHorizontal(GroundedSpeed, groundDeceleration * deltaTime);
             return;
         }
 
@@ -234,11 +234,59 @@ public partial class PlayerController : MonoBehaviour
             along = Mathf.MoveTowards(along, 0f, groundDeceleration * brakingTime);
             forwardTime -= brakingTime;
         }
-        float rate = along > targetSpeed ? groundDeceleration : groundAcceleration;
-        along = Mathf.MoveTowards(along, targetSpeed, rate * forwardTime);
+        if (forwardTime > 0f)
+        {
+            along = along < targetSpeed
+                ? StepSpeedCurve(along, targetSpeed, groundAcceleration * forwardTime)
+                : Mathf.MoveTowards(along, targetSpeed, groundDeceleration * forwardTime);
+        }
         float speedLimit = Mathf.Max(GroundedSpeed,
             HorizontalVelocity.magnitude - groundDeceleration * deltaTime);
-        HorizontalVelocity = Vector3.ClampMagnitude(direction * along + sideways, speedLimit);
+        var nextVelocity = Vector3.ClampMagnitude(direction * along + sideways, speedLimit);
+        // Limit heading changes while carrying momentum. A reversal that has already
+        // braked through zero can immediately accelerate in the opposite direction.
+        bool reversed = Vector3.Dot(HorizontalVelocity, direction) < 0f && Vector3.Dot(HorizontalVelocity, nextVelocity) <= 0f;
+        if (!reversed && HorizontalVelocity.sqrMagnitude > 0.0001f && nextVelocity.sqrMagnitude > 0.0001f)
+        {
+            float speedFraction = GroundedSpeed > 0f ? HorizontalVelocity.magnitude / GroundedSpeed : 0f;
+            float turnRate = speedFraction < 0.6f
+                ? Mathf.Lerp(1080f, 540f, speedFraction / 0.6f)
+                : Mathf.Lerp(540f, 405f, (speedFraction - 0.6f) / 0.4f);
+            var heading = Vector3.RotateTowards(HorizontalVelocity.normalized, nextVelocity.normalized,
+                turnRate * Mathf.Deg2Rad * deltaTime, 0f);
+            nextVelocity = heading * nextVelocity.magnitude;
+        }
+        HorizontalVelocity = nextVelocity;
+    }
+
+    internal void BrakeHorizontal(float speedLimit, float brakeStep)
+    {
+        float speed = HorizontalVelocity.magnitude;
+        if (speed == 0f || brakeStep <= 0f) return;
+
+        // Momentum inherited from a faster gait can start above the curve's last key.
+        float excess = Mathf.Max(0f, speed - speedLimit);
+        float nextSpeed = brakeStep <= excess || speedLimit <= 0f
+            ? Mathf.Max(0f, speed - brakeStep)
+            : StepSpeedCurve(Mathf.Min(speed, speedLimit), speedLimit, excess - brakeStep);
+        HorizontalVelocity *= nextSpeed / speed;
+    }
+
+    private static float StepSpeedCurve(float speed, float targetSpeed, float speedStep)
+    {
+        // At half the run-up time the reference reaches 87.5 out of 200 speed units.
+        // Interpolate the three speed keys on our own scale. Recover the phase from
+        // actual velocity so a collision, landing or turn cannot leave a stale timer.
+        const float midpointSpeed = 87.5f / 200f;
+        float fraction = Mathf.Clamp01(speed / targetSpeed);
+        float phase = fraction <= midpointSpeed
+            ? 0.5f * fraction / midpointSpeed
+            : 0.5f + 0.5f * (fraction - midpointSpeed) / (1f - midpointSpeed);
+        phase = Mathf.Clamp01(phase + speedStep / targetSpeed);
+        float nextFraction = phase <= 0.5f
+            ? midpointSpeed * (2f * phase)
+            : Mathf.Lerp(midpointSpeed, 1f, 2f * phase - 1f);
+        return targetSpeed * nextFraction;
     }
 
     private void OnControllerColliderHit(ControllerColliderHit hit)
