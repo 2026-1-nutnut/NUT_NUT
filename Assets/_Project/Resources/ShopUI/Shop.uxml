@@ -1,0 +1,39 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="ShopStyles.uss" />
+    <ui:VisualElement name="overlay">
+        <ui:VisualElement name="stage">
+            <ui:VisualElement name="backdrop" />
+            <ui:Button name="gear" class="tab" text="장비" />
+            <ui:Button name="material" class="tab" text="둥지 재료" />
+            <ui:Button name="special" class="tab" text="특수품" />
+            <ui:Button name="sell" class="tab" text="판매하기" />
+            <ui:VisualElement class="board-shadow" picking-mode="Ignore" />
+            <ui:VisualElement name="board" />
+            <ui:ScrollView name="catalog" mode="Vertical" vertical-scroller-visibility="Hidden" horizontal-scroller-visibility="Hidden" />
+            <ui:VisualElement name="more" picking-mode="Ignore">
+                <ui:VisualElement class="arrow-left" picking-mode="Ignore" />
+                <ui:VisualElement class="arrow-right" picking-mode="Ignore" />
+            </ui:VisualElement>
+            <ui:VisualElement name="details" picking-mode="Ignore">
+                <ui:VisualElement class="paper-back" picking-mode="Ignore" />
+                <ui:VisualElement class="paper" picking-mode="Ignore" />
+                <ui:Label name="item-name" picking-mode="Ignore" />
+                <ui:VisualElement class="card-rule" picking-mode="Ignore" />
+                <ui:Label name="item-info" picking-mode="Ignore" />
+                <ui:VisualElement class="diagram" picking-mode="Ignore">
+                    <ui:VisualElement class="square" picking-mode="Ignore" /><ui:VisualElement class="square" picking-mode="Ignore" /><ui:VisualElement class="square" picking-mode="Ignore" />
+                    <ui:VisualElement class="square" picking-mode="Ignore" /><ui:VisualElement class="square" picking-mode="Ignore" /><ui:VisualElement class="square plus" picking-mode="Ignore" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:Button name="confirm" />
+            <ui:Button name="close" tooltip="닫기" />
+            <ui:VisualElement name="wallet"><ui:VisualElement class="acorn" /><ui:Label name="balance" /></ui:VisualElement>
+            <ui:VisualElement name="market">
+                <ui:VisualElement class="day-row"><ui:Button name="previous" text="−" tooltip="이전 날짜" /><ui:Label name="day" /><ui:Button name="next" text="+" tooltip="다음 날짜" /></ui:VisualElement>
+                <ui:Label name="trend" />
+            </ui:VisualElement>
+            <ui:VisualElement name="speech"><ui:Label name="line" /><ui:Label class="speaker" text="비버" /></ui:VisualElement>
+            <ui:Label name="toast" picking-mode="Ignore" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

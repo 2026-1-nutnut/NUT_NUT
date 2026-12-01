@@ -36,6 +36,7 @@ public class ShopController : MonoBehaviour
     private ShopTab buyTab = ShopTab.Gear;
     private ItemData selectedItem;
     private bool selectedFromPouch;
+    private int selectedBuyIndex = -1;
 
     public bool IsOpen => isOpen;
 
@@ -246,6 +247,14 @@ public class ShopController : MonoBehaviour
 
     private void HandleRowClicked(int index)
     {
+        if (isOpen && category == ShopCategory.Buy && index >= 0 && index < buyEntries.Count)
+        {
+            selectedBuyIndex = index;
+            selectedItem = buyEntries[index].item;
+            RefreshSelection();
+            return;
+        }
+
         if (!isOpen || category != ShopCategory.Sell || index < 0 || index >= sellRows.Count)
         {
             return;
@@ -385,6 +394,7 @@ public class ShopController : MonoBehaviour
 
     private void ClearSelection()
     {
+        selectedBuyIndex = -1;
         selectedItem = null;
         selectedFromPouch = false;
     }
@@ -530,6 +540,15 @@ public class ShopController : MonoBehaviour
     {
         if (shopView == null)
         {
+            return;
+        }
+
+        if (category == ShopCategory.Buy)
+        {
+            bool valid = selectedBuyIndex >= 0 && selectedBuyIndex < buyEntries.Count
+                && buyEntries[selectedBuyIndex].item == selectedItem;
+            if (!valid) ClearSelection();
+            shopView.ShowSelection(selectedBuyIndex, string.Empty, valid);
             return;
         }
 
