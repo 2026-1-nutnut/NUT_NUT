@@ -24,13 +24,45 @@ internal sealed class GoogleDesktopLogin
 
     internal GoogleDesktopLogin(string refresh = null)
     {
-        var path = Environment.GetEnvironmentVariable("NUTNUT_GOOGLE_DESKTOP_JSON");
-        if (string.IsNullOrWhiteSpace(path)) path = Path.Combine(Application.streamingAssetsPath, "NutNutGoogleDesktop.json");
-        if (!File.Exists(path)) throw new InvalidOperationException("Google 로그인 설정 파일이 아직 없습니다.");
-        client = JsonUtility.FromJson<Configuration>(File.ReadAllText(path))?.installed;
-        if (client == null || string.IsNullOrWhiteSpace(client.client_id))
-            throw new InvalidOperationException("데스크톱 OAuth 클라이언트 JSON을 확인하세요.");
+        client = LoadClient(refresh == null);
         RefreshToken = refresh;
+    }
+
+    private static Client LoadClient(bool interactive)
+    {
+        var path = Environment.GetEnvironmentVariable("NUTNUT_GOOGLE_DESKTOP_JSON");
+        if (!File.Exists(path)) path = Path.Combine(Application.streamingAssetsPath, "NutNutGoogleDesktop.json");
+        if (File.Exists(path)) return ReadClient(path);
+#if UNITY_EDITOR
+        const string editorKey = "NutNut.GoogleDesktopClientPath";
+        path = UnityEditor.EditorPrefs.GetString(editorKey);
+        if (File.Exists(path))
+        {
+            try { return ReadClient(path); }
+            catch { UnityEditor.EditorPrefs.DeleteKey(editorKey); throw; }
+        }
+        if (interactive && !Application.isBatchMode)
+        {
+            path = UnityEditor.EditorUtility.OpenFilePanel(
+                "팀에서 받은 NutNut 데스크톱 OAuth 클라이언트 JSON 선택", "", "json");
+            if (string.IsNullOrEmpty(path))
+                throw new InvalidOperationException("팀 OAuth 설정 파일이 필요합니다. Google 버튼을 눌러 다시 선택하세요.");
+            var selected = ReadClient(path);
+            UnityEditor.EditorPrefs.SetString(editorKey, path);
+            return selected;
+        }
+#endif
+        throw new InvalidOperationException("Google 로그인 설정이 없습니다. 팀에 OAuth 설정을 문의하세요.");
+    }
+
+    private static Client ReadClient(string path)
+    {
+        Client settings;
+        try { settings = JsonUtility.FromJson<Configuration>(File.ReadAllText(path))?.installed; }
+        catch (ArgumentException) { settings = null; }
+        if (settings == null || string.IsNullOrWhiteSpace(settings.client_id) || string.IsNullOrWhiteSpace(settings.client_secret))
+            throw new InvalidOperationException("Google Cloud에서 받은 데스크톱 OAuth 클라이언트 JSON을 선택하세요.");
+        return settings;
     }
 
     private static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+','-').Replace('/','_');
