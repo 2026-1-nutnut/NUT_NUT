@@ -15,8 +15,18 @@ using UnityEngine.UI;
 public class TownIntroCutscene : MonoBehaviour
 {
     [SerializeField] private IntroDialogueSet dialogue;
-    [Tooltip("배경 그림. 화면 비율을 유지하며 꽉 차게(잘라서) 표시한다. 비어 있으면 검은 화면만 쓴다.")]
+    [Tooltip("그림. 검은 화면 가운데에 비율을 유지해 표시한다. 비어 있으면 검은 화면만 쓴다.")]
     [SerializeField] private Sprite picture;
+    [Tooltip("그림 뒤에 까는 양피지 종이(테두리로 보인다). 비어 있으면 GamePanelStyle 바탕을 누런색으로 칠해 쓴다.")]
+    [SerializeField] private Sprite parchment;
+    [Tooltip("그림이 들어갈 최대 크기(1920x1080 기준). 비율을 유지해 이 안에 맞춘다.")]
+    [SerializeField] private Vector2 pictureMaxSize = new Vector2(1010f, 560f);
+    [Tooltip("그림 바깥으로 보이는 양피지 테두리 두께.")]
+    [SerializeField, Min(0f)] private float framePadding = 66f;
+    [Tooltip("액자 전체 기울기(도). 음수면 시계 방향.")]
+    [SerializeField] private float frameTilt = -2.5f;
+    [Tooltip("화면 가운데에서 액자를 옮기는 거리. 아래 대화창과 겹치지 않게 조금 위로 올린다.")]
+    [SerializeField] private Vector2 frameOffset = new Vector2(0f, 95f);
     [Tooltip("이 씬을 에디터에서 바로 Play했을 때도 재생한다(확인용).")]
     [SerializeField] private bool playWhenOpenedDirectly = true;
     [SerializeField, Min(1f)] private float charactersPerSecond = 30f;
@@ -49,7 +59,8 @@ public class TownIntroCutscene : MonoBehaviour
 
     private GameObject canvasObject;
     private CanvasGroup rootGroup;
-    private Image pictureImage;
+    private CanvasGroup pictureGroup;
+    private RectTransform pictureFrame;
     private GameObject dialogueBox;
     private GameObject nameBadge;
     private Text nameText;
@@ -209,9 +220,14 @@ public class TownIntroCutscene : MonoBehaviour
             yield return null;
         }
 
-        if (pictureImage != null)
+        if (pictureGroup != null)
         {
-            yield return Fade(t => SetAlpha(pictureImage, t), 0f, 1f, fadeSeconds);
+            // 액자가 살짝 커지며 나타난다.
+            yield return Fade(t =>
+            {
+                pictureGroup.alpha = t;
+                pictureFrame.localScale = Vector3.one * Mathf.Lerp(0.96f, 1f, t);
+            }, 0f, 1f, fadeSeconds);
         }
         else
         {
@@ -331,13 +347,6 @@ public class TownIntroCutscene : MonoBehaviour
         apply(to);
     }
 
-    private static void SetAlpha(Graphic graphic, float alpha)
-    {
-        Color color = graphic.color;
-        color.a = alpha;
-        graphic.color = color;
-    }
-
     // ---------- UI ----------
 
     private void BuildUi()
@@ -363,19 +372,9 @@ public class TownIntroCutscene : MonoBehaviour
         black.GetComponent<Image>().raycastTarget = true;
         Stretch(black, 0f);
 
-        // 그림: 비율 유지, 화면을 꽉 채우도록 잘라서 표시.
         if (picture != null)
         {
-            RectTransform frame = CreateRect("PictureFrame", canvasObject.transform);
-            Stretch(frame, 0f);
-            frame.gameObject.AddComponent<RectMask2D>();
-            RectTransform pictureRect = CreateImage("Picture", frame, new Color(1f, 1f, 1f, 0f));
-            pictureImage = pictureRect.GetComponent<Image>();
-            pictureImage.sprite = picture;
-            pictureRect.anchorMin = pictureRect.anchorMax = pictureRect.pivot = new Vector2(0.5f, 0.5f);
-            var fitter = pictureRect.gameObject.AddComponent<AspectRatioFitter>();
-            fitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
-            fitter.aspectRatio = picture.rect.width / Mathf.Max(1f, picture.rect.height);
+            BuildPictureFrame(style);
         }
 
         BuildDialogueBox(style);
@@ -384,6 +383,65 @@ public class TownIntroCutscene : MonoBehaviour
 
         dialogueBox.SetActive(false);
         noticeCard.SetActive(false);
+    }
+
+    private void BuildPictureFrame(GamePanelStyle style)
+    {
+        // 검은 화면 가운데: 그림자 → 양피지 종이 → 그림. 전체를 살짝 기울인다.
+        float aspect = picture.rect.width / Mathf.Max(1f, picture.rect.height);
+        Vector2 size = new Vector2(pictureMaxSize.x, pictureMaxSize.x / aspect);
+        if (size.y > pictureMaxSize.y)
+        {
+            size = new Vector2(pictureMaxSize.y * aspect, pictureMaxSize.y);
+        }
+
+        Vector2 paperSize = size + Vector2.one * (framePadding * 2f);
+
+        pictureFrame = CreateRect("PictureFrame", canvasObject.transform);
+        pictureFrame.anchorMin = pictureFrame.anchorMax = pictureFrame.pivot = new Vector2(0.5f, 0.5f);
+        pictureFrame.anchoredPosition = frameOffset;
+        pictureFrame.sizeDelta = paperSize;
+        pictureFrame.localRotation = Quaternion.Euler(0f, 0f, frameTilt);
+        pictureGroup = pictureFrame.gameObject.AddComponent<CanvasGroup>();
+        pictureGroup.alpha = 0f;
+        pictureGroup.blocksRaycasts = false;
+
+        Color paperColor = parchment != null ? Color.white : new Color32(222, 196, 146, 255);
+
+        RectTransform shadow = CreateImage("Shadow", pictureFrame, new Color(0f, 0f, 0f, 0.55f));
+        Stretch(shadow, 0f);
+        shadow.anchoredPosition = new Vector2(14f, -16f);
+        PaintPaper(shadow.GetComponent<Image>(), style, new Color(0f, 0f, 0f, 0.55f));
+
+        RectTransform paper = CreateImage("Parchment", pictureFrame, paperColor);
+        Stretch(paper, 0f);
+        PaintPaper(paper.GetComponent<Image>(), style, paperColor);
+
+        RectTransform photo = CreateImage("Picture", pictureFrame, Color.white);
+        photo.anchorMin = photo.anchorMax = photo.pivot = new Vector2(0.5f, 0.5f);
+        photo.sizeDelta = size;
+        Image photoImage = photo.GetComponent<Image>();
+        photoImage.sprite = picture;
+        photoImage.preserveAspect = true;
+
+        // 그림 가장자리에 얇은 갈색 선을 둘러 종이에 붙인 사진처럼 보이게 한다.
+        var outline = photo.gameObject.AddComponent<Outline>();
+        outline.effectColor = new Color(0.36f, 0.22f, 0.1f, 0.6f);
+        outline.effectDistance = new Vector2(2f, -2f);
+    }
+
+    private void PaintPaper(Image image, GamePanelStyle style, Color color)
+    {
+        if (parchment != null)
+        {
+            image.sprite = parchment;
+            image.type = Image.Type.Simple;
+            image.color = color;
+        }
+        else if (style != null)
+        {
+            style.Paint(image, color);
+        }
     }
 
     private void BuildDialogueBox(GamePanelStyle style)
