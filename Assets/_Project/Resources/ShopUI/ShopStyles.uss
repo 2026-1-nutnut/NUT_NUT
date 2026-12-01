@@ -17,7 +17,11 @@ Label { margin: 0; padding: 0; -unity-text-align: middle-center; }
 .tab:hover { background-color: #aa8068; }
 .tab.active { color: #f4dfc2; background-color: #7f5545; }
 #gear { top: 106px; } #material { top: 217px; } #special { top: 328px; opacity: 1; color: #674432; } #sell { top: 442px; }
-.board-shadow { -unity-background-image-tint-color: rgba(0,0,0,0.4); left: 316px; top: 70px; width: 1117px; height: 957px; background-image: url("../../Art/UI/Yoonju/Inventory/Shadow24.png"); -unity-slice-left: 33; -unity-slice-right: 33; -unity-slice-top: 33; -unity-slice-bottom: 33; }
+.board-shadow {
+    left: 280px; top: 38px; width: 1189px; height: 1029px;
+    background-image: url("../../Art/UI/Yoonju/Shop/BoardShadow.png");
+    -unity-slice-left: 92; -unity-slice-right: 92; -unity-slice-top: 92; -unity-slice-bottom: 92;
+}
 #board { left: 336px; top: 86px; width: 1077px; height: 917px; border-radius: 24px; border-width: 20px; border-color: #7f5545; background-color: #46332d; }
 #catalog { left: 420px; top: 148px; width: 911px; height: 725px; }
 .shelves { flex-shrink: 0; flex-direction: row; flex-wrap: wrap; align-content: flex-start; padding-left: 18px; }
@@ -39,17 +43,13 @@ Label { margin: 0; padding: 0; -unity-text-align: middle-center; }
 #more > * { position: absolute; top: 13px; width: 46px; height: 8px; }
 .arrow-left { left: 0; rotate: 35deg; background-image: url("../../Art/UI/Yoonju/Shop/ChevronLeft.png"); }
 .arrow-right { left: 36px; rotate: -35deg; background-image: url("../../Art/UI/Yoonju/Shop/ChevronRight.png"); }
-#details { left: 101px; top: 639px; width: 420px; height: 325px; }
-#details > * { position: absolute; }
-.paper-back, .paper { width: 420px; height: 325px; }
+#details { left: 101px; top: 639px; width: 420px; height: 325px; align-items: center; justify-content: center; }
+.paper-back, .paper { position: absolute; left: 0; top: 0; width: 420px; height: 325px; }
 .paper-back { rotate: -5.66deg; background-color: #bc9375; }
 .paper { background-color: #f4dfc2; }
-#item-name { left: 18px; top: 20px; width: 384px; height: 88px; font-size: 32px; white-space: normal; }
-.card-rule { left: 124px; top: 110px; width: 177px; height: 1px; background-image: url("../../Art/UI/Yoonju/Shop/CardRule.png"); }
-#item-info { left: 14px; top: 118px; width: 392px; height: 64px; font-size: 23px; white-space: normal; }
-.diagram { left: 157px; top: 190px; width: 117px; flex-direction: row; flex-wrap: wrap; }
-.square { width: 35px; height: 35px; margin-right: 4px; margin-bottom: 7px; background-color: #dabda1; border-radius: 4px; }
-.plus { background-color: #aaaf7e; background-image: url("../../Art/UI/Yoonju/Shop/CardPlus.png"); background-size: 18px 18px; background-position: center; background-repeat: no-repeat; }
+#item-name { width: 384px; font-size: 32px; white-space: normal; }
+.card-rule { width: 177px; height: 1px; margin-top: 28px; margin-bottom: 28px; background-image: url("../../Art/UI/Yoonju/Shop/CardRule.png"); }
+#item-info { width: 392px; font-size: 23px; white-space: normal; }
 #confirm { left: 1144px; top: 932px; width: 301px; height: 101px; border-radius: 56px; background-color: #f4dfc2; color: #7f5545; font-size: 36px; -unity-font: url("../../Art/UI/Yoonju/Inventory/Paperlogy-7Bold.ttf"); }
 #confirm:disabled { opacity: 0.7; }
 #close { left: 1339px; top: 55px; width: 108px; height: 108px; background-color: transparent; background-image: url("../../Art/UI/Yoonju/Shop/Close.png"); }

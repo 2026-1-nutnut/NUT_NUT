@@ -76,7 +76,7 @@ public static class ShopSceneSetup_TEMP
             dialogue.itemOverrides = new ItemLineOverride[0];
             dialogue.situations = new[]
             {
-                Lines(ShopSituation.Opening),
+                Lines(ShopSituation.Opening, "좋은 물건 들어왔어! 한번 구경해봐아~"),
                 Lines(ShopSituation.SellNormal, "잘 받았어", "다른 건 없어?"),
                 Lines(ShopSituation.SellMid, "그래 이런 물건을 들고 오라고"),
                 Lines(ShopSituation.SellHigh, "이건 좀 희귀한건데.."),

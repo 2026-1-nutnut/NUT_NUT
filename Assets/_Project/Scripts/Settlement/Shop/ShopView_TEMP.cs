@@ -16,7 +16,8 @@ public class ShopView_TEMP : MonoBehaviour, IShopView
     private PanelSettings settings;
     private VisualElement overlay, stage, more, details, speech;
     private Label itemName, itemInfo, balance, dayLabel, trendLabel, lineLabel, toast;
-    private Button gear, material, sell, confirm;
+    private Button gear, material, sell, confirm, activeTab;
+    private VisualElement boardShadow;
     private ScrollView catalog;
     private IVisualElementScheduledItem hideToast;
     private ShopCategory currentCategory;
@@ -49,6 +50,7 @@ public class ShopView_TEMP : MonoBehaviour, IShopView
         root.pickingMode = PickingMode.Ignore;
         overlay = root.Q("overlay");
         stage = root.Q("stage");
+        boardShadow = stage.Q(className: "board-shadow");
         root.RegisterCallback<GeometryChangedEvent>(e => Fit(e.newRect.size));
         Fit(root.contentRect.size);
 
@@ -146,9 +148,18 @@ public class ShopView_TEMP : MonoBehaviour, IShopView
             catalog.scrollOffset = Vector2.zero;
         currentCategory = category;
         currentTab = tab;
-        gear.EnableInClassList("active", buying && tab == ShopTab.Gear);
-        material.EnableInClassList("active", buying && tab == ShopTab.Material);
-        sell.EnableInClassList("active", !buying);
+        Button nextTab = buying ? (tab == ShopTab.Gear ? gear : material) : sell;
+        if (activeTab != nextTab)
+        {
+            if (activeTab != null)
+            {
+                activeTab.RemoveFromClassList("active");
+                activeTab.PlaceBehind(boardShadow);
+            }
+            activeTab = nextTab;
+            activeTab.AddToClassList("active");
+            activeTab.PlaceInFront(boardShadow);
+        }
         confirm.text = buying ? "구매하기" : "판매하기";
     }
 

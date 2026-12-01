@@ -20,10 +20,6 @@
                 <ui:Label name="item-name" picking-mode="Ignore" />
                 <ui:VisualElement class="card-rule" picking-mode="Ignore" />
                 <ui:Label name="item-info" picking-mode="Ignore" />
-                <ui:VisualElement class="diagram" picking-mode="Ignore">
-                    <ui:VisualElement class="square" picking-mode="Ignore" /><ui:VisualElement class="square" picking-mode="Ignore" /><ui:VisualElement class="square" picking-mode="Ignore" />
-                    <ui:VisualElement class="square" picking-mode="Ignore" /><ui:VisualElement class="square" picking-mode="Ignore" /><ui:VisualElement class="square plus" picking-mode="Ignore" />
-                </ui:VisualElement>
             </ui:VisualElement>
             <ui:Button name="confirm" />
             <ui:Button name="close" tooltip="닫기" />

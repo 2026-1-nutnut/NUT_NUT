@@ -32,7 +32,7 @@ public class ShopController : MonoBehaviour
     private IInventory subscribedInventory;
     private bool isOpen;
     private bool holdsLock;
-    private ShopCategory category = ShopCategory.Sell;
+    private ShopCategory category = ShopCategory.Buy;
     private ShopTab buyTab = ShopTab.Gear;
     private ItemData selectedItem;
     private bool selectedFromPouch;
@@ -61,7 +61,7 @@ public class ShopController : MonoBehaviour
             TownInputLock.Lock();
         }
 
-        category = ShopCategory.Sell;
+        category = ShopCategory.Buy;
         buyTab = ShopTab.Gear;
         ClearSelection();
         shopView.SetOpen(true);
