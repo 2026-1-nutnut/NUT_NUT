@@ -18,8 +18,6 @@ internal sealed class RaidAcornSling : MonoBehaviour
     private InventoryToggle inventoryToggle;
     private PlayerInteractor interactor;
     private PlayerInventory inventory;
-    private RaidAcornAmmoHud ammoHud;
-    private int ammoCount;
     private RaidAcornEffects effects;
     private RaidAcornScope scope;
     private RaidAcornShotCamera shotCamera;
@@ -68,43 +66,18 @@ internal sealed class RaidAcornSling : MonoBehaviour
 
     private void HandlePickedUp(ItemData item)
     {
-        if (pickupHintShown || !IsAcorn(item) || ammoHud == null) return;
+        if (pickupHintShown || !IsAcorn(item) || inventoryToggle == null) return;
         pickupHintShown = true;
-        ammoHud.ShowPickupHint();
+        inventoryToggle.ShowAcornControlsHint();
     }
 
     private void BindInventory(IInventory current)
     {
         var next = current as PlayerInventory;
         if (ReferenceEquals(inventory, next)) return;
-        if (inventory != null) inventory.OnInventoryChanged -= RefreshAmmo;
         shotCamera?.Stop();
         StopAiming();
         inventory = next;
-        if (inventory != null) inventory.OnInventoryChanged += RefreshAmmo;
-        RefreshAmmo();
-    }
-
-    private void RefreshAmmo()
-    {
-        ammoCount = 0;
-        Sprite icon = null;
-        if (inventory != null)
-        {
-            foreach (var placement in inventory.Placements)
-            {
-                if (!IsAcorn(placement.Item)) continue;
-                ammoCount += placement.Count;
-                if (icon == null) icon = placement.Item.icon;
-            }
-            if (inventory.PouchPlacement is { } pouch && IsAcorn(pouch.Item))
-            {
-                ammoCount += pouch.Count;
-                if (icon == null) icon = pouch.Item.icon;
-            }
-        }
-        if (ammoCount > 0) ammoHud ??= new RaidAcornAmmoHud(gameObject.scene);
-        ammoHud?.Show(icon, ammoCount);
     }
 
     private void Update()
@@ -113,7 +86,7 @@ internal sealed class RaidAcornSling : MonoBehaviour
         bool escape = Keyboard.current?.escapeKey.wasPressedThisFrame == true;
         bool canAim = CanAim();
         if (escape || !canAim) shotCamera?.Stop();
-        if (mouse == null || !mouse.rightButton.isPressed || !canAim || escape)
+        if (mouse == null || !mouse.rightButton.isPressed || !canAim || escape || !TryGetSelectedRound(out _))
         {
             StopAiming();
             return;
@@ -122,7 +95,7 @@ internal sealed class RaidAcornSling : MonoBehaviour
         if (!aiming)
         {
             // The player may finish viewing the last shot while RMB stays held.
-            if (!mouse.rightButton.wasPressedThisFrame || ammoCount <= 0) return;
+            if (shotCamera.IsPlaying || !mouse.rightButton.wasPressedThisFrame) return;
             effects ??= new RaidAcornEffects(gameObject.scene, view);
             scope ??= RaidAcornScope.Create(effects.Root);
             aiming = true;
@@ -140,19 +113,11 @@ internal sealed class RaidAcornSling : MonoBehaviour
         (inventoryToggle == null || !inventoryToggle.IsVisible) &&
         RaidUtilityItems.Current?.GetOccupiedBox(player) == null;
 
-    private bool TrySpendRound()
-    {
-        // An explicitly selected acorn keeps its previous priority. The bag needs no shortcut.
-        if (inventory.TryGetQuickItem(out var selected) && IsAcorn(selected.Item) && selected.Count == 1 &&
-            inventory.TryDiscardPlacement(selected.Id, out _))
-            return true;
-        foreach (var placement in inventory.Placements)
-            if (IsAcorn(placement.Item))
-                return inventory.Remove(placement.Item);
-        if (inventory.PouchPlacement is not { } pouch || !IsAcorn(pouch.Item)) return false;
-        inventory.ClearPouch();
-        return true;
-    }
+    private bool TryGetSelectedRound(out InventoryPlacement placement) =>
+        inventory.TryGetQuickItem(out placement) && IsAcorn(placement.Item);
+
+    private bool TrySpendRound() => TryGetSelectedRound(out var selected) &&
+        (selected.Count == 1 ? inventory.TryDiscardPlacement(selected.Id, out _) : inventory.Remove(selected.Item));
 
     private void StopAiming()
     {
@@ -164,7 +129,6 @@ internal sealed class RaidAcornSling : MonoBehaviour
 
     private void LateUpdate()
     {
-        ammoHud?.Update();
         if (effects == null) return;
         if (shotCamera.IsPlaying && remainingFlight > 0f) Physics.SyncTransforms();
         AdvanceShot(Time.deltaTime);
@@ -288,7 +252,6 @@ internal sealed class RaidAcornSling : MonoBehaviour
     {
         if (interactor != null) interactor.OnPickedUp -= HandlePickedUp;
         InventoryProvider.OnCurrentChanged -= BindInventory;
-        ammoHud?.HidePickupHint();
         BindInventory(null);
         shotCamera?.Stop();
         StopAiming();
@@ -297,9 +260,5 @@ internal sealed class RaidAcornSling : MonoBehaviour
         if (scope != null) scope.Show(0f);
     }
 
-    private void OnDestroy()
-    {
-        effects?.Dispose();
-        ammoHud?.Dispose();
-    }
+    private void OnDestroy() => effects?.Dispose();
 }

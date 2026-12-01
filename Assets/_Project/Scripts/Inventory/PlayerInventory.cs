@@ -14,7 +14,7 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
     private GridInventory inventory;
     private BagData currentBag;
     private InventoryPlacement? equippedBagPlacement;
-    private readonly long[] quickSlotPlacements = new long[QuickSlotCount];
+    private readonly (long Id, ItemData Item)[] quickSlotPlacements = new (long, ItemData)[QuickSlotCount];
     private int quickSlot = -1;
     private InventoryPlacement? equippedShoe;
 
@@ -33,8 +33,34 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
     internal bool TryGetQuickSlotPlacement(int slot, out InventoryPlacement placement)
     {
         placement = default;
-        return slot >= 0 && slot < QuickSlotCount && quickSlotPlacements[slot] != 0 &&
-            Inventory.TryGetPlacement(quickSlotPlacements[slot], out placement);
+        if (slot < 0 || slot >= QuickSlotCount) return false;
+        var shortcut = quickSlotPlacements[slot];
+        if (shortcut.Item == null) return false;
+        if (Inventory.TryGetPlacement(shortcut.Id, out placement) && placement.Item == shortcut.Item) return true;
+
+        // Keep a shortcut when its original copy was used, moved into a stack, or discarded.
+        foreach (var candidate in Inventory.Placements)
+        {
+            if (candidate.Item != shortcut.Item) continue;
+            placement = candidate;
+            return true;
+        }
+        if (Inventory.PouchPlacement is { } pouch && pouch.Item == shortcut.Item)
+        {
+            placement = pouch;
+            return true;
+        }
+        placement = default;
+        return false;
+    }
+
+    internal int CountQuickSlotItems(ItemData item)
+    {
+        int count = 0;
+        foreach (var placement in Inventory.Placements)
+            if (placement.Item == item) count += placement.Count;
+        if (Inventory.PouchPlacement is { } pouch && pouch.Item == item) count += pouch.Count;
+        return count;
     }
 
     internal bool CanAssignQuickSlot(long placementId, int slot) =>
@@ -42,30 +68,37 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
 
     internal bool TryAssignQuickSlot(long placementId, int slot)
     {
-        if (!CanAssignQuickSlot(placementId, slot)) return false;
+        if (slot < 0 || slot >= QuickSlotCount || !Inventory.TryGetPlacement(placementId, out var placement))
+            return false;
 
-        int previousSlot = Array.IndexOf(quickSlotPlacements, placementId);
+        int previousSlot = FindQuickSlot(placement.Item);
         if (previousSlot >= 0) quickSlotPlacements[previousSlot] = quickSlotPlacements[slot];
-        quickSlotPlacements[slot] = placementId;
+        quickSlotPlacements[slot] = (placementId, placement.Item);
         return true;
     }
 
-    internal void ClearQuickSlot(int slot) => quickSlotPlacements[slot] = 0;
+    internal void ClearQuickSlot(int slot) => quickSlotPlacements[slot] = default;
 
-    private void AssignPickedUpUtility(InventoryPlacement placement)
+    private int FindQuickSlot(ItemData item) => Array.FindIndex(quickSlotPlacements, shortcut => shortcut.Item == item);
+
+    private void AssignPickedUpQuickItem(InventoryPlacement placement)
     {
-        if (!(placement.Item is RaidUtilityItemData) || Array.IndexOf(quickSlotPlacements, placement.Id) >= 0)
+        if (!(placement.Item is RaidUtilityItemData || RaidAcornSling.IsAcorn(placement.Item)) ||
+            FindQuickSlot(placement.Item) >= 0)
             return;
 
-        int slot = Array.IndexOf(quickSlotPlacements, 0L);
-        if (slot >= 0) quickSlotPlacements[slot] = placement.Id;
+        int slot = Array.FindIndex(quickSlotPlacements, shortcut => shortcut.Item == null);
+        if (slot >= 0) quickSlotPlacements[slot] = (placement.Id, placement.Item);
     }
 
-    private void RemoveMissingQuickSlots()
+    private void RefreshQuickSlots()
     {
         for (int i = 0; i < quickSlotPlacements.Length; i++)
-            if (quickSlotPlacements[i] != 0 && !inventory.TryGetPlacement(quickSlotPlacements[i], out _))
-                ClearQuickSlot(i);
+        {
+            if (quickSlotPlacements[i].Item == null) continue;
+            quickSlotPlacements[i] = TryGetQuickSlotPlacement(i, out var placement)
+                ? (placement.Id, placement.Item) : default;
+        }
     }
     // Older scenes and prefabs serialized a three-row fallback.
     private int UnequippedBagHeight => Mathf.Clamp(bagHeight, 1, MaxUnequippedBagHeight);
@@ -80,8 +113,8 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
                 currentBag = startingBag;
                 inventory = new GridInventory(BagData.ColumnCount,
                     startingBag != null ? startingBag.height : UnequippedBagHeight, practiceInventory);
-                inventory.OnInventoryChanged += RemoveMissingQuickSlots;
-                inventory.ItemAdded += AssignPickedUpUtility;
+                inventory.OnInventoryChanged += RefreshQuickSlots;
+                inventory.ItemAdded += AssignPickedUpQuickItem;
                 if (startingBag != null && startingBag.item != null)
                     equippedBagPlacement = new InventoryPlacement(0, startingBag.item, Vector2Int.zero, startingBag.item.iconSize);
             }
@@ -222,7 +255,8 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
         s.pouch = SavedStack.Capture(PouchPlacement, assets);
         s.items = new SavedStack[Placements.Count];
         for (int i = 0; i < Placements.Count; i++) s.items[i] = SavedStack.Capture(Placements[i], assets);
-        s.shortcuts = (long[])quickSlotPlacements.Clone();
+        s.shortcuts = new long[QuickSlotCount];
+        for (int i = 0; i < QuickSlotCount; i++) s.shortcuts[i] = quickSlotPlacements[i].Id;
         s.selectedSlot = quickSlot;
     }
 
@@ -263,13 +297,30 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
             currentBag = bag;
             equippedBagPlacement = wornBag;
             equippedShoe = shoe;
-            Array.Copy(s.shortcuts, quickSlotPlacements, QuickSlotCount);
-            quickSlot = Mathf.Clamp(s.selectedSlot, -1, QuickSlotCount - 1);
+            RestoreQuickSlots(s, contents, pocket);
             grid.Restore(width, height, s.acorns, contents, pocket, nextId);
             OnBagChanged?.Invoke(bag);
             OnFootwearChanged?.Invoke();
         };
     }
+
+    private void RestoreQuickSlots(TownCheckpoint checkpoint, List<InventoryPlacement> contents, InventoryPlacement? pocket)
+    {
+        Array.Clear(quickSlotPlacements, 0, QuickSlotCount);
+        quickSlot = Mathf.Clamp(checkpoint.selectedSlot, -1, QuickSlotCount - 1);
+        for (int i = 0; i < QuickSlotCount; i++)
+        {
+            long id = checkpoint.shortcuts[i];
+            if (id == 0) continue;
+            var placement = pocket is { } held && held.Id == id ? held : contents.Find(item => item.Id == id);
+            if (placement.Item == null) continue;
+
+            int existing = FindQuickSlot(placement.Item);
+            if (existing < 0) quickSlotPlacements[i] = (id, placement.Item);
+            else if (quickSlot == i) quickSlot = existing;
+        }
+    }
+
     public int BagHeight => Inventory.BagHeight;
     public IReadOnlyList<InventoryPlacement> Placements => Inventory.Placements;
     public int Acorns => Inventory.Acorns;

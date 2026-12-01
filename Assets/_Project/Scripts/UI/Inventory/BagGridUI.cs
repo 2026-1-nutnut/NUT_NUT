@@ -81,7 +81,8 @@ public sealed class BagGridUI : MonoBehaviour
             !(canUse && utility.kind == RaidUtilityItemData.UtilityKind.HideBox);
         var keys = KeyboardBindings.Current;
         string placeHint = canPlace ? $"[{keys.Label(KeyboardAction.Interact)}] 배치" : null;
-        string useHint = canUse ? $"[{keys.Label(KeyboardAction.UseItem)}] {utility.InventoryActionLabel}" : null;
+        string useHint = canUse && itemViews.Contains(source)
+            ? $"[{keys.Label(KeyboardAction.UseItem)}] {utility.InventoryActionLabel}" : null;
         string hint = canPlace && canUse ? $"{placeHint}  ·  {useHint}" : placeHint ?? useHint;
         itemPopup.Open(source, hint);
     }
@@ -188,7 +189,7 @@ public sealed class BagGridUI : MonoBehaviour
         eventSystem.RaycastAll(pointer, activationHits);
         var source = activationHits.Count > 0 ? activationHits[0].gameObject.GetComponentInParent<BagSlotUI>() : null;
         activationHits.Clear();
-        if (source == null || (!itemViews.Contains(source) && System.Array.IndexOf(quickSlots, source) < 0) ||
+        if (source == null || (!itemViews.Contains(source) && (!placingInterior || System.Array.IndexOf(quickSlots, source) < 0)) ||
             !inventory.TryGetPlacement(source.PlacementId, out var placement))
         {
             if (placingInterior && NestInteriorPlacement.CanStartHere && inventory.TryGetQuickItem(out var held) &&
@@ -622,7 +623,7 @@ public sealed class BagGridUI : MonoBehaviour
             view.BindPlacement(this, occupied ? placement.Id : 0);
             view.ShowOrientation(false);
             view.ShowQuickSelection(i == selected);
-            view.ShowStackCount(occupied ? placement.Count : 1);
+            view.ShowStackCount(occupied ? inventory.CountQuickSlotItems(placement.Item) : 1);
             view.ShowRemainingUses(occupied ? placement.RemainingUses : -1);
             InventoryToggle.SetQuickKey(quickKeys[i], keys.QuickLabel(i));
         }
