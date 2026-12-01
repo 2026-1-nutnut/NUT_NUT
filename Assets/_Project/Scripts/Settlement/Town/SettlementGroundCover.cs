@@ -10,6 +10,7 @@ using UnityEngine.Rendering;
 public sealed class SettlementGroundCover : MonoBehaviour
 {
     [SerializeField] private Mesh[] meshes;
+    [SerializeField] private Mesh[] distantMeshes;
     [SerializeField] private Material[] materials;
     [SerializeField] private TextAsset placementData;
 
@@ -21,18 +22,52 @@ public sealed class SettlementGroundCover : MonoBehaviour
     private const int InstancesPerDraw = 500;
     private readonly List<Batch> batches = new List<Batch>();
     private readonly Plane[] frustum = new Plane[6];
+    private readonly Dictionary<(Mesh, Material), MeadowDraw> meadowDraws = new();
+    private static readonly int GrassActor = Shader.PropertyToID("_SettlementGrassActor");
+    private PlayerController actor;
     private bool rebuild;
     private Matrix4x4 previousTransform;
 
     private sealed class Batch
     {
         public Mesh Mesh;
+        public Mesh DistantMesh;
         public Material Material;
         public Matrix4x4[] Local;
         public Matrix4x4[] World;
         public Bounds[] InstanceBounds;
         public Bounds WorldBounds;
         public float TallestInstance;
+    }
+
+    // Cull per cell and patch, then submit only surviving instances in full GPU batches.
+    private sealed class MeadowDraw
+    {
+        public readonly Matrix4x4[] Matrices = new Matrix4x4[InstancesPerDraw];
+        public int Count;
+        public Bounds Bounds;
+
+        public void Submit(Camera camera, int layer, Mesh mesh, Material material)
+        {
+            if (Count == 0) return;
+            var parameters = new RenderParams(material)
+            {
+                camera = camera, layer = layer, worldBounds = Bounds,
+                shadowCastingMode = ShadowCastingMode.Off, receiveShadows = true,
+                motionVectorMode = MotionVectorGenerationMode.Camera
+            };
+            Graphics.RenderMeshInstanced(parameters, mesh, 0, Matrices, Count);
+            Count = 0;
+        }
+    }
+
+    private void Start()
+    {
+        if (Application.isPlaying)
+        {
+            var player = FindFirstObjectByType<TownPlayerTemp>();
+            if (player != null) actor = player.GetComponent<PlayerController>();
+        }
     }
 
     private void OnEnable()
@@ -51,6 +86,8 @@ public sealed class SettlementGroundCover : MonoBehaviour
         UnityEditor.EditorApplication.projectChanged -= Invalidate;
 #endif
         batches.Clear();
+        meadowDraws.Clear();
+        Shader.SetGlobalVector(GrassActor, Vector4.zero);
     }
 
     private void Invalidate() => rebuild = true;
@@ -83,34 +120,45 @@ public sealed class SettlementGroundCover : MonoBehaviour
         Vector3 sunlight = sun && sun.enabled && sun.shadows != LightShadows.None
             ? sun.transform.forward : Vector3.zero;
         bool gpuInstancing = SystemInfo.supportsInstancing;
+        Vector3 feet = actor != null ? actor.FeetPosition : Vector3.zero;
+        Shader.SetGlobalVector(GrassActor, new Vector4(feet.x, feet.y, feet.z, actor != null ? 1 : 0));
         foreach (Batch batch in batches)
         {
             bool instanced = gpuInstancing && batch.Material.enableInstancing;
-            float distance = instanced ? CoverDistance : FallbackDistance;
-            if (instanced && targetCamera.cameraType == CameraType.SceneView)
+            bool meadow = batch.DistantMesh != null;
+            float distance = meadow ? (instanced ? 48f : 12f) : (instanced ? CoverDistance : FallbackDistance);
+            if (!meadow && instanced && targetCamera.cameraType == CameraType.SceneView)
                 distance = float.PositiveInfinity;
             else if (targetCamera.orthographic)
                 distance += targetCamera.orthographicSize;
 
             // Include casters just outside the view. The extra meter accounts for
             // receivers downhill from a clump. Cap grazing-angle projections.
-            Vector3 shadow = sunlight * Mathf.Min(12f, (batch.TallestInstance + 1f) / Mathf.Max(0.15f, Mathf.Abs(sunlight.y)));
+            Vector3 shadow = meadow ? Vector3.zero : sunlight * Mathf.Min(12f, (batch.TallestInstance + 1f) / Mathf.Max(0.15f, Mathf.Abs(sunlight.y)));
             float distanceSquared = distance * distance;
             if (!Visible(batch.WorldBounds, shadow, eye, distanceSquared))
                 continue;
+
+            if (meadow && instanced)
+            {
+                QueueMeadow(batch, targetCamera, eye, distanceSquared);
+                continue;
+            }
 
             var parameters = new RenderParams(batch.Material)
             {
                 camera = targetCamera,
                 layer = gameObject.layer,
                 worldBounds = batch.WorldBounds,
-                shadowCastingMode = ShadowCastingMode.On,
+                shadowCastingMode = meadow ? ShadowCastingMode.Off : ShadowCastingMode.On,
                 receiveShadows = true,
                 motionVectorMode = MotionVectorGenerationMode.Camera
             };
+            Mesh mesh = meadow && (!instanced || batch.WorldBounds.SqrDistance(eye) > 13f * 13f)
+                ? batch.DistantMesh : batch.Mesh;
             if (instanced)
             {
-                Graphics.RenderMeshInstanced(parameters, batch.Mesh, 0, batch.World);
+                Graphics.RenderMeshInstanced(parameters, mesh, 0, batch.World);
             }
             else
             {
@@ -119,10 +167,40 @@ public sealed class SettlementGroundCover : MonoBehaviour
                     if (!Visible(batch.InstanceBounds[i], shadow, eye, distanceSquared))
                         continue;
                     parameters.worldBounds = batch.InstanceBounds[i];
-                    Graphics.RenderMesh(parameters, batch.Mesh, 0, batch.World[i]);
+                    Graphics.RenderMesh(parameters, mesh, 0, batch.World[i]);
                 }
             }
         }
+        foreach (var entry in meadowDraws)
+            entry.Value.Submit(targetCamera, gameObject.layer, entry.Key.Item1, entry.Key.Item2);
+    }
+
+    private void QueueMeadow(Batch batch, Camera camera, Vector3 eye, float rangeSquared)
+    {
+        var near = GetMeadowDraw(batch.Mesh, batch.Material);
+        var far = GetMeadowDraw(batch.DistantMesh, batch.Material);
+        for (int i = 0; i < batch.World.Length; i++)
+        {
+            var bounds = batch.InstanceBounds[i];
+            float distance = bounds.SqrDistance(eye);
+            if (distance > rangeSquared || !GeometryUtility.TestPlanesAABB(frustum, bounds)) continue;
+            // Stagger mesh changes across a few metres instead of switching an entire cell at once.
+            float lodRadius = 12f + (i % 7) * .5f;
+            bool detailed = distance < lodRadius * lodRadius;
+            var draw = detailed ? near : far;
+            if (draw.Count == 0) draw.Bounds = bounds;
+            else draw.Bounds.Encapsulate(bounds);
+            draw.Matrices[draw.Count++] = batch.World[i];
+            if (draw.Count == InstancesPerDraw)
+                draw.Submit(camera, gameObject.layer, detailed ? batch.Mesh : batch.DistantMesh, batch.Material);
+        }
+    }
+
+    private MeadowDraw GetMeadowDraw(Mesh mesh, Material material)
+    {
+        if (!meadowDraws.TryGetValue((mesh, material), out var draw))
+            meadowDraws.Add((mesh, material), draw = new MeadowDraw());
+        return draw;
     }
 
     private bool Visible(Bounds bounds, Vector3 shadow, Vector3 eye, float distanceSquared)
@@ -180,6 +258,7 @@ public sealed class SettlementGroundCover : MonoBehaviour
                 var batch = new Batch
                 {
                     Mesh = mesh,
+                    DistantMesh = distantMeshes != null && group.Key.mesh < distantMeshes.Length ? distantMeshes[group.Key.mesh] : null,
                     Material = materials[group.Key.material],
                     Local = new Matrix4x4[length],
                     World = new Matrix4x4[length],
@@ -204,7 +283,8 @@ public sealed class SettlementGroundCover : MonoBehaviour
                 batch.World[i] = localToWorld * batch.Local[i];
                 Bounds bounds = TransformBounds(batch.Mesh.bounds, batch.World[i]);
                 float bend = wind * batch.World[i].MultiplyVector(Vector3.up).magnitude;
-                bounds.Expand(new Vector3(2f * bend, 0f, 2f * bend));
+                float margin = batch.DistantMesh != null ? bend * 1.4f + .36f : bend;
+                bounds.Expand(new Vector3(2f * margin, batch.DistantMesh != null ? margin : 0, 2f * margin));
                 batch.InstanceBounds[i] = bounds;
                 batch.TallestInstance = Mathf.Max(batch.TallestInstance, bounds.size.y);
                 if (i == 0)

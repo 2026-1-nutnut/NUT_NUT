@@ -4,6 +4,7 @@ Shader "NutNut/Settlement/Painted Soil"
     {
         _BaseMap("Ground colour in world metres", 2D) = "white" {}
         _BaseColor("Soil tint", Color) = (1,1,1,1)
+        _MeadowField("Meadow pigment and growth", 2D) = "black" {}
         [NoScaleOffset] _SoilGrain("Fine soil grain", 2D) = "gray" {}
         [HideInInspector] _Cull("Cull", Float) = 2
     }
@@ -18,6 +19,7 @@ Shader "NutNut/Settlement/Painted Soil"
             #pragma target 3.5
             #pragma vertex SoilVertex
             #pragma fragment SoilFragment
+            #pragma shader_feature_local_fragment _MEADOW_FIELD
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
@@ -30,6 +32,9 @@ Shader "NutNut/Settlement/Painted Soil"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/SimpleLitForwardPass.hlsl"
             TEXTURE2D(_SoilGrain);
             SAMPLER(sampler_SoilGrain);
+            TEXTURE2D(_MeadowField);
+            SAMPLER(sampler_MeadowField);
+            #include "../Meadow/MeadowWind.hlsl"
 
             Varyings SoilVertex(Attributes vertex)
             {
@@ -44,6 +49,14 @@ Shader "NutNut/Settlement/Painted Soil"
                 half grain = SAMPLE_TEXTURE2D(_SoilGrain, sampler_SoilGrain, input.positionWS.xz * 0.62).r;
                 SurfaceData soil = (SurfaceData)0;
                 soil.albedo = paint * _BaseColor.rgb * (0.5h + grain);
+                #ifdef _MEADOW_FIELD
+                    // The field atlas uses the same UV rectangle as the painted soil.
+                    half4 field = SAMPLE_TEXTURE2D(_MeadowField, sampler_MeadowField, input.uv);
+                    half growth = smoothstep(.08h, .66h, field.a);
+                    half crest = MeadowGust(input.positionWS.xz, _Time.y);
+                    half3 turf = field.rgb * (.70h + .23h * grain + .085h * crest);
+                    soil.albedo = lerp(soil.albedo, turf, growth * .86h);
+                #endif
                 soil.normalTS = half3(0, 0, 1);
                 soil.occlusion = 1;
                 soil.alpha = 1;
