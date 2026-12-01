@@ -1,7 +1,8 @@
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 
-public sealed class FootwearEquipmentUI : MonoBehaviour
+public sealed class FootwearEquipmentUI : MonoBehaviour, IPointerClickHandler
 {
     [SerializeField] private ItemEquipment equipment;
     [SerializeField] private RectTransform dropArea;
@@ -83,6 +84,14 @@ public sealed class FootwearEquipmentUI : MonoBehaviour
         if (statusLabel != null) statusLabel.text = equipment != null && equipment.Equipped != null
             ? "신발을 넣을 공간이 부족해요" : "신발을 벗었어요";
     }
+    public void OnPointerClick(PointerEventData pointer)
+    {
+        if ((pointer.button == PointerEventData.InputButton.Right ||
+             (pointer.button == PointerEventData.InputButton.Left && pointer.clickCount == 2)) &&
+            equipment != null && equipment.Equipped != null)
+            Unequip();
+    }
+
     public void PreviewDrop(bool hover, ItemData item)
     {
         if (dropArea == null) return;

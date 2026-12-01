@@ -118,6 +118,7 @@ public class ThirdPersonCamera : MonoBehaviour
     private float acornRecoil;
 
     public float Yaw => yaw;
+    internal bool OrbitInputLocked { get; set; }
     public float Pitch => pitch;
     public bool IsFirstPerson => firstPerson || hideBoxView || acornAim;
     internal bool IsAcornAiming => acornAim;
@@ -220,7 +221,9 @@ public class ThirdPersonCamera : MonoBehaviour
         if (!initialized)
             Initialize(scale);
 
-        if (!SettingsBlockCameraInput() && !IsPlayingAcornShot)
+        if (OrbitInputLocked)
+            ReleaseCursor();
+        else if (!SettingsBlockCameraInput() && !IsPlayingAcornShot)
         {
             UpdateLook();
             if (!hideBoxView && !acornAim) UpdateZoom(scale);

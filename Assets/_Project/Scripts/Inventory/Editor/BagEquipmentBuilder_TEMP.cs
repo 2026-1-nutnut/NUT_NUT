@@ -55,7 +55,10 @@ public static class BagEquipmentBuilder_TEMP
             ItemWorkshopModels_TEMP.Build(model, Ids[i]);
             bag.worldPrefab = PrefabUtility.SaveAsPrefabAsset(root, Prefabs + "/World_" + Ids[i] + ".prefab");
             Object.DestroyImmediate(root);
-            RenderIcon(bag, Art + "/" + Ids[i] + ".png");
+            if (i == 0)
+                bag.icon = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/_Project/Art/UI/Yoonju/Inventory/Bag.png");
+            else
+                RenderIcon(bag, Art + "/" + Ids[i] + ".png");
             item.icon = bag.icon;
             EditorUtility.SetDirty(item);
             EditorUtility.SetDirty(bag);
@@ -190,19 +193,6 @@ public static class BagEquipmentBuilder_TEMP
     private static void ConfigureItemSandbox(BagData[] bags)
     {
         var scene = EditorSceneManager.OpenScene("Assets/_Project/Scenes/Sandbox/Sandbox_Items.unity");
-        var player = Object.FindFirstObjectByType<PlayerInteractor>();
-        var anchor = player.transform.Find("Bag Anchor");
-        if (anchor == null)
-        {
-            anchor = new GameObject("Bag Anchor").transform;
-            anchor.SetParent(player.transform, false);
-        }
-        anchor.localPosition = new Vector3(0, 0.49f, -0.30f);
-        var visual = player.GetComponent<BagEquipmentVisual>();
-        if (visual == null) visual = player.gameObject.AddComponent<BagEquipmentVisual>();
-        var visualSettings = new SerializedObject(visual);
-        SetObject(visualSettings, "bagAnchor", anchor);
-        visualSettings.ApplyModifiedPropertiesWithoutUndo();
         for (int i = 0; i < bags.Length; i++)
         {
             var old = GameObject.Find("World_" + Ids[i]);

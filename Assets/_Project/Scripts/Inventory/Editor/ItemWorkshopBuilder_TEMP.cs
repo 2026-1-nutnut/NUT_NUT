@@ -108,8 +108,8 @@ public static class ItemWorkshopBuilder_TEMP
                 profile.worldPrefab = prefab;
                 profile.speedMultiplier = id switch
                 {
-                    "squeaky_shoes" => 1.7f,
-                    "boots_of_swiftness" => 1.4f,
+                    "squeaky_shoes" => 1.4f,
+                    "boots_of_swiftness" => 1.3f,
                     _ => 1f
                 };
                 profile.movementNoiseMultiplier = id == "quiet_shoes" ? 0.5f : 1f;
@@ -129,11 +129,8 @@ public static class ItemWorkshopBuilder_TEMP
         pickupSettings.FindProperty("showDebugPrompt").boolValue = false;
         pickupSettings.ApplyModifiedPropertiesWithoutUndo();
         var equipment = player.AddComponent<ItemEquipment>();
-        var anchor = new GameObject("Footwear Anchor").transform;
-        anchor.SetParent(player.transform, false);
         var equipmentSettings = new SerializedObject(equipment);
         equipmentSettings.FindProperty("defaultFootstepClip").objectReferenceValue = CreateStepClip("Footstep_TEMP", 150, -120);
-        equipmentSettings.FindProperty("footwearAnchor").objectReferenceValue = anchor;
         var array = equipmentSettings.FindProperty("profiles");
         array.arraySize = profiles.Count;
         for (int i = 0; i < profiles.Count; i++) array.GetArrayElementAtIndex(i).objectReferenceValue = profiles[i];

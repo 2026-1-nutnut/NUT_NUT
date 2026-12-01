@@ -11,7 +11,8 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
     private const float TravelSpeed = 5.5f;
     private const float FireworkRadius = .075f;
     private static readonly List<RaidUtilityDecoy> ActiveBursts = new();
-    private readonly RaycastHit[] travelHits = new RaycastHit[16];
+    private Collider[] overlaps = new Collider[8];
+    private RaycastHit[] travelHits = new RaycastHit[16];
     private RaidUtilityItemData data;
     private NpcBrain[] residents;
     private Transform user;
@@ -95,27 +96,29 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         }
     }
 
+    private bool IsObstacle(Collider other) =>
+        !other.transform.IsChildOf(transform) && (user == null || !other.transform.IsChildOf(user));
+
     private bool MoveFirework(float distance)
     {
         // Sweep to the front of the model so its tip reaches the wall before its pivot does.
         float noseOffset = Mathf.Max(0f, data.placementHalfSize.z - FireworkRadius);
         Vector3 center = transform.position + Vector3.up * data.placementHalfSize.y;
-        var hits = travelHits;
-        int count = Physics.SphereCastNonAlloc(center, FireworkRadius, direction, hits, distance + noseOffset,
-            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-        if (count == hits.Length)
-        {
-            hits = Physics.SphereCastAll(center, FireworkRadius, direction, distance + noseOffset,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            count = hits.Length;
-        }
+        int count;
+        while ((count = Physics.OverlapSphereNonAlloc(center, FireworkRadius, overlaps,
+                   Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) == overlaps.Length)
+            System.Array.Resize(ref overlaps, overlaps.Length * 2);
+        for (int i = 0; i < count; i++)
+            if (IsObstacle(overlaps[i])) return true;
+
+        while ((count = Physics.SphereCastNonAlloc(center, FireworkRadius, direction, travelHits, distance + noseOffset,
+                   Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) == travelHits.Length)
+            System.Array.Resize(ref travelHits, travelHits.Length * 2);
         float nearest = float.PositiveInfinity;
         for (int i = 0; i < count; i++)
         {
-            var hit = hits[i];
-            if (hit.collider.transform.IsChildOf(transform) || (user != null && hit.collider.transform.IsChildOf(user)))
-                continue;
-            nearest = Mathf.Min(nearest, hit.distance);
+            var hit = travelHits[i];
+            if (IsObstacle(hit.collider)) nearest = Mathf.Min(nearest, hit.distance);
         }
         transform.position += direction * Mathf.Clamp(nearest - noseOffset, 0f, distance);
         return nearest < float.PositiveInfinity;
