@@ -12696,6 +12696,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1044426999}
   - component: {fileID: 1044427000}
+  - component: {fileID: 1044427001}
   m_Layer: 0
   m_Name: Amber Wick
   m_TagString: Untagged
@@ -12783,6 +12784,35 @@ Light:
   m_LightUnit: 1
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
+--- !u!114 &1044427001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1044426998}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!1 &1047349568
 GameObject:
   m_ObjectHideFlags: 0
@@ -27453,7 +27483,6 @@ MonoBehaviour:
   - {fileID: 11400000, guid: aef3f371a8115d340baa1937ab2db426, type: 2}
   - {fileID: 11400000, guid: a71ba6faf41810c48bd10f6825ff3e8b, type: 2}
   - {fileID: 11400000, guid: 4b604fa7d01972248a1401c3691bdb09, type: 2}
-  footwearAnchor: {fileID: 0}
   defaultFootstepClip: {fileID: 8300000, guid: 9cb6a22ebd83993498e992bfb872cff7, type: 3}
   stepDistance: 0.8
 --- !u!114 &1685431275
@@ -27516,9 +27545,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3006f43a803ee28478cac71ae4a95077, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerController
-  moveSpeed: 8
+  moveSpeed: 6
   sneakSpeed: 3
-  jumpHeight: 1.1
+  jumpHeight: 2.5
   gravity: -26
   gravityScale: 0.65
   turnSpeed: 720
