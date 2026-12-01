@@ -96,7 +96,7 @@ public static class StorageSceneSetup_TEMP
         }
 
         var so = new SerializedObject(interactable);
-        so.FindProperty("label").stringValue = "Storage";
+        so.FindProperty("label").stringValue = "창고";
         so.FindProperty("interactRadius").floatValue = InteractRadius;
         so.ApplyModifiedPropertiesWithoutUndo();
         return interactable;
