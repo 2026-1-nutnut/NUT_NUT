@@ -227,7 +227,7 @@ public class ShopController : MonoBehaviour
         bool wasOpen = isOpen;
         Open();
         if (!wasOpen && isOpen && beaverSound != null && SoundManager.Instance != null)
-            SoundManager.Instance.PlaySfx(beaverSound);
+            SoundManager.Instance.PlaySfx(beaverSound, .65f);
     }
 
     private void HandleCategorySelected(ShopCategory newCategory)

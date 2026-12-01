@@ -213,6 +213,63 @@ public sealed class PlayerInventory : MonoBehaviour, IInventory
     }
 
     public int BagWidth => Inventory.BagWidth;
+    internal void WriteCheckpoint(TownCheckpoint s, SaveCatalog assets)
+    {
+        s.acorns = Acorns;
+        s.bag = assets.Key(CurrentBag);
+        s.wornBag = SavedStack.Capture(equippedBagPlacement, assets);
+        s.shoes = SavedStack.Capture(equippedShoe, assets);
+        s.pouch = SavedStack.Capture(PouchPlacement, assets);
+        s.items = new SavedStack[Placements.Count];
+        for (int i = 0; i < Placements.Count; i++) s.items[i] = SavedStack.Capture(Placements[i], assets);
+        s.shortcuts = (long[])quickSlotPlacements.Clone();
+        s.selectedSlot = quickSlot;
+    }
+
+    internal Action PrepareCheckpoint(TownCheckpoint s, SaveCatalog assets)
+    {
+        var bag = string.IsNullOrEmpty(s.bag) ? null : assets.Resolve<BagData>(s.bag);
+        int width = BagData.ColumnCount, height = bag != null ? bag.height : UnequippedBagHeight;
+        var contents = new List<InventoryPlacement>();
+        var occupied = new HashSet<Vector2Int>();
+        var ids = new HashSet<long>();
+        long nextId = 1;
+        InventoryPlacement? Decode(SavedStack stack)
+        {
+            var value = stack?.Read(assets);
+            if (value is InventoryPlacement p)
+            {
+                if (!ids.Add(p.Id)) throw new FormatException("가방 ID 중복");
+                nextId = Math.Max(nextId, p.Id + 1);
+            }
+            return value;
+        }
+        var wornBag = Decode(s.wornBag);
+        var shoe = Decode(s.shoes);
+        var pocket = Decode(s.pouch);
+        foreach (var stack in s.items)
+        {
+            var p = Decode(stack) ?? throw new FormatException("가방 항목 오류");
+            if (p.Position.x < 0 || p.Position.y < 0 || p.Size.x > width || p.Size.y > height ||
+                p.Position.x > width - p.Size.x || p.Position.y > height - p.Size.y)
+                throw new FormatException("가방 위치 오류");
+            for (int y = 0; y < p.Size.y; y++)
+                for (int x = 0; x < p.Size.x; x++)
+                    if (!occupied.Add(p.Position + new Vector2Int(x,y))) throw new FormatException("가방 칸 중복");
+            contents.Add(p);
+        }
+        return () => {
+            var grid = Inventory;
+            currentBag = bag;
+            equippedBagPlacement = wornBag;
+            equippedShoe = shoe;
+            Array.Copy(s.shortcuts, quickSlotPlacements, QuickSlotCount);
+            quickSlot = Mathf.Clamp(s.selectedSlot, -1, QuickSlotCount - 1);
+            grid.Restore(width, height, s.acorns, contents, pocket, nextId);
+            OnBagChanged?.Invoke(bag);
+            OnFootwearChanged?.Invoke();
+        };
+    }
     public int BagHeight => Inventory.BagHeight;
     public IReadOnlyList<InventoryPlacement> Placements => Inventory.Placements;
     public int Acorns => Inventory.Acorns;

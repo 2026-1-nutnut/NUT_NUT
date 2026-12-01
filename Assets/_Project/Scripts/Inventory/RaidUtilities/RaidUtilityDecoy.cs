@@ -9,6 +9,7 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
     private const float FireworkLoudness = 26f;
     private const float AlarmLoudness = 22f;
     private const float TravelSpeed = 5.5f;
+    private const float FireworkRadius = .075f;
     private static readonly List<RaidUtilityDecoy> ActiveBursts = new();
     private readonly RaycastHit[] travelHits = new RaycastHit[16];
     private RaidUtilityItemData data;
@@ -28,7 +29,8 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
     private bool IsFirework => data.kind == RaidUtilityItemData.UtilityKind.Firework;
     private float Delay => IsFirework ? FireworkDelay : TimerDelay;
 
-    internal void Initialize(RaidUtilityItemData item, Vector3 forward, Transform originator, NpcBrain[] knownResidents)
+    internal void Initialize(RaidUtilityItemData item, Vector3 forward, Transform originator, NpcBrain[] knownResidents,
+        float launchDistance)
     {
         data = item;
         user = originator;
@@ -44,7 +46,8 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         if (IsFirework)
         {
             CreateSparks();
-            if (data.fuse != null) sound.PlayOneShot(data.fuse);
+            if (MoveFirework(launchDistance)) Fire();
+            else if (data.fuse != null) sound.PlayOneShot(data.fuse);
         }
         else if (data.fuse != null)
         {
@@ -63,7 +66,11 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         {
             if (IsFirework)
             {
-                Move(Mathf.Min(Time.deltaTime, Delay - previous));
+                if (MoveFirework(TravelSpeed * Mathf.Min(Time.deltaTime, Delay - previous)))
+                {
+                    Fire();
+                    return;
+                }
                 if (elapsed < Delay && elapsed >= nextPulse)
                 {
                     Emit(8f, .4f, "FireworkFuse");
@@ -88,22 +95,30 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         }
     }
 
-    private void Move(float dt)
+    private bool MoveFirework(float distance)
     {
-        if (dt <= 0f || direction == Vector3.zero) return;
-        float step = TravelSpeed * dt;
-        int count = Physics.SphereCastNonAlloc(transform.position, .075f, direction, travelHits, step,
+        // Sweep to the front of the model so its tip reaches the wall before its pivot does.
+        float noseOffset = Mathf.Max(0f, data.placementHalfSize.z - FireworkRadius);
+        Vector3 center = transform.position + Vector3.up * data.placementHalfSize.y;
+        var hits = travelHits;
+        int count = Physics.SphereCastNonAlloc(center, FireworkRadius, direction, hits, distance + noseOffset,
             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-        float clearDistance = step;
+        if (count == hits.Length)
+        {
+            hits = Physics.SphereCastAll(center, FireworkRadius, direction, distance + noseOffset,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            count = hits.Length;
+        }
+        float nearest = float.PositiveInfinity;
         for (int i = 0; i < count; i++)
         {
-            var hit = travelHits[i];
+            var hit = hits[i];
             if (hit.collider.transform.IsChildOf(transform) || (user != null && hit.collider.transform.IsChildOf(user)))
                 continue;
-            clearDistance = Mathf.Min(clearDistance, Mathf.Max(0f, hit.distance - .025f));
+            nearest = Mathf.Min(nearest, hit.distance);
         }
-        transform.position += direction * clearDistance;
-        if (clearDistance < step) direction = Vector3.zero;
+        transform.position += direction * Mathf.Clamp(nearest - noseOffset, 0f, distance);
+        return nearest < float.PositiveInfinity;
     }
 
     private void Fire()
@@ -112,7 +127,7 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         firedAt = Time.time;
         burstPosition = transform.position;
         ActiveBursts.Add(this);
-        if (!IsFirework) sound.Stop();
+        sound.Stop();
         if (data.report != null)
         {
             if (IsFirework) sound.PlayOneShot(data.report);

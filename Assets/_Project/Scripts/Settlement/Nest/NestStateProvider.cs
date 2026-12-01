@@ -6,6 +6,7 @@ public static class NestStateProvider
     private static NestState current;
 
     public static NestState Current => current ?? (current = new NestState());
+    internal static void Restore(NestState state) => current = state;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStaticState()

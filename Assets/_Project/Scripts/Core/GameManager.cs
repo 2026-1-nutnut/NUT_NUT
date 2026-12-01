@@ -112,6 +112,7 @@ public class GameManager : MonoBehaviour
     {
         if (!CanReturnToTitle) return false;
 
+        GameSaveSync.Current?.SaveTown();
         RequestSceneTransition(BootstrapSceneName);
         return true;
     }
@@ -122,7 +123,10 @@ public class GameManager : MonoBehaviour
             SceneManager.GetActiveScene().name != BootstrapSceneName)
             return false;
 
-        Begin(DayPhase.MorningNest, BootstrapSceneName);
+        var resumePhase = DayPhase.MorningNest;
+        if (GameSaveSync.Current != null && !GameSaveSync.Current.Resume(ref currentDay, out resumePhase))
+            return false;
+        Begin(resumePhase, BootstrapSceneName);
         return true;
     }
 
@@ -199,6 +203,7 @@ public class GameManager : MonoBehaviour
             return false;
         }
 
+        GameSaveSync.Current?.SaveTown();
         currentRaidZoneId = zoneId;
         phase = DayPhase.NightRaid;
         Debug.Log($"[GameManager] Raid started: zone '{zoneId}', Day {currentDay}", this);
