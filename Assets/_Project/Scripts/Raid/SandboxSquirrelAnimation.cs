@@ -12,6 +12,9 @@ public sealed class SandboxSquirrelAnimation : MonoBehaviour
 {
     private const float MovementThreshold = 0.08f;
     private const float PickupDuration = 0.36f;
+    // Applied on top of speed / naturalSpeed in every scene (not serialized, so scene values cannot undo it).
+    private const float RunPlaybackScale = 2f;
+    private const float WalkPlaybackScale = 1.5f;
 
     private static readonly int Idle = Animator.StringToHash("Base Layer.Idle");
     private static readonly int Run = Animator.StringToHash("Base Layer.Run");
@@ -216,7 +219,8 @@ public sealed class SandboxSquirrelAnimation : MonoBehaviour
             bool sneaking = player.CurrentInput.SneakHeld;
             state = sneaking ? Sneak : Run;
             float natural = sneaking ? walkNaturalSpeed : runNaturalSpeed;
-            playback = Mathf.Clamp(planarSpeed / natural, locomotionPlaybackRange.x, locomotionPlaybackRange.y);
+            playback = Mathf.Clamp(planarSpeed / natural, locomotionPlaybackRange.x, locomotionPlaybackRange.y)
+                       * (sneaking ? WalkPlaybackScale : RunPlaybackScale);
             blendTime = lastAnimation == Idle ? 0.06f : 0.1f;
             startTime = 0.02f; // start right at the push-off so the first hop launches immediately
         }
