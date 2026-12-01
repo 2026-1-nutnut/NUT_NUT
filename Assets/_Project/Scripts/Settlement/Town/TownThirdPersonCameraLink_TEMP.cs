@@ -43,6 +43,19 @@ public class TownThirdPersonCameraLink_TEMP : MonoBehaviour
         }
     }
 
+    // 순간 이동(스폰 지점 배치) 직후 호출한다. 다음 LateUpdate에서 다람쥐가 보는 방향 뒤로 시점을 다시 잡는다.
+    // 잠금으로 카메라가 멈춰 있어도 풀릴 때 이전 시점을 되살리지 않고 새로 잡는다.
+    public void SnapBehindTarget()
+    {
+        if (thirdPerson == null)
+        {
+            thirdPerson = GetComponent<ThirdPersonCamera>();
+        }
+
+        wasInitialized = false;
+        InitializedField?.SetValue(thirdPerson, false);
+    }
+
     private void OnDisable()
     {
         if (pausedByLock && thirdPerson != null)
