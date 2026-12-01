@@ -137,7 +137,7 @@ public sealed partial class RaidLootSpawner
 
     private bool PlanLoot(System.Random random, List<LootCandidate> candidates, List<LootCandidate> placed)
     {
-        if (useFixedItemCounts) return PlanCountedLoot(random, candidates, placed);
+        if (useFixedItemCounts) return PlanHouseRaidLoot(random, candidates, placed);
 
         var starterAcorns = new List<LootCandidate>(2);
         if (gameObject.scene.name == GameManager.DefaultRaidSceneName && playerBody != null)
@@ -149,10 +149,12 @@ public sealed partial class RaidLootSpawner
         return PlanLoot(random, candidates, placed, starterAcorns);
     }
 
-    private bool PlanCountedLoot(System.Random random, List<LootCandidate> candidates, List<LootCandidate> placed)
+    private bool PlanHouseRaidLoot(System.Random random, List<LootCandidate> candidates, List<LootCandidate> placed)
     {
         var acorns = new List<LootCandidate>();
-        var byType = new Dictionary<string, List<LootCandidate>>();
+        var utilities = new Dictionary<string, List<LootCandidate>>();
+        var interiors = new Dictionary<string, List<LootCandidate>>();
+        var saleLoot = new Dictionary<string, List<LootCandidate>>();
         foreach (var candidate in candidates)
         {
             var item = candidate.Model.Item;
@@ -162,6 +164,9 @@ public sealed partial class RaidLootSpawner
                 continue;
             }
 
+            var byType = item is RaidUtilityItemData ? utilities : IsInteriorLoot(item) ? interiors : saleLoot;
+            if (byType == saleLoot && (candidate.Model.Value <= 0 || candidate.Model.Value > maximumLootValue))
+                continue;
             if (!byType.TryGetValue(item.id, out var options))
             {
                 options = new List<LootCandidate>();
@@ -172,36 +177,93 @@ public sealed partial class RaidLootSpawner
 
         placed.Clear();
         int acornCount = random.Next(2, 5);
-        if (byType.Count < 2 || acorns.Count < acornCount) return false;
-        var types = new List<string>(byType.Keys);
-        types.Sort(System.StringComparer.Ordinal);
-        int first = random.Next(types.Count);
-        int second = random.Next(types.Count - 1);
-        if (second >= first) second++;
+        int utilityCount = random.Next(2, 5);
+        bool spawnInterior = random.Next(2) == 0;
+        if (utilities.Count == 0 || acorns.Count < acornCount) return false;
 
         var bounds = playerBody.bounds;
         var spawnFeet = new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
+        var unusedUtilities = new List<List<LootCandidate>>(utilities.Count);
         for (int attempt = 0; attempt < PlacementRetries; attempt++)
         {
             placed.Clear();
-            // Place the two chosen types before filling the remaining space with acorns.
-            // Retry locations while keeping the initial draw independent of the number of spawn points.
-            if (!TryPlaceCountedItem(random, byType[types[first]], placed, preferFurniture: true) ||
-                !TryPlaceCountedItem(random, byType[types[second]], placed, preferFurniture: true))
-                continue;
-
             for (int i = 0; i < acornCount; i++)
                 if (!TryPlaceCountedItem(random, acorns, placed, preferFurniture: false,
                         spawnFeet: i == 0 ? spawnFeet : null))
                     break;
-            if (placed.Count == acornCount + 2) return true;
+            if (placed.Count != acornCount) continue;
+
+            unusedUtilities.Clear();
+            for (int i = 0; i < utilityCount; i++)
+            {
+                if (unusedUtilities.Count == 0) unusedUtilities.AddRange(utilities.Values);
+                if (!TryPlaceRandomType(random, unusedUtilities, placed, removeOnSuccess: true)) break;
+            }
+            if (placed.Count != acornCount + utilityCount) continue;
+
+            if (spawnInterior) PlaceInterior(random, interiors, placed);
+            PlaceSaleLoot(random, saleLoot, placed);
+            return true;
         }
         placed.Clear();
         return false;
     }
 
+    private static bool IsInteriorLoot(ItemData item) =>
+        item.category == ItemCategory.Interior && item is not RaidUtilityItemData;
+
+    private static void PlaceInterior(System.Random random, Dictionary<string, List<LootCandidate>> interiors,
+        List<LootCandidate> placed)
+    {
+        var bySpawnCount = new SortedDictionary<int, List<List<LootCandidate>>>();
+        foreach (var entry in interiors)
+        {
+            InteriorSpawnCounts.TryGetValue(entry.Key, out int count);
+            if (!bySpawnCount.TryGetValue(count, out var types))
+            {
+                types = new List<List<LootCandidate>>();
+                bySpawnCount.Add(count, types);
+            }
+            types.Add(entry.Value);
+        }
+        foreach (var types in bySpawnCount.Values)
+            if (TryPlaceRandomType(random, types, placed, removeOnSuccess: false)) return;
+    }
+
+    private void PlaceSaleLoot(System.Random random, Dictionary<string, List<LootCandidate>> saleLoot,
+        List<LootCandidate> placed)
+    {
+        int remaining = maximumLootValue;
+        var affordable = new List<List<LootCandidate>>(saleLoot.Values);
+        while (affordable.Count > 0)
+        {
+            affordable.RemoveAll(options => options[0].Model.Value > remaining);
+            if (!TryPlaceRandomType(random, affordable, placed, removeOnSuccess: false)) break;
+            remaining -= placed[^1].Model.Value;
+        }
+    }
+
+    private static bool TryPlaceRandomType(System.Random random, List<List<LootCandidate>> types,
+        List<LootCandidate> placed, bool removeOnSuccess)
+    {
+        while (types.Count > 0)
+        {
+            int index = random.Next(types.Count);
+            bool isHideBox = types[index][0].Model.Item is
+                RaidUtilityItemData { kind: RaidUtilityItemData.UtilityKind.HideBox };
+            if (TryPlaceCountedItem(random, types[index], placed, preferFurniture: !isHideBox,
+                    preferFloor: isHideBox))
+            {
+                if (removeOnSuccess) types.RemoveAt(index);
+                return true;
+            }
+            types.RemoveAt(index);
+        }
+        return false;
+    }
+
     private static bool TryPlaceCountedItem(System.Random random, List<LootCandidate> options,
-        List<LootCandidate> placed, bool preferFurniture, Vector3? spawnFeet = null)
+        List<LootCandidate> placed, bool preferFurniture, Vector3? spawnFeet = null, bool preferFloor = false)
     {
         int selected = -1;
         (bool preferred, bool newFloor, bool newRoom, bool newSurface, double variation) best = default;
@@ -226,7 +288,7 @@ public sealed partial class RaidLootSpawner
             }
             if (blocked) continue;
 
-            bool preferred = preferFurniture && candidate.OnFurniture;
+            bool preferred = candidate.OnFurniture ? preferFurniture : preferFloor;
             if (spawnFeet.HasValue)
             {
                 var offset = candidate.Center - spawnFeet.Value;

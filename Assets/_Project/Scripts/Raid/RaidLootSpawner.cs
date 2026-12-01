@@ -57,11 +57,11 @@ public sealed partial class RaidLootSpawner : MonoBehaviour
     [SerializeField] private CharacterController playerBody;
     [SerializeField] private RaidLootStepRoute[] stepRoutes = Array.Empty<RaidLootStepRoute>();
     private readonly Dictionary<RaidLootStepRoute, bool> validRoutes = new Dictionary<RaidLootStepRoute, bool>();
-    [SerializeField, Tooltip("Spawn 2–4 acorns and two different pickup types instead of using the loot value budget.")]
+    [SerializeField, Tooltip("Use separate HouseRaid rules for acorns, raid utilities, furnishings and sale loot.")]
     private bool useFixedItemCounts;
     [SerializeField, Min(1), Tooltip("Minimum total ItemData.baseValue spawned per raid, before shop price changes.")]
     private int minimumLootValue = 500;
-    [SerializeField, Min(1), Tooltip("Maximum total ItemData.baseValue spawned per raid. Item count is variable.")]
+    [SerializeField, Min(1), Tooltip("Maximum total ItemData.baseValue for sale loot in HouseRaid, or all loot in legacy mode.")]
     private int maximumLootValue = 600;
     [SerializeField, Tooltip("Use 0 for a different seed each raid.")]
     private int fixedSeed;
@@ -75,6 +75,10 @@ public sealed partial class RaidLootSpawner : MonoBehaviour
 
     private static readonly float[] StandReachFractions = { 0.38f, 0.64f, 0.9f };
     private readonly RaycastHit[] visibilityHits = new RaycastHit[24];
+    private static readonly Dictionary<string, int> InteriorSpawnCounts = new();
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetInteriorSpawnHistory() => InteriorSpawnCounts.Clear();
 
     private void Start()
     {
@@ -142,7 +146,7 @@ public sealed partial class RaidLootSpawner : MonoBehaviour
         if (!PlanLoot(random, candidates, loot))
         {
             string goal = useFixedItemCounts
-                ? "2–4 acorns and two distinct item types"
+                ? "HouseRaid ammo and utility pickups"
                 : $"loot worth {minimumLootValue}–{maximumLootValue}";
             Debug.LogError($"Could not place {goal} with the configured items and reachable space (seed {seed}).", this);
             return;
@@ -182,7 +186,15 @@ public sealed partial class RaidLootSpawner : MonoBehaviour
             var instance = Instantiate(placement.model.Source, placement.position, placement.rotation, transform);
             instance.transform.localScale = placement.model.Scale;
             if (instance.TryGetComponent(out WorldItem worldItem))
+            {
                 worldItem.RequireStandingHeight(placement.minimumFeetY);
+                if (useFixedItemCounts && IsInteriorLoot(worldItem.Item))
+                {
+                    string id = worldItem.Item.id;
+                    InteriorSpawnCounts.TryGetValue(id, out int count);
+                    InteriorSpawnCounts[id] = count + 1;
+                }
+            }
             if (instance.TryGetComponent(out ItemWorldLabel_TEMP debugLabel))
                 debugLabel.enabled = false;
             instance.SetActive(true);
