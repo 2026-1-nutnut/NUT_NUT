@@ -14,9 +14,12 @@ public sealed class RaidExtraction : MonoBehaviour
     [SerializeField, Min(0.1f)] private float crossingHalfWidth = 0.48f;
     [SerializeField, Min(0.1f)] private float insideDistance = 1.15f;
     [SerializeField, Min(0.1f)] private float throwDistance = 0.72f;
+    [SerializeField, Tooltip("Optional getaway shot played when the squirrel leaves through the front door.")]
+    private RaidExitCutscene exitCutscene;
 
     private Vector3 previousPosition;
     private bool transitionRequested;
+    private bool exitShotPlaying;
     private PlayerController playerController;
     private GUIStyle promptStyle;
 
@@ -94,19 +97,45 @@ public sealed class RaidExtraction : MonoBehaviour
         previousPosition = currentPosition;
 
         const float outsidePlane = 0.22f;
-        if (transitionRequested || !frontDoor.IsOpenOrOpening ||
+        if (transitionRequested || exitShotPlaying || !frontDoor.IsOpenOrOpening ||
             inside.z > outsidePlane || outside.z <= outsidePlane) return;
         Vector3 crossing = Vector3.Lerp(inside, outside,
             (outsidePlane - inside.z) / (outside.z - inside.z));
         if (Mathf.Abs(crossing.x) > crossingHalfWidth || crossing.y < -0.2f || crossing.y > 1.9f) return;
         if (player.GetComponent<PlayerCaptureResponse>()?.IsCaptured == true) return;
+        if (exitCutscene != null && CanStartTransition())
+        {
+            exitShotPlaying = exitCutscene.TryPlay(() =>
+            {
+                if (!TryReturnToTown(RaidEndReason.Extracted, onFailure: RecoverExitShot,
+                        fadeDuration: exitCutscene.FadeDuration))
+                    RecoverExitShot();
+            });
+            if (exitShotPlaying) return;
+        }
         TryReturnToTown(RaidEndReason.Extracted);
+    }
+
+    private void RecoverExitShot()
+    {
+        exitShotPlaying = false;
+        exitCutscene?.Cancel();
+        previousPosition = player.position;
+    }
+
+    // Same preconditions TryReturnToTown checks, so the getaway shot only starts when the return can follow it.
+    private bool CanStartTransition()
+    {
+        var manager = GameManager.Instance;
+        return !TitleScreenFade.IsActive && manager != null && manager.CurrentPhase == DayPhase.NightRaid &&
+            FindFirstObjectByType<SceneLoader>() != null;
     }
 
     internal bool TryReturnToTown(RaidEndReason reason, Action onRequested = null, Action onFailure = null,
         float fadeDuration = TitleScreenFade.DefaultDipDuration)
     {
         if (transitionRequested) return true;
+        if (exitShotPlaying && reason != RaidEndReason.Extracted) return false;
         var manager = GameManager.Instance;
         var loader = FindFirstObjectByType<SceneLoader>();
         if (TitleScreenFade.IsActive || manager == null || loader == null ||

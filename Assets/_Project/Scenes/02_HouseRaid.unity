@@ -15656,6 +15656,37 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 8508815850501073154, guid: 5ee23a2aec0544f32a97d2dcdf8fa273, type: 3}
   m_PrefabInstance: {fileID: 603570815}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &604875222
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 604875223}
+  m_Layer: 0
+  m_Name: GameOutCamera
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &604875223
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 604875222}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: -0.7071068, z: 0, w: 0.7071068}
+  m_LocalPosition: {x: 13.451, y: 0.304, z: -0.111}
+  m_LocalScale: {x: 0.13, y: 1.24, z: 0.13}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: -90, z: 0}
 --- !u!1 &608668849
 GameObject:
   m_ObjectHideFlags: 0
@@ -32431,6 +32462,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1549170778}
   - component: {fileID: 1549170779}
+  - component: {fileID: 1549170780}
   m_Layer: 0
   m_Name: ExtractionPoint
   m_TagString: Untagged
@@ -32473,6 +32505,33 @@ MonoBehaviour:
   crossingHalfWidth: 0.48
   insideDistance: 1.15
   throwDistance: 0.72
+  exitCutscene: {fileID: 1549170780}
+--- !u!114 &1549170780
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1549170777}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8336087b24e7b7a4dbb603250b1bf97b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RaidExitCutscene
+  extraction: {fileID: 1549170779}
+  frontDoor: {fileID: 2094533035}
+  cameraPoint: {fileID: 604875223}
+  player: {fileID: 1555002433}
+  homeowner: {fileID: 204748121}
+  shotCamera: {fileID: 2046948508}
+  doorSwing: 0.42
+  squirrelDelay: 0.22
+  shotLength: 2.35
+  fadeDuration: 0.45
+  squirrelSpeed: 4.6
+  runSideOffset: 0.55
+  homeownerSpeed: 1.6
+  fieldOfView: 48
 --- !u!1 &1551684084
 GameObject:
   m_ObjectHideFlags: 0
@@ -43781,6 +43840,7 @@ SceneRoots:
   - {fileID: 188525484}
   - {fileID: 1549170778}
   - {fileID: 8556657740118712444}
+  - {fileID: 604875223}
   - {fileID: 501110249}
   - {fileID: 576378202}
   - {fileID: 1147129932}
