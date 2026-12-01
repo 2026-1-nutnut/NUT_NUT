@@ -59,6 +59,7 @@ public class TownIntroCutscene : MonoBehaviour
     private bool holdsLock;
     private bool finishing;
     private bool typing;
+    private readonly DialogueTypewriter writer = new DialogueTypewriter();
     private bool waitingForInput;
     private bool advanceRequested;
     private int lineStartFrame = -1;
@@ -282,19 +283,14 @@ public class TownIntroCutscene : MonoBehaviour
         waitingForInput = false;
         typing = true;
 
-        // 남은 글자는 투명하게 두어 줄바꿈 위치가 타이핑 중에 흔들리지 않게 한다.
-        float shown = 0f;
-        while (shown < full.Length && !advanceRequested)
+        writer.Begin(full, text => target.text = text);
+        while (writer.IsTyping && !advanceRequested)
         {
-            shown += charactersPerSecond * Time.unscaledDeltaTime;
-            int count = Mathf.Clamp(Mathf.FloorToInt(shown), 0, full.Length);
-            target.text = count >= full.Length
-                ? full
-                : full.Substring(0, count) + "<color=#00000000>" + full.Substring(count) + "</color>";
+            writer.Tick(Time.unscaledDeltaTime, charactersPerSecond);
             yield return null;
         }
 
-        target.text = full;
+        writer.Complete();
         typing = false;
         advanceRequested = false;
         lineStartFrame = Time.frameCount;
