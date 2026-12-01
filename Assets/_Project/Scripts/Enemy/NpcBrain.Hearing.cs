@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.AI;
 
 // Hearing attenuates each event by distance and intervening walls/doors before deciding whether to investigate.
 public sealed partial class NpcBrain
@@ -19,9 +20,10 @@ public sealed partial class NpcBrain
     [SerializeField, Min(0.5f)] private float investigateLookTime = 3f;
     [SerializeField, Min(0.1f)] private float investigateSpeed = 1.7f;
 
+    private const float AlarmHearingRange = 24f;
+    private const float IndoorAlarmTransmission = 0.5f;
+    private const float AlarmGoalRadius = 2.5f;
     private readonly RaycastHit[] hearingHits = new RaycastHit[32];
-    private GameObject wakeBarkSource;
-    private float wakeBarkUntil = float.NegativeInfinity;
     private float heard;        // loudness of the noise he is reacting to (0 = none)
     private Vector3 noisePosition;
     private bool hasNoise;     // a noise loud enough to react to is waiting
@@ -30,6 +32,7 @@ public sealed partial class NpcBrain
     private bool phaseSearchPending;
     private bool preciseNoise;
     private bool queuedRaidDecoy;
+    private bool queuedAlarm;
     private float queuedNoiseAt;
     private float weakNoiseAt = float.NegativeInfinity;
     private float weakNoiseLoudness;
@@ -58,11 +61,6 @@ public sealed partial class NpcBrain
     {
         if (IsAcornStunned) return;
         if (Machine?.Current == null || e.Source == gameObject) return;
-        if (followingDistraction)
-        {
-            RecordPickupNoise(e.PickupAlertPoints);
-            return;
-        }
         bool scoreOnly = e.Kind == NoiseBus.PickupComplete;
         bool bark = e.Kind == NoiseBus.DogBark;
         bool raidDecoy = e.Source != null && e.Source.TryGetComponent<RaidUtilityDecoy>(out _);
@@ -76,26 +74,14 @@ public sealed partial class NpcBrain
                 noiseVisibleUntil = Time.unscaledTime + e.Duration;
             }
         }
-        if (bark && IsSleeping)
+        if (bark || e.Kind == "FireworkBurst")
         {
-            AccumulatedPickupNoise = Mathf.Max(AccumulatedPickupNoise, AwakeThreshold);
-            if (AlertLevel < NpcAlertLevel.Awake) SetAlertLevel(NpcAlertLevel.Awake);
-            float loudness = Mathf.Max(0f, e.Loudness);
-            LastPerceived = loudness;
-            wakeBarkSource = e.Source;
-            wakeBarkUntil = simTime + Mathf.Max(0.1f, e.Duration) + 0.25f;
-            ClearInvestigationNoise();
-            phaseSearchPending = false;
-            // Exit Sleep through the normal bedside recovery, then choose an
-            // ordinary activity. A bark alarm is not a sighting of the squirrel.
-            Machine.ChangeState<ThinkState>();
+            HearAlarm(e, bark, raidDecoy);
             return;
         }
-        if (bark && e.Source == wakeBarkSource && simTime <= wakeBarkUntil)
+        if (followingDistraction || queuedAlarm)
         {
-            // Consume the rest of this wake-up burst. Later, separate barks
-            // retain the usual hearing response while the resident is awake.
-            wakeBarkUntil = simTime + Mathf.Max(0.1f, e.Duration) + 0.25f;
+            RecordPickupNoise(e.PickupAlertPoints);
             return;
         }
 
@@ -123,7 +109,7 @@ public sealed partial class NpcBrain
         float straight = Falloff(distance, range) * directTransmission;
         float around = AroundLoudness(e.Position, range);
         float perceived = e.Loudness * Mathf.Max(straight, around);
-        // A steady appliance covers movement, but jumps, pickups and the dog's bark can still cut through.
+        // A steady appliance covers movement noise.
         if (ActivityCoversMovementNoise && e.Kind is ("Footstep" or "Climb") &&
             e.Source != null && e.Source.TryGetComponent<PlayerNoiseEmitter>(out _))
             perceived *= 0.5f;
@@ -160,8 +146,7 @@ public sealed partial class NpcBrain
         }
         weakNoiseAt = float.NegativeInfinity;
         listenUntil = float.NegativeInfinity;
-        if ((bark || e.Kind == "Pickup") && hasNoise && IsInvestigating &&
-            (!bark || preciseNoise) &&
+        if (e.Kind == "Pickup" && hasNoise && IsInvestigating &&
             (e.Position - noisePosition).sqrMagnitude < 0.04f)
         {
             queuedNoiseAt = simTime;
@@ -170,16 +155,61 @@ public sealed partial class NpcBrain
             return;
         }
         if (hasNoise && simTime - queuedNoiseAt <= 1.25f && perceived < heard) return;
-        QueueNoise(e.Position, perceived, perceived >= runThreshold, precise: bark, raidDecoy: raidDecoy);
+        QueueNoise(e.Position, perceived, perceived >= runThreshold, raidDecoy: raidDecoy);
     }
 
-    private void QueueNoise(Vector3 position, float perceived, bool run, bool precise = false, bool raidDecoy = false)
+    private void HearAlarm(NoiseEvent noise, bool bark, bool raidDecoy)
+    {
+        if (Machine.Current is HoldState or RecoverState || noise.Loudness <= 0f) return;
+
+        var ear = transform.position + Vector3.up * 1.6f;
+        float range = Mathf.Max(AlarmHearingRange, CurrentHearingRange);
+        float distance = Vector3.Distance(ear, noise.Position);
+        if (distance >= range) return;
+
+        float falloff = Falloff(distance, range);
+        float straight = falloff * Occlusion(ear, noise.Position + Vector3.up * 0.15f);
+        float transmission = Mathf.Max(straight, AroundLoudness(noise.Position, range));
+        float loudness = noise.Loudness;
+        if (House != null && House.RoomAt(transform.position) != null && House.RoomAt(noise.Position) != null)
+        {
+            // Loud alarms travel between rooms and floors even when the direct ray crosses several walls.
+            transmission = Mathf.Max(transmission, falloff * IndoorAlarmTransmission);
+            if (bark) loudness *= 2f;
+        }
+
+        float perceived = loudness * transmission;
+        LastPerceived = perceived;
+        if (perceived < hearingThreshold) return;
+        if (queuedAlarm && (noise.Position - noisePosition).sqrMagnitude < 0.25f)
+        {
+            queuedNoiseAt = simTime;
+            heard = Mathf.Max(heard, perceived);
+            runToNoise |= perceived >= runThreshold;
+            return;
+        }
+        if (queuedAlarm && perceived < heard) return;
+
+        followingDistraction = false;
+        phaseSearchPending = false;
+        QueueNoise(noise.Position, perceived, perceived >= runThreshold, precise: true,
+            raidDecoy: raidDecoy, alarm: true);
+        if (!IsSleeping) return;
+
+        if (bark) AccumulatedPickupNoise = Mathf.Max(AccumulatedPickupNoise, AwakeThreshold);
+        if (AlertLevel < NpcAlertLevel.Awake) SetAlertLevel(NpcAlertLevel.Awake);
+        BeginInvestigate();
+    }
+
+    private void QueueNoise(Vector3 position, float perceived, bool run, bool precise = false,
+        bool raidDecoy = false, bool alarm = false)
     {
         heard = perceived;
         runToNoise = run;
         noisePosition = position;
         preciseNoise = precise;
         queuedRaidDecoy = raidDecoy;
+        queuedAlarm = alarm;
         hasNoise = true;
         newNoise = true;
         queuedNoiseAt = simTime;
@@ -190,6 +220,7 @@ public sealed partial class NpcBrain
         heard = 0f;
         hasNoise = false;
         queuedRaidDecoy = false;
+        queuedAlarm = false;
         runToNoise = false;
         newNoise = false;
         weakNoiseAt = float.NegativeInfinity;
@@ -213,7 +244,7 @@ public sealed partial class NpcBrain
     private static float Falloff(float distance, float range) => Mathf.Clamp01(1f - distance / range);
 
     private readonly float[] wallDistances = new float[32];
-    private UnityEngine.AI.NavMeshPath hearingPath;
+    private NavMeshPath hearingPath;
 
     private float Occlusion(Vector3 from, Vector3 to)
     {
@@ -246,10 +277,10 @@ public sealed partial class NpcBrain
     private float AroundLoudness(Vector3 noise, float range)
     {
         if (House == null) return 0f;
-        if (!UnityEngine.AI.NavMesh.SamplePosition(noise, out var hit, 1.2f, UnityEngine.AI.NavMesh.AllAreas)) return 0f;
-        if (hearingPath == null) hearingPath = new UnityEngine.AI.NavMeshPath();
-        if (!UnityEngine.AI.NavMesh.CalculatePath(transform.position, hit.position, UnityEngine.AI.NavMesh.AllAreas, hearingPath) ||
-            hearingPath.status != UnityEngine.AI.NavMeshPathStatus.PathComplete) return 0f;
+        if (!NavMesh.SamplePosition(noise, out var hit, 1.2f, NavMesh.AllAreas)) return 0f;
+        if (hearingPath == null) hearingPath = new NavMeshPath();
+        if (!NavMesh.CalculatePath(transform.position, hit.position, NavMesh.AllAreas, hearingPath) ||
+            hearingPath.status != NavMeshPathStatus.PathComplete) return 0f;
         var c = hearingPath.corners;
         float length = Vector3.Distance(hit.position, noise);
         int closed = 0;
@@ -332,7 +363,7 @@ public sealed partial class NpcBrain
 
     private bool TickDistraction(float dt)
     {
-        if (Machine.Current is HoldState or RecoverState) return false;
+        if (queuedAlarm || Machine.Current is HoldState or RecoverState) return false;
         if (TryGetDistraction(out var position) && !SquirrelTakesPriority(position))
         {
             if (!followingDistraction || distractionGoal != position)
@@ -378,6 +409,32 @@ public sealed partial class NpcBrain
         return room == null || room.Contains(estimated + Vector3.up * 0.1f) ? estimated : noisePosition;
     }
 
+    private bool BuildAlarmPath(Vector3 position)
+    {
+        var room = House.RoomAt(position);
+        if (TryAlarmGoal(position, AlarmGoalRadius, position, room)) return true;
+
+        // An explosion may be beside a wall or furniture, beyond the edge of the walkable surface.
+        for (float radius = 0.75f; radius < AlarmGoalRadius; radius += 0.75f)
+        {
+            for (int side = 0; side < 12; side++)
+            {
+                float angle = side * Mathf.PI / 6f;
+                var probe = position + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius;
+                if (TryAlarmGoal(probe, 0.8f, position, room)) return true;
+            }
+        }
+        return false;
+    }
+
+    private bool TryAlarmGoal(Vector3 probe, float sampleRange, Vector3 source, RoomZone room)
+    {
+        return NavMesh.SamplePosition(probe, out var hit, sampleRange, NavMesh.AllAreas) &&
+            (hit.position - source).sqrMagnitude <= AlarmGoalRadius * AlarmGoalRadius &&
+            Mathf.Abs(hit.position.y - source.y) <= 1.2f &&
+            (room == null || House.RoomAt(hit.position) == room) && BuildPath(hit.position);
+    }
+
     private sealed class InvestigateState : NpcState
     {
         private float lookTime;
@@ -411,7 +468,7 @@ public sealed partial class NpcBrain
                     destination = o.preciseNoise ? o.noisePosition : o.GuessNoiseSpot();
                 }
                 replanAfterDoor = false;
-                arrived = !o.BuildThreatPath(destination);
+                arrived = o.queuedAlarm ? !o.BuildAlarmPath(destination) : !o.BuildThreatPath(destination);
                 if (arrived && destination != o.noisePosition)
                 {
                     destination = o.noisePosition;
