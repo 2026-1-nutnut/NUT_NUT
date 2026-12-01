@@ -11,6 +11,8 @@ internal sealed class SceneLoadingScreen : MonoBehaviour
     private const float DotInterval = 0.25f;
     private const float FadeInSeconds = 0.3f;
     private const float FadeOutSeconds = 0.55f;
+    private const int RunColumns = 4, RunRows = 3;
+    private const float RunFramesPerSecond = 24f;
     private static SceneLoadingScreen instance;
     internal static bool IsVisible => instance != null && instance.enabled;
     private GameManager game;
@@ -18,6 +20,7 @@ internal sealed class SceneLoadingScreen : MonoBehaviour
     private Canvas canvas;
     private CanvasGroup opacity;
     private Text label;
+    private RawImage runner;
     private string destination;
     private bool ignoreInitialRequest;
     private double shownAt;
@@ -59,6 +62,7 @@ internal sealed class SceneLoadingScreen : MonoBehaviour
         if (destination == null && (scene == active.name || scene == active.path)) return;
 
         destination = Path.GetFileNameWithoutExtension(scene);
+        GameSaveSync.Current?.OnLoadingStarted(destination);
         if (waitingForMap != null)
         {
             StopCoroutine(waitingForMap);
@@ -101,6 +105,7 @@ internal sealed class SceneLoadingScreen : MonoBehaviour
 
         // Objects instantiated during Start also get an update and a presentation frame.
         yield return null;
+        if (scene.name == GameManager.DefaultSettlementSceneName) GameSaveSync.Current?.SaveTown();
         mapReady = true;
         waitingForMap = null;
     }
@@ -135,8 +140,19 @@ internal sealed class SceneLoadingScreen : MonoBehaviour
         rect.anchoredPosition = new Vector2(-28f, 24f);
         label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         label.fontSize = 28;
-        label.alignment = TextAnchor.MiddleLeft;
+        label.alignment = TextAnchor.MiddleCenter;
         label.raycastTarget = false;
+
+        runner = new GameObject("Running Squirrel", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+        runner.texture = Resources.Load<Texture2D>("LoadingSquirrelRun");
+        runner.raycastTarget = false;
+        runner.enabled = runner.texture != null;
+        var runnerRect = runner.rectTransform;
+        runnerRect.SetParent(rect, false);
+        runnerRect.anchorMin = runnerRect.anchorMax = new Vector2(0.5f, 1f);
+        runnerRect.pivot = new Vector2(0.5f, 0f);
+        runnerRect.sizeDelta = new Vector2(104f, 78f);
+        runnerRect.anchoredPosition = Vector2.zero;
     }
 
     private void Update()
@@ -157,6 +173,9 @@ internal sealed class SceneLoadingScreen : MonoBehaviour
             return;
         }
         label.text = Frames[(int)(elapsed / DotInterval) % Frames.Length];
+        int frame = (int)(elapsed * RunFramesPerSecond) % (RunColumns * RunRows);
+        runner.uvRect = new Rect((frame % RunColumns) / (float)RunColumns,
+            1f - (frame / RunColumns + 1f) / RunRows, 1f / RunColumns, 1f / RunRows);
         if (Screen.width > 0 && Screen.height > 0)
         {
             Rect safe = Screen.safeArea;

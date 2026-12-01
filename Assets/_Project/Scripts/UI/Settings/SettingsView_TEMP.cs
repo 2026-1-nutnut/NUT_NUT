@@ -69,7 +69,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     private Button closeButton;
     private Button returnToTitleButton;
     private Text actionStatus;
-    private Button googleButton, logoutButton;
+    private Button googleButton, logoutButton, gameSaveButton, gameLoadButton;
     private Text cloudStatus;
     private GameSaveSync cloud;
     private int shownGraphicsPreset;
@@ -118,10 +118,11 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     {
         if (cloud == null || googleButton == null) return;
         googleButton.interactable = cloud.CanCancelSignIn || !cloud.Busy;
+        gameSaveButton.interactable = gameLoadButton.interactable = !cloud.Busy;
         logoutButton.gameObject.SetActive(cloud.AccountSlot);
         logoutButton.interactable = !cloud.Busy;
         cloudStatus.text = cloud.CanCancelSignIn ? "Google 버튼을 다시 눌러 로그인 취소" :
-            cloud.Status ?? (cloud.Linked ? "Google Drive 동기화" : "Google로 로그인");
+            cloud.Status ?? (cloud.Linked ? "Google Drive 세이브" : "기기 세이브 · Google로 로그인");
     }
 
     public void Refresh(float master, float bgm, float sfx, float sensitivity, FullScreenMode mode, Vector2Int resolution)
@@ -231,14 +232,23 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         var card = Rect("Paper", edge, 2f, 2f, CardWidth - 4f, CardHeight - 4f);
         Surface(card, Paper);
         Surface(Rect("Header", card, 12f, 10f, CardWidth - 28f, 65f), GamePanelStyle.Walnut);
-        var title = Label("Title", card, "환경설정", 34, 32, 15, 420, 54);
+        var title = Label("Title", card, "환경설정", 34, 32, 15, 150, 54);
         title.font = GamePanelStyle.Current.Heading;
         title.color = Paper;
         cloud = GetComponent<GameSaveSync>();
-        cloudStatus = Label("Cloud save status", card, "", 17, 225, 18, 440, 48, TextAnchor.MiddleRight);
+        cloudStatus = Label("Cloud save status", card, "", 17, 186, 16, 303, 53, TextAnchor.MiddleRight);
+        cloudStatus.resizeTextForBestFit = true;
+        cloudStatus.resizeTextMinSize = 13;
+        cloudStatus.resizeTextMaxSize = 17;
+        cloudStatus.verticalOverflow = VerticalWrapMode.Truncate;
         cloudStatus.color = Paper;
-        logoutButton = ButtonAt(card, "Sign out", "로그아웃", 676, 22, 85, 40, Tan, Ink, out var logoutLabel);
+        logoutButton = ButtonAt(card, "Sign out", "로그아웃", 499, 22, 80, 40, Tan, Ink, out var logoutLabel);
         logoutLabel.fontSize = 17;
+        gameLoadButton = ButtonAt(card, "Load Game", "불러오기", 587, 22, 84, 40, Tan, Ink, out var loadLabel);
+        gameSaveButton = ButtonAt(card, "Save Game", "게임 저장", 679, 22, 85, 40, Tan, Ink, out var saveLabel);
+        loadLabel.fontSize = saveLabel.fontSize = 17;
+        gameLoadButton.onClick.AddListener(() => cloud?.LoadGame());
+        gameSaveButton.onClick.AddListener(() => cloud?.SaveGame());
         var google = Rect("Google Sign In", card, 772, 20, 46, 46);
         var icon = google.gameObject.AddComponent<Image>();
         icon.sprite = Resources.Load<Sprite>("GoogleSignIn");
@@ -274,7 +284,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         Surface(Rect("Footer Rule", card, 32f, 610f, ContentWidth, 2f), Edge, false);
         var reset = ButtonAt(card, "Reset", "기본값", 32f, 636f, 140f, 46f, Tan, Ink, out _);
         applyButton = ButtonAt(card, "Apply", "적용", 580f, 636f, 136f, 46f, Tan, Ink, out _);
-        saveButton = ButtonAt(card, "Save", "저장", 732f, 636f, 136f, 46f, Leather, Paper, out _);
+        saveButton = ButtonAt(card, "Save", "설정 저장", 732f, 636f, 136f, 46f, Leather, Paper, out _);
         closeButton = ButtonAt(card, "Close", "닫기", 829f, 14f, 58f, 58f, RowB, Ink, out _);
         GamePanelStyle.Current.SetCloseIcon(closeButton);
         reset.onClick.AddListener(() => ResetRequested?.Invoke());
