@@ -29,6 +29,8 @@ public class TownIntroCutscene : MonoBehaviour
     [SerializeField] private Vector2 frameOffset = new Vector2(0f, 95f);
     [Tooltip("처음 이 줄 수만큼은 그림 없이 검은 화면에서 대사만 보여 준다. 그다음 줄 전에 그림이 페이드 인한다.")]
     [SerializeField, Min(0)] private int blackScreenLines = 2;
+    [Tooltip("검은 화면 대사 뒤 그림이 나타나는 시간(초).")]
+    [SerializeField, Min(0f)] private float pictureFadeSeconds = 1.6f;
     [Tooltip("검은 화면에서 첫 대사가 나오기 전 잠깐 쉬는 시간(초).")]
     [SerializeField, Min(0f)] private float openingPause = 0.5f;
     [Tooltip("이 씬을 에디터에서 바로 Play했을 때도 재생한다(확인용).")]
@@ -257,7 +259,7 @@ public class TownIntroCutscene : MonoBehaviour
         {
             pictureGroup.alpha = t;
             pictureFrame.localScale = Vector3.one * Mathf.Lerp(0.96f, 1f, t);
-        }, 0f, 1f, fadeSeconds);
+        }, 0f, 1f, pictureFadeSeconds);
     }
 
     private IEnumerator ShowLine(IntroDialogueSet.Line line)
@@ -442,11 +444,6 @@ public class TownIntroCutscene : MonoBehaviour
         Image photoImage = photo.GetComponent<Image>();
         photoImage.sprite = picture;
         photoImage.preserveAspect = true;
-
-        // 그림 가장자리에 얇은 갈색 선을 둘러 종이에 붙인 사진처럼 보이게 한다.
-        var outline = photo.gameObject.AddComponent<Outline>();
-        outline.effectColor = new Color(0.36f, 0.22f, 0.1f, 0.6f);
-        outline.effectDistance = new Vector2(2f, -2f);
     }
 
     private void PaintPaper(Image image, GamePanelStyle style, Color color)
