@@ -70,6 +70,10 @@ public class TownTutorialDay1 : MonoBehaviour
     [SerializeField] private float standHeight = 1.05f;
     [Tooltip("카메라 전환 때 짧게 어두워지는 시간(초, 나갈 때·들어올 때 각각). 0이면 바로 바뀐다.")]
     [SerializeField, Min(0f)] private float cutFadeSeconds = 0.15f;
+    [Tooltip("대화를 시작할 때 카메라가 현재 시점에서 LandlordCamPoint까지 부드럽게 이동하는 시간(초).")]
+    [SerializeField, Min(0f)] private float cameraMoveSeconds = 1.2f;
+    [Tooltip("같은 때 다람쥐가 PlayerTalkPoint로 옮겨 가며 청설모 쪽으로 도는 시간(초).")]
+    [SerializeField, Min(0f)] private float playerMoveSeconds = 0.7f;
 
     [Header("조명·UI")]
     [Tooltip("비어 있으면 씬에서 찾는다.")]
@@ -95,6 +99,9 @@ public class TownTutorialDay1 : MonoBehaviour
     private bool cameraFixed;
     private bool skipRequested;
     private bool talkFinished;
+    private float cameraBlend = 1f;
+    private Vector3 cameraFromPosition;
+    private Quaternion cameraFromRotation = Quaternion.identity;
     private GameManager subscribedManager;
 
     private GameObject canvasObject;
@@ -262,11 +269,8 @@ public class TownTutorialDay1 : MonoBehaviour
         AcquireLock();
         SetMarkVisible(false);
 
-        yield return FadeOverlay(0f, 1f, cutFadeSeconds);
-        PlacePlayerForTalk();
-        cameraFixed = true;
-        ApplyFixedCamera();
-        yield return FadeOverlay(1f, 0f, cutFadeSeconds);
+        // 암전 없이 카메라를 대화 시점까지 부드럽게 옮기고, 그동안 다람쥐도 대화 위치로 옮기며 청설모 쪽으로 돌린다.
+        yield return MoveIntoTalk();
 
         skipRequested = false;
         box.SkipVisible = true;
@@ -346,27 +350,69 @@ public class TownTutorialDay1 : MonoBehaviour
         skipRequested = true;
     }
 
-    private void PlacePlayerForTalk()
+    private IEnumerator MoveIntoTalk()
     {
-        if (player == null || playerTalkPoint == null)
+        Camera main = Camera.main;
+        if (main != null)
         {
-            Debug.LogWarning("[TownTutorialDay1] player 또는 Tutorial_PlayerTalkPoint가 연결되지 않았습니다.", this);
-            return;
+            cameraFromPosition = main.transform.position;
+            cameraFromRotation = main.transform.rotation;
         }
 
+        cameraBlend = 0f;
+        cameraFixed = true;
+
+        bool movePlayer = player != null && playerTalkPoint != null;
+        if (!movePlayer)
+        {
+            Debug.LogWarning("[TownTutorialDay1] player 또는 Tutorial_PlayerTalkPoint가 연결되지 않았습니다.", this);
+        }
+
+        Vector3 playerFrom = movePlayer ? player.transform.position : Vector3.zero;
+        Quaternion playerFromRotation = movePlayer ? player.transform.rotation : Quaternion.identity;
+        Vector3 playerTo = movePlayer ? playerTalkPoint.position + Vector3.up * standHeight : Vector3.zero;
+        Quaternion playerToRotation = movePlayer ? TalkFacing() : Quaternion.identity;
+
+        float duration = Mathf.Max(cameraMoveSeconds, playerMoveSeconds);
+        for (float elapsed = 0f; elapsed < duration; elapsed += Time.deltaTime)
+        {
+            cameraBlend = Ease(elapsed, cameraMoveSeconds);
+            if (movePlayer)
+            {
+                float t = Ease(elapsed, playerMoveSeconds);
+                player.Teleport(Vector3.Lerp(playerFrom, playerTo, t), Quaternion.Slerp(playerFromRotation, playerToRotation, t));
+            }
+
+            yield return null;
+        }
+
+        cameraBlend = 1f;
+        if (movePlayer)
+        {
+            player.Teleport(playerTo, playerToRotation);
+        }
+    }
+
+    private static float Ease(float elapsed, float duration)
+    {
+        return duration <= 0f ? 1f : Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / duration));
+    }
+
+    // 대화 위치에서 청설모를 바라보는 방향.
+    private Quaternion TalkFacing()
+    {
         Transform look = landlordLookTarget != null ? landlordLookTarget : markAnchor;
-        Quaternion rotation = playerTalkPoint.rotation;
         if (look != null)
         {
             Vector3 toward = look.position - playerTalkPoint.position;
             toward.y = 0f;
             if (toward.sqrMagnitude > 0.0001f)
             {
-                rotation = Quaternion.LookRotation(toward.normalized, Vector3.up);
+                return Quaternion.LookRotation(toward.normalized, Vector3.up);
             }
         }
 
-        player.Teleport(playerTalkPoint.position + Vector3.up * standHeight, rotation);
+        return playerTalkPoint.rotation;
     }
 
     private void LateUpdate()
@@ -384,7 +430,10 @@ public class TownTutorialDay1 : MonoBehaviour
         Camera main = Camera.main;
         if (main != null && landlordCamPoint != null)
         {
-            main.transform.SetPositionAndRotation(landlordCamPoint.position, landlordCamPoint.rotation);
+            // cameraBlend 0 = 대화 시작 때의 카메라, 1 = LandlordCamPoint.
+            main.transform.SetPositionAndRotation(
+                Vector3.Lerp(cameraFromPosition, landlordCamPoint.position, cameraBlend),
+                Quaternion.Slerp(cameraFromRotation, landlordCamPoint.rotation, cameraBlend));
         }
     }
 
