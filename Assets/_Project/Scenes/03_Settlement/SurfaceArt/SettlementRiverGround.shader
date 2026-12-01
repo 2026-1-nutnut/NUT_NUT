@@ -5,6 +5,7 @@ Shader "NutNut/Settlement/River Ground"
         [MainTexture] _BaseMap("Ground albedo", 2D) = "white" {}
         [MainColor] _BaseColor("Ground tint", Color) = (1,1,1,1)
         [NoScaleOffset] _RiverbankMask("River footprint", 2D) = "black" {}
+        [NoScaleOffset] _GroundTransition("Earth colour and painted floor weight", 2D) = "white" {}
         _BumpMap("Ground normal", 2D) = "bump" {}
         _BumpScale("Normal strength", Float) = 1
         _DetailMask("Detail mask", 2D) = "white" {}
@@ -48,10 +49,14 @@ Shader "NutNut/Settlement/River Ground"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
             TEXTURE2D(_RiverbankMask);
             SAMPLER(sampler_RiverbankMask);
+            TEXTURE2D(_GroundTransition);
 
             void InitializeRiverGround(float2 uv, out SurfaceData surface)
             {
                 InitializeStandardLitSurfaceData(uv, surface);
+                half4 ground = SAMPLE_TEXTURE2D(_GroundTransition, sampler_RiverbankMask, uv);
+                surface.albedo = lerp(ground.rgb, surface.albedo, ground.a);
+                surface.normalTS = normalize(lerp(half3(0, 0, 1), surface.normalTS, ground.a));
                 // 0..127 is dry, 128..254 is the contact edge, and 255 is submerged.
                 half mask = SAMPLE_TEXTURE2D(_RiverbankMask, sampler_RiverbankMask, uv).r;
                 half wet = smoothstep(0.50h, 0.92h, mask);
