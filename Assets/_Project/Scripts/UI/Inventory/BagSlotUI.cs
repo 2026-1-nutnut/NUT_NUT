@@ -153,8 +153,6 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
         if (itemIcon != null)
         {
             itemIcon.sprite = item != null ? item.icon : null;
-            if (designBagIcon != null && item != null && item.id == "bag_ordinary")
-                itemIcon.sprite = designBagIcon;
             itemIcon.enabled = itemIcon.sprite != null;
         }
         if (footprintLabel != null)

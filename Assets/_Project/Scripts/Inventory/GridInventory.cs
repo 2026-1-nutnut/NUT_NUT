@@ -92,6 +92,15 @@ public sealed class GridInventory : IInventory
         this.practiceRules = practiceRules;
     }
 
+    internal void ClearBagContents(int width, int height)
+    {
+        items.Clear();
+        placements.Clear();
+        BagWidth = width;
+        BagHeight = height;
+        OnInventoryChanged?.Invoke();
+    }
+
     public bool CanResizeBag(int width, int height) => CanFitAfterRemoving(null, width, height);
 
     public bool TryResizeBag(int width, int height)

@@ -95,7 +95,7 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         {
             if (extraction == null) extraction = FindFirstObjectByType<RaidExtraction>();
             if (extraction != null && !extraction.HasFrontDoor)
-                returningToTown = extraction.TryReturnToTown(RaidEndReason.Caught, DiscardBagContents, AllowRecovery,
+                returningToTown = extraction.TryReturnToTown(RaidEndReason.Caught, DiscardItemsOnExpulsion, AllowRecovery,
                     Mathf.Max(.05f, defeatFadeSeconds));
         }
         return true;
@@ -120,7 +120,7 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         {
             if (extraction == null) extraction = FindFirstObjectByType<RaidExtraction>();
             returningToTown = expelled && extraction != null &&
-                extraction.TryReturnToTown(RaidEndReason.Caught, DiscardBagContents, AllowRecovery);
+                extraction.TryReturnToTown(RaidEndReason.Caught, DiscardItemsOnExpulsion, AllowRecovery);
             if (!returningToTown) AllowRecovery();
         }
     }
@@ -184,9 +184,14 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         returningToTown = false;
     }
 
-    private static void DiscardBagContents()
+    private static void DiscardItemsOnExpulsion()
     {
         var inventory = InventoryProvider.Current;
+        if (inventory is PlayerInventory playerInventory)
+        {
+            playerInventory.DiscardItemsOnExpulsion();
+            return;
+        }
         if (inventory == null) return;
 
         // Snapshot each unit before removing: GetItems is a live bag-only view,
