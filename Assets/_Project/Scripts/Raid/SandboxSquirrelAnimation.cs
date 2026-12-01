@@ -2,9 +2,7 @@ using UnityEngine;
 
 // Sandbox visual driver for the squirrel. Movement stays code-driven (PlayerController); this script makes the
 // animation agree with it:
-//  - Stride matching: locomotion clips play at  speed / naturalSpeed, where naturalSpeed is how fast the planted
-//    feet sweep back in the clip (measured offline). Feet then stop skating over the floor.
-//  - A bounding hop for running and a low quiet hop for sneaking (squirrels bound; tiny legs cannot "run").
+//  - Gait playback follows planar speed, with alternating steps for normal movement and a low hop for sneaking.
 //  - Procedural body motion on top: lean into acceleration, bank into turns, squash on landing and stretch on
 //    take-off, all on springs so they overshoot a little and settle (cf. Celeste/Mario squash, BotW lean).
 [DisallowMultipleComponent]
@@ -31,8 +29,8 @@ public sealed class SandboxSquirrelAnimation : MonoBehaviour
     [SerializeField] private Transform doorGripHand;
 
     [Header("Stride matching (world m/s at playback 1)")]
-    // Measured with SandboxGaitAnalyzer_TEMP on Squirrel_SandboxLocomotion.fbx at visual scale 0.72.
-    [SerializeField, Min(0.01f)] private float hopNaturalSpeed = 2.29f;
+    [UnityEngine.Serialization.FormerlySerializedAs("hopNaturalSpeed")]
+    [SerializeField, Min(0.01f)] private float walkPlaybackReferenceSpeed = 2.29f;
     [SerializeField, Min(0.01f)] private float sneakNaturalSpeed = 2.12f;
     [SerializeField] private Vector2 locomotionPlaybackRange = new Vector2(0.35f, 3.2f);
 
@@ -194,10 +192,10 @@ public sealed class SandboxSquirrelAnimation : MonoBehaviour
         {
             bool sneaking = player.CurrentInput.SneakHeld;
             state = sneaking ? Sneak : Run;
-            float natural = sneaking ? sneakNaturalSpeed : hopNaturalSpeed;
+            float natural = sneaking ? sneakNaturalSpeed : walkPlaybackReferenceSpeed;
             playback = Mathf.Clamp(planarSpeed / natural, locomotionPlaybackRange.x, locomotionPlaybackRange.y);
             blendTime = lastAnimation == Idle ? 0.06f : 0.1f;
-            startTime = 0.02f; // start right at the push-off so the first hop launches immediately
+            startTime = 0.02f;
         }
         else
         {
@@ -283,7 +281,7 @@ public sealed class SandboxSquirrelAnimation : MonoBehaviour
         var controller = animator.runtimeAnimatorController;
         if (controller == null)
             return 0f;
-        string wanted = stateHash == Run ? "Squirrel_Hop" : "Squirrel_Sneak";
+        string wanted = stateHash == Run ? "Squirrel_Run" : "Squirrel_Sneak";
         foreach (var clip in controller.animationClips)
         {
             if (clip != null && clip.name == wanted)
