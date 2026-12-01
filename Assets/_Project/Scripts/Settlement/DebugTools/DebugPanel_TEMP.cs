@@ -153,7 +153,10 @@ public class DebugPanel_TEMP : MonoBehaviour
         var manager = GameManager.Instance;
         bool returning = gameObject.scene.path == GameManager.DebugItemRoomScenePath;
         if (manager != null && (returning ? manager.TryReturnFromDebugItemRoom() : manager.TryEnterDebugItemRoom()))
+        {
+            if (returning) DebugLightingPreview_TEMP.RememberItemRoomChoice(gameObject.scene);
             Close();
+        }
         else
             SetStatus(returning ? "지금은 마을로 돌아갈 수 없어요." : "지금은 아이템 방으로 이동할 수 없어요.");
     }

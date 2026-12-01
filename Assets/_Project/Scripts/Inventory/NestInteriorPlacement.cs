@@ -23,6 +23,7 @@ public sealed class NestInteriorPlacement : MonoBehaviour
 
     private sealed class Decoration
     {
+        public string SceneName;
         public WorldItem Prefab;
         public Vector3 LocalPosition;
         public Quaternion LocalRotation;
@@ -58,7 +59,16 @@ public sealed class NestInteriorPlacement : MonoBehaviour
     private int quarterTurns;
     private string failure;
 
-    private List<Decoration> Decorations => workshopFloor != null || raidPlacement ? workshopDecorations : SessionDecorations;
+    private const string StarryPaintingId = "picture_frame_4";
+    internal static bool HasStarryPainting => SessionDecorations.Exists(d => d.Prefab.Item.id == StarryPaintingId);
+
+    private List<Decoration> StorageFor(Decoration decoration)
+    {
+        if (!raidPlacement && workshopFloor == null) return SessionDecorations;
+        if ((decoration.SceneName is "01_Nest" or "Sandbox_Items") && decoration.Prefab.Item.id == StarryPaintingId)
+            return SessionDecorations;
+        return workshopDecorations;
+    }
     private bool UsesSceneFloor(ItemData item) => raidPlacement || (workshopFloor != null &&
         item is RaidUtilityItemData { kind: RaidUtilityItemData.UtilityKind.HideBox });
 
@@ -122,8 +132,9 @@ public sealed class NestInteriorPlacement : MonoBehaviour
                 }
         }
 
-        foreach (var decoration in Decorations)
-            placedItems.Add(decoration, Spawn(decoration, true));
+        foreach (var decoration in SessionDecorations)
+            if (decoration.SceneName == gameObject.scene.name)
+                placedItems.Add(decoration, Spawn(decoration, true));
 
         if (interactor != null) interactor.OnPickedUp += HandleDecorationPickup;
     }
@@ -376,6 +387,7 @@ public sealed class NestInteriorPlacement : MonoBehaviour
 
         var decoration = new Decoration
         {
+            SceneName = gameObject.scene.name,
             Prefab = prefab,
             LocalPosition = nest.InverseTransformPoint(ghost.position),
             LocalRotation = Quaternion.Inverse(nest.rotation) * ghost.rotation,
@@ -406,9 +418,10 @@ public sealed class NestInteriorPlacement : MonoBehaviour
             }
         }
 
-        Decorations.Add(decoration);
+        StorageFor(decoration).Add(decoration);
         placedItems.Add(decoration, result);
         result.gameObject.SetActive(true);
+        RefreshTownSky(decoration);
         Physics.SyncTransforms();
         Cancel();
     }
@@ -437,7 +450,7 @@ public sealed class NestInteriorPlacement : MonoBehaviour
         }
         PlacedInteriorItem.Configure(instance, raidPlacement);
         if (workshopFloor != null && (gameObject.scene.name is "01_Nest" or "Sandbox_Items") &&
-            instance.Item.id == "picture_frame_4")
+            instance.Item.id == StarryPaintingId)
             instance.gameObject.AddComponent<NestStarryNightPainting>();
         instance.gameObject.SetActive(visible);
         return instance;
@@ -462,7 +475,14 @@ public sealed class NestInteriorPlacement : MonoBehaviour
             }
         if (recovered == null) return;
         placedItems.Remove(recovered);
-        Decorations.Remove(recovered);
+        StorageFor(recovered).Remove(recovered);
+        RefreshTownSky(recovered);
+    }
+
+    private void RefreshTownSky(Decoration decoration)
+    {
+        if (decoration.SceneName == GameManager.DefaultSettlementSceneName && decoration.Prefab.Item.id == StarryPaintingId)
+            FindFirstObjectByType<TownLighting>()?.RefreshSky();
     }
 
     private void Cancel()

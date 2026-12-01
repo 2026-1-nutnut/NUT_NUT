@@ -7,6 +7,25 @@ using UnityEngine.SceneManagement;
 public sealed class DebugLightingPreview_TEMP : MonoBehaviour
 {
     private static DebugLightingPreview_TEMP current;
+#if UNITY_EDITOR
+    private static bool? itemRoomChoice;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetReturnPreview() => itemRoomChoice = null;
+
+    internal static void RememberItemRoomChoice(Scene scene)
+    {
+        itemRoomChoice = HasChoice(scene) ? current.night : (bool?)null;
+    }
+
+    internal static void ApplyReturnPreview(Scene scene)
+    {
+        if (!itemRoomChoice.HasValue) return;
+        bool selectedNight = itemRoomChoice.Value;
+        itemRoomChoice = null;
+        SetNight(scene, selectedNight);
+    }
+#endif
     private bool hasChoice;
     private bool night;
     private TownLighting town;
