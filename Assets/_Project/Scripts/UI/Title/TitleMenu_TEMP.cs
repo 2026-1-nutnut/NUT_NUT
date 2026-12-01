@@ -39,6 +39,14 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
     private Coroutine transitionRoutine;
     private Func<bool> requestSceneStart;
     private SceneLoader sceneLoader;
+    private readonly RectTransform[] planks = new RectTransform[3];
+    private readonly Vector2[] plankSeats = new Vector2[3];
+    private Coroutine entrance;
+    private AudioClip woodImpact;
+    private Material squirrelMotion, silverLettering;
+    private RectTransform hangingAcorn;
+    private static readonly int TitleClock = Shader.PropertyToID("_TitleClock");
+    private float shownAt;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetVisibility() => IsVisible = false;
@@ -76,6 +84,8 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         if (generatedMusic != null) Destroy(generatedMusic);
         if (selectSound != null) Destroy(selectSound);
         if (ownsFont && font != null) Destroy(font);
+        if (squirrelMotion != null) Destroy(squirrelMotion);
+        if (silverLettering != null) Destroy(silverLettering);
     }
 
     private void Update()
@@ -88,8 +98,12 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
     private void LateUpdate()
     {
         if (!canvasRoot.activeSelf) return;
+        float clock = Time.unscaledTime - shownAt;
+        if (squirrelMotion != null) squirrelMotion.SetFloat(TitleClock, clock);
+        if (hangingAcorn != null) hangingAcorn.localRotation = Quaternion.Euler(0f, 0f, 6f * Mathf.Sin(clock * 2.55f));
+        if (silverLettering != null) silverLettering.SetFloat(TitleClock, clock);
         SyncModalInput();
-        if (!focusPending || TitleScreenFade.IsActive || SettingsController.IsOpen || EventSystem.current == null) return;
+        if (!focusPending || !menu.interactable || EventSystem.current == null) return;
 
         var preferredButton = HasRequestedStart ? settingsButton : startButton;
         EventSystem.current.SetSelectedGameObject(preferredButton.gameObject);
@@ -183,11 +197,11 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
 
     private bool CanUseTitle() =>
         isActiveAndEnabled && canvasRoot != null && canvasRoot.activeInHierarchy &&
-        !TitleScreenFade.IsActive && !SettingsController.IsOpen;
+        entrance == null && !TitleScreenFade.IsActive && !SettingsController.IsOpen;
 
     private void SyncModalInput()
     {
-        bool acceptsInput = !TitleScreenFade.IsActive && !SettingsController.IsOpen;
+        bool acceptsInput = entrance == null && !TitleScreenFade.IsActive && !SettingsController.IsOpen;
         if (menu.interactable == acceptsInput) return;
         menu.interactable = acceptsInput;
         menu.blocksRaycasts = acceptsInput;
@@ -215,12 +229,16 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
             previousSelection = eventSystem != null ? eventSystem.currentSelectedGameObject : null;
             canvasRoot.SetActive(true);
             IsVisible = true;
+            shownAt = Time.unscaledTime;
+            entrance = StartCoroutine(DropPlanks());
             SyncModalInput();
             focusPending = true;
             PlayMusic();
             return;
         }
 
+        if (entrance != null) StopCoroutine(entrance);
+        entrance = null;
         SettingsController.CloseIfOpen();
         if (sandboxPreview) Time.timeScale = previousTimeScale;
         Cursor.lockState = previousCursorLock;
@@ -269,15 +287,56 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
 
     private void PlaySelectionSound()
     {
+        if (selectSound == null) selectSound = TitleMenuSounds.CreateSelection();
+        PlayMenuSound(selectSound);
+    }
+
+    private void PlayMenuSound(AudioClip clip)
+    {
+        if (clip == null) return;
         if (menuSounds == null)
         {
             menuSounds = gameObject.AddComponent<AudioSource>();
             menuSounds.playOnAwake = false;
             menuSounds.spatialBlend = 0f;
             SettingsAudioGain.Bind(menuSounds, SettingsAudioChannel.Sfx);
-            selectSound = TitleMenuSounds.CreateSelection();
         }
-        menuSounds.PlayOneShot(selectSound);
+        menuSounds.PlayOneShot(clip);
+    }
+
+    private IEnumerator DropPlanks()
+    {
+        const float fall = .58f, stagger = .24f, settle = .23f;
+        // The canvas scaler expands on tall screens. Start beyond the actual visible edge.
+        Canvas.ForceUpdateCanvases();
+        float height = Mathf.Max(1080f, ((RectTransform)canvasRoot.transform).rect.height * .5f + 500f);
+        for (int i = 0; i < planks.Length; ++i)
+            planks[i].anchoredPosition = plankSeats[i] + Vector2.up * height;
+        yield return null;
+        while (TitleScreenFade.IsActive || SceneLoadingScreen.IsVisible) yield return null;
+
+        int landed = 0;
+        float elapsed = 0f;
+        while (elapsed < fall + stagger * (planks.Length - 1) + settle)
+        {
+            elapsed += Mathf.Min(Time.unscaledDeltaTime, .06f);
+            for (int i = 0; i < planks.Length; ++i)
+            {
+                float time = elapsed - stagger * i;
+                float t = Mathf.Clamp01(time / fall);
+                float bounce = Mathf.Clamp01((time - fall) / settle);
+                float offset = height * (1f - t * t) + 14f * Mathf.Sin(bounce * Mathf.PI) * (1f - bounce);
+                planks[i].anchoredPosition = plankSeats[i] + Vector2.up * offset;
+                if (time >= fall && i == landed)
+                {
+                    PlayMenuSound(woodImpact);
+                    landed++;
+                }
+            }
+            yield return null;
+        }
+        for (int i = 0; i < planks.Length; ++i) planks[i].anchoredPosition = plankSeats[i];
+        entrance = null;
     }
 
     private void BuildView()
@@ -300,9 +359,23 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         var forest = Rect("Title Image", backdrop, Vector2.zero, Vector2.zero);
         forest.anchorMin = new Vector2(0f, -46f / 1080f);
         forest.anchorMax = new Vector2(2082f / 1920f, 1f + 46f / 1080f);
-        var forestSprite = titleImage != null ? titleImage : Resources.Load<Sprite>("HomeForest");
+        var forestSprite = titleImage != null ? titleImage : Resources.Load<Sprite>("HomeForestPlate");
         var forestArt = Rect("Forest", forest, Vector2.zero, Vector2.zero);
-        Fill(forestArt, Color.white).sprite = forestSprite;
+        var forestImage = Fill(forestArt, Color.white);
+        forestImage.sprite = forestSprite;
+        var illustration = Resources.Load<Shader>("TitleIllustration");
+        if (titleImage == null)
+        {
+            var squirrel = ForestLayer("Squirrel", forestArt, new Rect(737, 222, 717.12f, 639.36f),
+                Vector2.one * .5f, "HomeSquirrel");
+            if (illustration != null)
+            {
+                squirrelMotion = new Material(illustration);
+                squirrel.material = squirrelMotion;
+            }
+            hangingAcorn = ForestLayer("Hanging Acorn", forestArt, new Rect(1362, 38, 162, 156),
+                new Vector2(.57f, .87f), "HomeHangingAcorn").rectTransform;
+        }
         var fitter = forestArt.gameObject.AddComponent<AspectRatioFitter>();
         fitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
         fitter.aspectRatio = forestSprite.rect.width / forestSprite.rect.height;
@@ -311,9 +384,27 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         menu = panel.gameObject.AddComponent<CanvasGroup>();
         // Artwork centres in the 1920 x 1080 Home frame, expressed relative to its centre.
         var logo = Rect("Game Name", panel, new Vector2(701f, 234f), new Vector2(-448.5f, 197f));
-        Fill(logo, Color.white).sprite = Resources.Load<Sprite>("HomeLogo");
-        var sign = Rect("Wooden Sign", panel, new Vector2(561f, 841f), new Vector2(-505.5f, -408.5f));
-        Fill(sign, Color.white).sprite = Resources.Load<Sprite>("HomeSign");
+        var wordmark = Resources.Load<Sprite>("HomeLogo");
+        var depth = Rect("Letter Depth", logo, logo.sizeDelta, new Vector2(1.5f, -4f));
+        Fill(depth, new Color32(151, 163, 174, 255)).sprite = wordmark;
+        var shadow = depth.gameObject.AddComponent<Shadow>();
+        shadow.effectColor = new Color32(42, 38, 42, 180);
+        shadow.effectDistance = new Vector2(4f, -6f);
+        var face = Rect("NUTNUT Silver Face", logo, logo.sizeDelta, Vector2.zero);
+        var letters = Fill(face, Color.white);
+        letters.sprite = wordmark;
+        if (illustration != null)
+        {
+            silverLettering = new Material(illustration);
+            silverLettering.EnableKeyword("TITLE_LOGO");
+            letters.material = silverLettering;
+        }
+        var signArt = Resources.Load<Sprite>("HomeSign");
+        woodImpact = Resources.Load<AudioClip>("TitleSFX/sfx_titleWoodBoard");
+        var signSize = new Vector2(561f, 841f);
+        var signPosition = new Vector2(-505.5f, -408.5f);
+        Rect("Wooden Post", panel, signSize, signPosition).gameObject
+            .AddComponent<TitleSignGraphic>().Configure(signArt, -1);
 
         startButton = BuildButton(panel, "Start Button", "GAME START", new Vector2(-504f, -103f),
             new Vector2(490f, 78f), 7.81f, 48);
@@ -321,6 +412,19 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
             new Vector2(355f, 76f), -4.77f, 40);
         quitButton = BuildButton(panel, "Quit Button", "QUIT", new Vector2(-453f, -351f),
             new Vector2(315f, 70f), 3.1f, 40);
+
+        var buttons = new[] { startButton, settingsButton, quitButton };
+        for (int i = 0; i < buttons.Length; ++i)
+        {
+            var buttonRect = (RectTransform)buttons[i].transform;
+            plankSeats[i] = buttonRect.anchoredPosition;
+            var plank = Rect(buttons[i].name + " Plank", panel, buttonRect.sizeDelta, plankSeats[i]);
+            planks[i] = plank;
+            Rect("Painted Wood", plank, signSize, signPosition - plankSeats[i]).gameObject
+                .AddComponent<TitleSignGraphic>().Configure(signArt, i);
+            buttonRect.SetParent(plank, false);
+            buttonRect.anchoredPosition = Vector2.zero;
+        }
 
         SetNavigation(startButton, quitButton, settingsButton);
         SetNavigation(settingsButton, startButton, quitButton);
@@ -399,6 +503,19 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         rect.anchorMax = Vector2.one;
         rect.offsetMin = Vector2.zero;
         rect.offsetMax = Vector2.zero;
+    }
+
+    // Child anchors share the painted frame's crop on every aspect ratio.
+    private static Image ForestLayer(string name, RectTransform parent, Rect frame, Vector2 pivot, string resource)
+    {
+        var layer = Rect(name, parent, Vector2.zero, Vector2.zero);
+        layer.pivot = pivot;
+        layer.anchorMin = new Vector2(frame.xMin / 1672f, 1f - frame.yMax / 941f);
+        layer.anchorMax = new Vector2(frame.xMax / 1672f, 1f - frame.yMin / 941f);
+        layer.offsetMin = layer.offsetMax = Vector2.zero;
+        var image = Fill(layer, Color.white);
+        image.sprite = Resources.Load<Sprite>(resource);
+        return image;
     }
 
     private static Image Fill(RectTransform rect, Color color, bool raycast = false)
