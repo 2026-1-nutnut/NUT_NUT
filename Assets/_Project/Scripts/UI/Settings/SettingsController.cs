@@ -75,6 +75,7 @@ public sealed class SettingsController : MonoBehaviour
 
         instance = this;
         DontDestroyOnLoad(gameObject);
+        if (GetComponent<GameSaveSync>() == null) gameObject.AddComponent<GameSaveSync>();
         // Awake doesn't run again when Unity reloads scripts during play.
         if (view == null)
         {
