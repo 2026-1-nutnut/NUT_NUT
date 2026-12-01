@@ -1,4 +1,4 @@
-﻿Shader "NutNut/Settlement/Autumn Sky"
+Shader "NutNut/Settlement/Autumn Sky"
 {
     Properties
     {
@@ -9,7 +9,7 @@
         [HDR] _Sunlight ("Light near the sun", Color) = (1.4, 1.05, 0.64, 1)
         _SunDirection ("Toward sun", Vector) = (0, 0.6, -0.8, 0)
         [Toggle(_NIGHT_STARS)] _NightStars ("Night sky", Float) = 0
-        [NoScaleOffset] _StarField ("Stars (total and warm light)", 2D) = "black" {}
+        [NoScaleOffset] _StarField ("Starlight (linear RGB)", 2D) = "black" {}
         [NoScaleOffset] _MilkyWay ("Milky Way (dust and aurora)", 2D) = "black" {}
         _MilkyWayIntensity ("Milky Way brightness", Range(0, 4)) = 1
         [NoScaleOffset] _MoonSurface ("Lunar surface", 2D) = "gray" {}
@@ -57,12 +57,10 @@
                 half2 band = SAMPLE_TEXTURE2D(_MilkyWay, sampler_MilkyWay, uv).rg;
                 half3 haze = band.r * half3(0.032, 0.055, 0.110)
                            + band.g * half3(0.013, 0.080, 0.062);
-                half2 field = SAMPLE_TEXTURE2D(_StarField, sampler_StarField, uv).rg;
-                half3 stars = field.r * half3(0.71, 0.86, 1.12)
-                            + field.g * half3(0.48, 0.05, -0.48);
+                // Core colour and halo are baked in linear light with 1.5x HDR headroom.
+                half3 stars = SAMPLE_TEXTURE2D(_StarField, sampler_StarField, uv).rgb * 1.5h;
                 float phase = dot(d, float3(47.1, 83.7, 65.3));
-                float wave = sin(_Time.y * 1.71 + phase) + sin(_Time.y * 1.07 - phase * 2.13);
-                half twinkle = 1.0h + 0.065h * wave;
+                half twinkle = 1.0h + 0.08h * sin(_Time.y * 1.37 + phase);
                 half extinction = smoothstep(-0.008, 0.075, d.y) * lerp(0.34, 1.0, smoothstep(0.025, 0.29, d.y));
                 return extinction * (haze * _MilkyWayIntensity + stars * (_StarRadiance * twinkle));
             }

@@ -367,7 +367,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         var row = Row(parent, index, id, caption);
         var root = Rect(id + " Slider", row, ControlX, 3f, ControlWidth - 108f, RowHeight - 9f);
         Surface(root, new Color(1f, 1f, 1f, .01f), false).raycastTarget = true;
-        var rail = Rect("Rail", root, 0f, 0f, 0f, 8f);
+        var rail = Rect("Rail", root, 0f, 0f, 0f, 6f);
         rail.anchorMin = new Vector2(0f, 0.5f);
         rail.anchorMax = new Vector2(1f, 0.5f);
         rail.pivot = Vector2.one * 0.5f;
@@ -376,11 +376,13 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         var fill = Rect("Fill", rail, 0f, 0f, 0f, 0f);
         Stretch(fill);
         Surface(fill, Leather);
-        var handleArea = Rect("Handle Area", root, 0f, 0f, 0f, 0f);
-        Stretch(handleArea);
-        handleArea.offsetMin = new Vector2(10f, 0f);
-        handleArea.offsetMax = new Vector2(-10f, 0f);
-        var handle = Rect("Handle", handleArea, 0f, 0f, 24f, 24f);
+        // Slider drives its handle to stretch vertically across this area.
+        var handleArea = Rect("Handle Area", root, 0f, 0f, -20f, 18f);
+        handleArea.anchorMin = new Vector2(0f, .5f);
+        handleArea.anchorMax = new Vector2(1f, .5f);
+        handleArea.pivot = Vector2.one * .5f;
+        handleArea.anchoredPosition = Vector2.zero;
+        var handle = Rect("Handle", handleArea, 0f, 0f, 20f, 0f);
         handle.anchorMin = handle.anchorMax = handle.pivot = Vector2.one * 0.5f;
         handle.anchoredPosition = Vector2.zero;
         var handleImage = Surface(handle, Leather);
