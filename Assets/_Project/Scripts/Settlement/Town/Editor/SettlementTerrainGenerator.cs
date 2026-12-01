@@ -1016,6 +1016,8 @@ public static class SettlementTerrainGenerator
 
         Undo.RecordObject(meshCollider, "Settlement Terrain");
         meshCollider.sharedMesh = filter.sharedMesh;
+        var river = Object.FindFirstObjectByType<TownRiverWater>();
+        if (river != null && river.terrain == terrain) SettlementRiverbankBaker.Bake(river);
         SetTerrainColliderEnabled(terrain, false);
 
         // 나무도 로우폴리 면 높이에 맞춰 세우고, 꺼진 TerrainCollider 대신 나무 충돌체를 따로 만든다.

@@ -29,6 +29,7 @@ internal static class SettlementRiverbankBaker
         Vector2 offset = materials[0].GetTextureOffset("_BaseMap");
         float dx = 1f / (scale.x * Size), dz = 1f / (scale.y * Size);
         var distance = new float[Size * Size];
+        var contact = new byte[distance.Length];
         // The river has no gameplay collider. Query an editor-only copy of its actual triangles.
         var probe = new GameObject("River footprint bake") { hideFlags = HideFlags.HideAndDontSave };
         try
@@ -46,10 +47,17 @@ internal static class SettlementRiverbankBaker
                 float wx = (x + .5f) * dx - offset.x / scale.x;
                 float wz = (z + .5f) * dz - offset.y / scale.y;
                 var ray = new Ray(new Vector3(wx, top, wz), Vector3.down);
-                bool submerged = wx >= bounds.min.x && wx <= bounds.max.x && wz >= bounds.min.z && wz <= bounds.max.z
+                int index = z * Size + x;
+                distance[index] = float.PositiveInfinity;
+                if (wx >= bounds.min.x && wx <= bounds.max.x && wz >= bounds.min.z && wz <= bounds.max.z
                     && water.Raycast(ray, out var wet, Mathf.Infinity)
-                    && ground.Raycast(ray, out var soil, Mathf.Infinity) && wet.point.y > soil.point.y;
-                distance[z * Size + x] = submerged ? 0f : float.PositiveInfinity;
+                    && ground.Raycast(ray, out var soil, Mathf.Infinity))
+                {
+                    float height = soil.point.y - wet.point.y;
+                    if (height <= 0f) distance[index] = 0f;
+                    // Soften the contact edge on sloping facets just above the water.
+                    contact[index] = (byte)Mathf.RoundToInt(128f * Mathf.Clamp01(1f - height / .09f));
+                }
             }
         }
         finally { Object.DestroyImmediate(probe); }
@@ -66,7 +74,9 @@ internal static class SettlementRiverbankBaker
             if (i % Size < Size - 1) distance[i] = Mathf.Min(distance[i], distance[i + 1] + dx);
             if (i < distance.Length - Size) distance[i] = Mathf.Min(distance[i], distance[i + Size] + dz);
             float bank = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(2f, 5f, distance[i]));
-            pixels[i] = distance[i] == 0f ? byte.MaxValue : (byte)Mathf.RoundToInt(127f * bank);
+            // Cap the damp edge horizontally as well, including on almost flat ground.
+            float rim = Mathf.Clamp01(1f - distance[i] / .28f);
+            pixels[i] = (byte)Mathf.RoundToInt(127f * bank + contact[i] * rim);
         }
         var mask = AssetDatabase.LoadAssetAtPath<Texture2D>(MaskPath);
         if (!mask)
@@ -80,21 +90,30 @@ internal static class SettlementRiverbankBaker
         mask.SetPixelData(pixels, 0);
         mask.Apply(false);
         EditorUtility.SetDirty(mask);
+        AssetDatabase.SaveAssetIfDirty(mask);
         foreach (var material in materials)
         {
-            if (!material || material.shader.name != "NutNut/Settlement/Painted Soil") continue;
+            if (!material || !material.HasProperty("_RiverbankMask")) continue;
             material.SetTexture("_RiverbankMask", mask);
-            material.SetTexture("_MeadowField", field);
-            material.SetTextureScale("_MeadowField", scale);
-            material.SetTextureOffset("_MeadowField", offset);
-            if (material.name == "CutBank")
+            if (material.shader.name == "NutNut/Settlement/River Ground")
             {
-                material.DisableKeyword("_MEADOW_FIELD");
-                material.EnableKeyword("_RIVERBANK_ONLY");
+                material.SetTextureScale("_BaseMap", scale);
+                material.SetTextureOffset("_BaseMap", offset);
             }
-            else material.EnableKeyword("_MEADOW_FIELD");
+            else if (material.shader.name == "NutNut/Settlement/Painted Soil")
+            {
+                material.SetTexture("_MeadowField", field);
+                material.SetTextureScale("_MeadowField", scale);
+                material.SetTextureOffset("_MeadowField", offset);
+                if (material.name == "CutBank")
+                {
+                    material.DisableKeyword("_MEADOW_FIELD");
+                    material.EnableKeyword("_RIVERBANK_ONLY");
+                }
+                else material.EnableKeyword("_MEADOW_FIELD");
+            }
             EditorUtility.SetDirty(material);
+            AssetDatabase.SaveAssetIfDirty(material);
         }
-        AssetDatabase.SaveAssets();
     }
 }
