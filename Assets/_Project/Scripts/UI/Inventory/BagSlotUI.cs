@@ -201,8 +201,7 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     internal void ShowQuickSelection(bool isSelected)
     {
         if (background == null) return;
-        background.color = isSelected ? new Color32(255, 207, 97, 255) : InventoryTheme.Card;
-        InventoryTheme.ApplyBorder(background);
+        background.color = isSelected ? InventoryToggle.QuickParchment : InventoryToggle.QuickLeather;
         if (Item != null && DisplayIcon == null && itemLabel != null) itemLabel.enabled = true;
     }
 

@@ -79,7 +79,7 @@ public sealed class NpcActivityEffects : MonoBehaviour
 
     private bool Suppressed => brain == null || !brain.isActiveAndEnabled ||
         brain.AlertLevel >= NpcAlertLevel.Searching || brain.ThreatLevel != ThreatLevel.None ||
-        brain.IsPausingForAttention;
+        brain.IsPausingForAttention || brain.IsAcornStunned;
 
     private void LateUpdate()
     {

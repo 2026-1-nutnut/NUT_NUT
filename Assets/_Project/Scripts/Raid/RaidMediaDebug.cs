@@ -29,6 +29,7 @@ public sealed class RaidMediaDebug : MonoBehaviour
     private readonly System.Collections.Generic.List<Row> rows = new();
     private bool? openOverride;
     private float refreshAt;
+    private PlayerController controlsPlayer;
     private Vector2 scroll;
     private GUIStyle labelStyle;
     private GUIStyle detailStyle;
@@ -42,6 +43,12 @@ public sealed class RaidMediaDebug : MonoBehaviour
 
     private void Update()
     {
+        if (controlsPlayer == null)
+        {
+            var player = FindFirstObjectByType<PlayerController>();
+            if (player != null && player.SupportsRaidLocomotion && player.gameObject.scene == gameObject.scene)
+                controlsPlayer = player;
+        }
         CoversRightHud = IsOpen && IsCompact;
         if (!IsOpen || Time.unscaledTime < refreshAt) return;
         refreshAt = Time.unscaledTime + 0.5f;
@@ -224,7 +231,8 @@ public sealed class RaidMediaDebug : MonoBehaviour
         statusStyle ??= new GUIStyle(labelStyle) { alignment = TextAnchor.MiddleRight };
         headingStyle ??= new GUIStyle(labelStyle) { fontSize = 15, alignment = TextAnchor.MiddleLeft };
 
-        const float header = 35f;
+        const float titleHeight = 35f;
+        float header = controlsPlayer != null ? titleHeight + 28f : titleHeight;
         float height = Mathf.Min(availableHeight, header + rows.Count * RowHeight + 9f);
         var panel = new Rect(x, y, width, height);
         var originalColor = GUI.color;
@@ -233,9 +241,11 @@ public sealed class RaidMediaDebug : MonoBehaviour
         GUI.color = originalColor;
         GUI.Box(panel, GUIContent.none);
         GUI.BeginGroup(panel);
-        GUI.Label(new Rect(10f, 0f, width - 140f, header), "사운드·배경 연결", headingStyle);
+        GUI.Label(new Rect(10f, 0f, width - 140f, titleHeight), "사운드·배경 연결", headingStyle);
         DrawDayNightToggle(new Rect(width - 125f, 7f, 62f, 22f));
         if (GUI.Button(new Rect(width - 57f, 7f, 49f, 22f), "접기")) Toggle();
+        if (controlsPlayer != null && GUI.Button(new Rect(10f, titleHeight, width - 20f, 23f), controlsPlayer.RaidControlModeLabel))
+            controlsPlayer.ToggleRaidLocomotion();
         if (height > header + 5f)
         {
             float viewHeight = height - header - 5f;
