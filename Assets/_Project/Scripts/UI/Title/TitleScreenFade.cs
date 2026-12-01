@@ -96,6 +96,15 @@ public sealed class TitleScreenFade : MonoBehaviour
         }
 
         UnsubscribeSceneLoader();
+        if (requested && loadedScene != null && SceneLoadingScreen.IsVisible)
+        {
+            // The loading canvas now owns the black frame and the reveal. Keep the
+            // transition input lock until the destination is actually visible.
+            SetOpacity(0f);
+            while (SceneLoadingScreen.IsVisible) yield return null;
+            Cancel();
+            yield break;
+        }
         if (!requested || loadedScene == null)
         {
             if (SceneManager.GetActiveScene() == source) onFailure?.Invoke();
@@ -108,6 +117,7 @@ public sealed class TitleScreenFade : MonoBehaviour
 
     private IEnumerator RevealRoutine()
     {
+        SetOpacity(1f);
         // Give the destination's camera a full frame behind the black overlay.
         yield return null;
         yield return null;
@@ -117,7 +127,7 @@ public sealed class TitleScreenFade : MonoBehaviour
 
     private IEnumerator AnimateOpacity(float from, float to, float duration)
     {
-        for (float elapsed = 0f; elapsed < duration; elapsed += Time.unscaledDeltaTime)
+        for (float elapsed = 0f; elapsed < duration; elapsed += Mathf.Min(Time.unscaledDeltaTime, 0.05f))
         {
             SetOpacity(Mathf.Lerp(from, to, Mathf.SmoothStep(0f, 1f, elapsed / duration)));
             yield return null;

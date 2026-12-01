@@ -65,6 +65,8 @@ internal static class TitleBootstrap
             if (root == null || game == null || titleLoader == null) return;
             var menu = root.AddComponent<TitleMenu_TEMP>();
             menu.ConfigureSceneStart(game.BeginFromTitle, titleLoader);
+            if (showSplash && !TitleScreenFade.IsActive)
+                TitleScreenFade.Begin().Reveal();
         }
 
         if (showSplash) root.AddComponent<TitleSplash>().Show(AddMenu);

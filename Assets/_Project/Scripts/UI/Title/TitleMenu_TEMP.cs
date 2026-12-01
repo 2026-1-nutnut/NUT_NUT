@@ -160,6 +160,15 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
     private void QuitGame()
     {
         if (!CanUseTitle()) return;
+        transitionFade = TitleScreenFade.Begin();
+        SyncModalInput();
+        transitionRoutine = StartCoroutine(FadeAndQuit(transitionFade));
+    }
+
+    private IEnumerator FadeAndQuit(TitleScreenFade fade)
+    {
+        yield return fade.DipToBlack();
+        yield return null;
         QuitApplication();
     }
 
