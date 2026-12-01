@@ -44,10 +44,7 @@ public class PlayerAirborneState : State<PlayerController>
         else
         {
             Vector3 input = Owner.MoveDirection;
-            if (input.sqrMagnitude > 0.0001f)
-                Owner.HorizontalVelocity = Vector3.MoveTowards(Owner.HorizontalVelocity, input * Owner.AirborneSpeed, Owner.AirAcceleration * deltaTime);
-            else
-                Owner.BrakeHorizontal(Owner.AirborneSpeed, Owner.AirDeceleration * deltaTime);
+            Owner.SteerInAir(input, deltaTime);
             Vector3 facing = input.sqrMagnitude > 0.0001f ? input : Owner.HorizontalVelocity;
             var climber = Owner.CanGrabClimb && !Owner.CurrentInput.SneakHeld ? Owner.Climber : null;
             climber?.BeginContactProbe(input);

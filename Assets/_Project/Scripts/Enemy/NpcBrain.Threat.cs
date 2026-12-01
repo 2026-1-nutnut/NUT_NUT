@@ -12,7 +12,7 @@ public sealed partial class NpcBrain : IThreatSource
     {
         get
         {
-            if (Machine == null || IsSleeping) return ThreatLevel.None;
+            if (Machine == null || IsSleeping || IsAcornStunned) return ThreatLevel.None;
             var current = Machine.Current;
             if (simTime < spottedUntil || current is ChaseState || current is HoldState)
                 return ThreatLevel.Alert;

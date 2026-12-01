@@ -57,6 +57,11 @@ public sealed class NpcAnimatorBridge : MonoBehaviour
     private void Update()
     {
         if (animator == null || brain == null) return;
+        if (brain.IsAcornStunned)
+        {
+            animator.speed = 0f;
+            return;
+        }
         animator.speed = current == "Walk" && walkClipSpeed > 0f
             ? brain.IsPausingForAttention ? 0f : Mathf.Clamp(brain.Speed / walkClipSpeed, 0.5f, 2.3f)
             : 1f;
