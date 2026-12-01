@@ -16,6 +16,7 @@ internal sealed class RaidAcornSling : MonoBehaviour
     private ThirdPersonCamera cameraRig;
     private Camera view;
     private InventoryToggle inventoryToggle;
+    private PlayerInteractor interactor;
     private PlayerInventory inventory;
     private RaidAcornAmmoHud ammoHud;
     private int ammoCount;
@@ -29,6 +30,10 @@ internal sealed class RaidAcornSling : MonoBehaviour
     private float remainingFlight;
     private Vector3 shotPosition;
     private Vector3 shotDirection;
+    private static bool pickupHintShown;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetPickupHint() => pickupHintShown = false;
 
     internal static bool IsAcorn(ItemData item) => item != null && item.id == "acorn";
 
@@ -44,19 +49,28 @@ internal sealed class RaidAcornSling : MonoBehaviour
     private void Start()
     {
         inventoryToggle = FindFirstObjectByType<InventoryToggle>();
+        interactor = GetComponent<PlayerInteractor>();
         started = true;
-        WatchInventory();
+        WatchPlayer();
     }
 
     private void OnEnable()
     {
-        if (started) WatchInventory();
+        if (started) WatchPlayer();
     }
 
-    private void WatchInventory()
+    private void WatchPlayer()
     {
+        if (interactor != null) interactor.OnPickedUp += HandlePickedUp;
         InventoryProvider.OnCurrentChanged += BindInventory;
         BindInventory(InventoryProvider.Current);
+    }
+
+    private void HandlePickedUp(ItemData item)
+    {
+        if (pickupHintShown || !IsAcorn(item) || ammoHud == null) return;
+        pickupHintShown = true;
+        ammoHud.ShowPickupHint();
     }
 
     private void BindInventory(IInventory current)
@@ -150,7 +164,7 @@ internal sealed class RaidAcornSling : MonoBehaviour
 
     private void LateUpdate()
     {
-        ammoHud?.UpdateSafeArea();
+        ammoHud?.Update();
         if (effects == null) return;
         if (shotCamera.IsPlaying && remainingFlight > 0f) Physics.SyncTransforms();
         AdvanceShot(Time.deltaTime);
@@ -272,7 +286,9 @@ internal sealed class RaidAcornSling : MonoBehaviour
 
     private void OnDisable()
     {
+        if (interactor != null) interactor.OnPickedUp -= HandlePickedUp;
         InventoryProvider.OnCurrentChanged -= BindInventory;
+        ammoHud?.HidePickupHint();
         BindInventory(null);
         shotCamera?.Stop();
         StopAiming();
