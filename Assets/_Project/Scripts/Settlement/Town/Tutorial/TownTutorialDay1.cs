@@ -72,10 +72,14 @@ public class TownTutorialDay1 : MonoBehaviour
     [SerializeField, Min(0f)] private float cutFadeSeconds = 0.15f;
     [Tooltip("대화를 시작할 때 카메라가 현재 시점에서 LandlordCamPoint까지 부드럽게 이동하는 시간(초).")]
     [SerializeField, Min(0f)] private float cameraMoveSeconds = 1.2f;
-    [Tooltip("켜면 대화를 시작할 때 다람쥐를 PlayerTalkPoint로 옮기고 청설모 쪽으로 돌린다. 끄면 말을 건 자리에 그대로 둔다.")]
-    [SerializeField] private bool movePlayerIntoTalk;
-    [Tooltip("movePlayerIntoTalk가 켜져 있을 때 다람쥐가 옮겨 가며 도는 시간(초).")]
-    [SerializeField, Min(0f)] private float playerMoveSeconds = 0.7f;
+    [Tooltip("켜면 대화를 시작할 때 다람쥐가 PlayerTalkPoint까지 걸어가서 청설모 쪽으로 돈다. 끄면 말을 건 자리에 그대로 둔다.")]
+    [SerializeField] private bool movePlayerIntoTalk = true;
+    [Tooltip("대화 위치까지 걸어가는 속도(m/s). 걷기 애니메이션 발걸음에 맞춰 조절한다.")]
+    [SerializeField, Min(0.1f)] private float playerWalkSpeed = 3f;
+    [Tooltip("도착한 뒤 청설모 쪽으로 도는 시간(초).")]
+    [SerializeField, Min(0f)] private float playerTurnSeconds = 0.3f;
+    [Tooltip("다람쥐 모델의 Animator(파라미터 IsMoving). 비어 있으면 player 아래에서 찾는다.")]
+    [SerializeField] private Animator playerAnimator;
 
     [Header("조명·UI")]
     [Tooltip("비어 있으면 씬에서 찾는다.")]
@@ -101,6 +105,8 @@ public class TownTutorialDay1 : MonoBehaviour
     private bool cameraFixed;
     private bool skipRequested;
     private bool talkFinished;
+    private static readonly int IsMovingHash = Animator.StringToHash("IsMoving");
+    private bool forceWalkAnimation;
     private float cameraBlend = 1f;
     private Vector3 cameraFromPosition;
     private Quaternion cameraFromRotation = Quaternion.identity;
@@ -370,29 +376,61 @@ public class TownTutorialDay1 : MonoBehaviour
             Debug.LogWarning("[TownTutorialDay1] player 또는 Tutorial_PlayerTalkPoint가 연결되지 않았습니다.", this);
         }
 
-        Vector3 playerFrom = movePlayer ? player.transform.position : Vector3.zero;
-        Quaternion playerFromRotation = movePlayer ? player.transform.rotation : Quaternion.identity;
-        Vector3 playerTo = movePlayer ? playerTalkPoint.position + Vector3.up * standHeight : Vector3.zero;
-        Quaternion playerToRotation = movePlayer ? TalkFacing() : Quaternion.identity;
+        if (!movePlayer)
+        {
+            for (float elapsed = 0f; elapsed < cameraMoveSeconds; elapsed += Time.deltaTime)
+            {
+                cameraBlend = Ease(elapsed, cameraMoveSeconds);
+                yield return null;
+            }
 
-        float duration = movePlayer ? Mathf.Max(cameraMoveSeconds, playerMoveSeconds) : cameraMoveSeconds;
-        for (float elapsed = 0f; elapsed < duration; elapsed += Time.deltaTime)
+            cameraBlend = 1f;
+            yield break;
+        }
+
+        // 다람쥐는 걷기 애니메이션으로 대화 위치까지 걸어간 뒤 청설모 쪽으로 돈다. 카메라는 그동안 같이 움직인다.
+        Vector3 from = player.transform.position;
+        Vector3 to = playerTalkPoint.position + Vector3.up * standHeight;
+        Quaternion startRotation = player.transform.rotation;
+        Quaternion faceLandlord = TalkFacing();
+        Vector3 flat = to - from;
+        flat.y = 0f;
+        float distance = flat.magnitude;
+        Quaternion walkRotation = distance > 0.01f ? Quaternion.LookRotation(flat / distance, Vector3.up) : startRotation;
+        float walkSeconds = distance / Mathf.Max(0.1f, playerWalkSpeed);
+        float total = Mathf.Max(cameraMoveSeconds, walkSeconds + playerTurnSeconds);
+
+        if (playerAnimator == null)
+        {
+            playerAnimator = player.GetComponentInChildren<Animator>();
+        }
+
+        for (float elapsed = 0f; elapsed < total; elapsed += Time.deltaTime)
         {
             cameraBlend = Ease(elapsed, cameraMoveSeconds);
-            if (movePlayer)
+
+            if (elapsed < walkSeconds)
             {
-                float t = Ease(elapsed, playerMoveSeconds);
-                player.Teleport(Vector3.Lerp(playerFrom, playerTo, t), Quaternion.Slerp(playerFromRotation, playerToRotation, t));
+                // 걷는 동안: 진행 방향으로 몸을 빠르게 돌리며 일정한 속도로 이동.
+                forceWalkAnimation = true;
+                float t = elapsed / walkSeconds;
+                Quaternion facing = Quaternion.Slerp(startRotation, walkRotation, Mathf.Clamp01(elapsed / 0.15f));
+                player.Teleport(Vector3.Lerp(from, to, t), facing);
+            }
+            else
+            {
+                // 도착 뒤: 멈춰 서서 청설모 쪽으로 돈다.
+                forceWalkAnimation = false;
+                float t = Ease(elapsed - walkSeconds, playerTurnSeconds);
+                player.Teleport(to, Quaternion.Slerp(walkRotation, faceLandlord, t));
             }
 
             yield return null;
         }
 
+        forceWalkAnimation = false;
         cameraBlend = 1f;
-        if (movePlayer)
-        {
-            player.Teleport(playerTo, playerToRotation);
-        }
+        player.Teleport(to, faceLandlord);
     }
 
     private static float Ease(float elapsed, float duration)
@@ -419,6 +457,12 @@ public class TownTutorialDay1 : MonoBehaviour
 
     private void LateUpdate()
     {
+        // 순간 이동으로 옮기면 속도가 0이라 TownPlayerControllerLink_TEMP가 IsMoving을 끈다. 걷는 동안은 그 뒤에 다시 켠다.
+        if (forceWalkAnimation && playerAnimator != null)
+        {
+            playerAnimator.SetBool(IsMovingHash, true);
+        }
+
         if (cameraFixed)
         {
             ApplyFixedCamera();
@@ -506,6 +550,7 @@ public class TownTutorialDay1 : MonoBehaviour
         }
 
         SetMarkVisible(false);
+        forceWalkAnimation = false;
         if (box != null)
         {
             box.HideAll();
