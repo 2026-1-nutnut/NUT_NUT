@@ -10,6 +10,7 @@ using UnityEngine.Rendering;
 public sealed class SettlementGroundCover : MonoBehaviour
 {
     [SerializeField] private Mesh[] meshes;
+    [SerializeField] private Mesh[] distantMeshes;
     [SerializeField] private Material[] materials;
     [SerializeField] private TextAsset placementData;
 
@@ -27,6 +28,7 @@ public sealed class SettlementGroundCover : MonoBehaviour
     private sealed class Batch
     {
         public Mesh Mesh;
+        public Mesh DistantMesh;
         public Material Material;
         public Matrix4x4[] Local;
         public Matrix4x4[] World;
@@ -86,15 +88,16 @@ public sealed class SettlementGroundCover : MonoBehaviour
         foreach (Batch batch in batches)
         {
             bool instanced = gpuInstancing && batch.Material.enableInstancing;
-            float distance = instanced ? CoverDistance : FallbackDistance;
-            if (instanced && targetCamera.cameraType == CameraType.SceneView)
+            bool meadow = batch.DistantMesh != null;
+            float distance = meadow ? (instanced ? 48f : 12f) : (instanced ? CoverDistance : FallbackDistance);
+            if (!meadow && instanced && targetCamera.cameraType == CameraType.SceneView)
                 distance = float.PositiveInfinity;
             else if (targetCamera.orthographic)
                 distance += targetCamera.orthographicSize;
 
             // Include casters just outside the view. The extra meter accounts for
             // receivers downhill from a clump. Cap grazing-angle projections.
-            Vector3 shadow = sunlight * Mathf.Min(12f, (batch.TallestInstance + 1f) / Mathf.Max(0.15f, Mathf.Abs(sunlight.y)));
+            Vector3 shadow = meadow ? Vector3.zero : sunlight * Mathf.Min(12f, (batch.TallestInstance + 1f) / Mathf.Max(0.15f, Mathf.Abs(sunlight.y)));
             float distanceSquared = distance * distance;
             if (!Visible(batch.WorldBounds, shadow, eye, distanceSquared))
                 continue;
@@ -104,13 +107,15 @@ public sealed class SettlementGroundCover : MonoBehaviour
                 camera = targetCamera,
                 layer = gameObject.layer,
                 worldBounds = batch.WorldBounds,
-                shadowCastingMode = ShadowCastingMode.On,
+                shadowCastingMode = meadow ? ShadowCastingMode.Off : ShadowCastingMode.On,
                 receiveShadows = true,
                 motionVectorMode = MotionVectorGenerationMode.Camera
             };
+            Mesh mesh = meadow && (!instanced || batch.WorldBounds.SqrDistance(eye) > 13f * 13f)
+                ? batch.DistantMesh : batch.Mesh;
             if (instanced)
             {
-                Graphics.RenderMeshInstanced(parameters, batch.Mesh, 0, batch.World);
+                Graphics.RenderMeshInstanced(parameters, mesh, 0, batch.World);
             }
             else
             {
@@ -119,7 +124,7 @@ public sealed class SettlementGroundCover : MonoBehaviour
                     if (!Visible(batch.InstanceBounds[i], shadow, eye, distanceSquared))
                         continue;
                     parameters.worldBounds = batch.InstanceBounds[i];
-                    Graphics.RenderMesh(parameters, batch.Mesh, 0, batch.World[i]);
+                    Graphics.RenderMesh(parameters, mesh, 0, batch.World[i]);
                 }
             }
         }
@@ -180,6 +185,7 @@ public sealed class SettlementGroundCover : MonoBehaviour
                 var batch = new Batch
                 {
                     Mesh = mesh,
+                    DistantMesh = distantMeshes != null && group.Key.mesh < distantMeshes.Length ? distantMeshes[group.Key.mesh] : null,
                     Material = materials[group.Key.material],
                     Local = new Matrix4x4[length],
                     World = new Matrix4x4[length],

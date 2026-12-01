@@ -9,6 +9,7 @@ Shader "NutNut/Settlement/Grass"
         _BladeHeight ("Blade Height (Object Units)", Float) = 0.30
         _WindStrength ("Wind Bend / Height", Range(0, 0.35)) = 0.13
         _WindSpeed ("Wind Speed", Range(0, 5)) = 1.65
+        _FadeEnd ("Meadow fade distance (0 disables)", Float) = 0
     }
 
     SubShader
@@ -27,6 +28,7 @@ Shader "NutNut/Settlement/Grass"
             float _BladeHeight;
             float _WindStrength;
             float _WindSpeed;
+            float _FadeEnd;
         CBUFFER_END
 
         struct BladeVertex
@@ -45,11 +47,21 @@ Shader "NutNut/Settlement/Grass"
             height = saturate((positionOS.y - _BladeBase) / bladeHeight);
             float worldHeight = length(mul((float3x3)GetObjectToWorldMatrix(), float3(0, bladeHeight, 0)));
             float time = _Time.y * _WindSpeed;
-            float wave = 0.73 * sin(dot(positionWS.xz, float2(0.72, 0.36)) - time)
-                       + 0.27 * sin(dot(positionWS.xz, float2(1.49, -0.91)) - time * 1.32);
+            float gust = sin(dot(positionWS.xz, float2(.49,.24)) - time);
+            float wave = .68 * gust + .24 * sin(dot(positionWS.xz, float2(1.28,-.54)) - time * 1.42)
+                       + .08 * sin(positionWS.x * 3.5 + positionWS.z * 2.1 - time * 2.7);
             // Keep the stem fixed at the soil line, including clumps with a buried pivot.
             float bend = saturate((positionOS.y - max(0.0, _BladeBase)) / bladeHeight);
             positionWS.xz += float2(0.86, 0.51) * (worldHeight * _WindStrength * wave * bend * bend);
+            positionWS.y -= .055 * worldHeight * wave * wave * bend * bend;
+            if (_FadeEnd > 0)
+            {
+                // Lower the blades into the matching ground colour before their cell is culled.
+                float3 pivot = TransformObjectToWorld(float3(0, 0, 0));
+                float dist = distance(pivot, GetCameraPositionWS());
+                float fade = smoothstep(_FadeEnd - 9.0, _FadeEnd, dist);
+                positionWS.y -= fade * max(0.0, positionWS.y - pivot.y + .09 * worldHeight);
+            }
             return positionWS;
         }
 
@@ -111,6 +123,8 @@ Shader "NutNut/Settlement/Grass"
                 float hue = frac(dot(origin, float2(0.75488, 0.56984))) * 2.0 - 1.0;
                 output.albedo = lerp(_RootColor.rgb, _TipColor.rgb, smoothstep(0.0, 1.0, height));
                 output.albedo *= 1.0h + half3(0.065h, 0.018h, -0.052h) * hue;
+                half breeze = sin(dot(output.positionWS.xz, float2(.49,.24)) - _Time.y * _WindSpeed);
+                output.albedo *= 1.0h + .10h * height * breeze;
                 // The folded blades have a longitudinal UV and a green vertex-color mask.
                 output.leafSurface = float3(input.bladeUV, saturate(input.color.g - input.color.r));
                 output.fogFactor = ComputeFogFactor(output.positionCS.z);
