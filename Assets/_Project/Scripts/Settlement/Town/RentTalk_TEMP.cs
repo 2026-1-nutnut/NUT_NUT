@@ -25,6 +25,7 @@ public class RentTalk_TEMP : MonoBehaviour
     [Tooltip("켜면 밤(GameManager 단계 EveningSort)에만 대사를 띄운다. 낮에는 아무것도 하지 않는다.")]
     [SerializeField] private bool onlyAtNight;
 
+    [SerializeField] private string speakerName;
     private TownInteractable interactable;
     private GameObject canvasObject;
     private Text bodyText;
@@ -176,6 +177,13 @@ public class RentTalk_TEMP : MonoBehaviour
         scaler.referenceResolution = new Vector2(1920f, 1080f);
         scaler.matchWidthOrHeight = 0.5f;
 
+        if (!string.IsNullOrEmpty(speakerName))
+        {
+            BuildSpeakerBubble();
+            canvasObject.SetActive(false);
+            return;
+        }
+
         // 바깥 흰 테두리 → 안쪽 검정 박스.
         RectTransform frame = CreateImage("Frame", canvasObject.transform, Color.white);
         frame.anchorMin = new Vector2(0f, 0f);
@@ -203,6 +211,48 @@ public class RentTalk_TEMP : MonoBehaviour
         markRect.anchoredPosition = new Vector2(-28f, 18f);
 
         canvasObject.SetActive(false);
+    }
+
+    private void BuildSpeakerBubble()
+    {
+        // Match ShopStyles.uss (#speech, #line and .speaker) at the town dialogue anchor.
+        var style = GamePanelStyle.Current;
+        font = style.Body;
+        var bubble = CreateImage("Speech", canvasObject.transform, GamePanelStyle.Cream);
+        bubble.anchorMin = new Vector2(0.2f, 0f);
+        bubble.anchorMax = new Vector2(0.8f, 0f);
+        bubble.pivot = new Vector2(0.5f, 0f);
+        bubble.anchoredPosition = new Vector2(0f, 50f);
+        bubble.sizeDelta = new Vector2(0f, 172f);
+        var surface = bubble.GetComponent<Image>();
+        style.Paint(surface, GamePanelStyle.Cream);
+        surface.pixelsPerUnitMultiplier = 24f / 56f;
+
+        bodyText = CreateText("Text", bubble, 24, TextAnchor.MiddleCenter);
+        bodyText.color = GamePanelStyle.Ink;
+        bodyText.horizontalOverflow = HorizontalWrapMode.Wrap;
+        Stretch(bodyText.rectTransform, 22f);
+
+        Color badgeColor = new Color32(119, 81, 61, 255);
+        var badge = CreateImage("Speaker", bubble, badgeColor);
+        var badgeImage = badge.GetComponent<Image>();
+        style.Paint(badgeImage, badgeColor);
+        badgeImage.pixelsPerUnitMultiplier = 24f / 28f;
+        badge.anchorMin = badge.anchorMax = Vector2.up;
+        badge.sizeDelta = new Vector2(134f, 46f);
+        badge.anchoredPosition = new Vector2(49f, -19f);
+        badge.localRotation = Quaternion.Euler(0f, 0f, 9.74f);
+        var name = CreateText("Name", badge, 28, TextAnchor.MiddleCenter);
+        name.text = speakerName;
+        Stretch(name.rectTransform, 0f);
+
+        nextMark = CreateText("Next", bubble, 16, TextAnchor.MiddleCenter);
+        nextMark.text = "▼";
+        nextMark.color = badgeColor;
+        var mark = nextMark.rectTransform;
+        mark.anchorMin = mark.anchorMax = new Vector2(1f, 0f);
+        mark.sizeDelta = new Vector2(26f, 24f);
+        mark.anchoredPosition = new Vector2(-39f, 26f);
     }
 
     private static RectTransform CreateImage(string name, Transform parent, Color color)

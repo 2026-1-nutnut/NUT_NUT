@@ -179,6 +179,7 @@ public sealed class GrabFeedback : MonoBehaviour
     private void Slow(float scale, float duration)
     {
         if (duration <= 0f || Time.timeScale <= 0f) return; // paused (settings) or already stopped: leave it
+        RaidAcornShotCamera.Interrupt();
         if (appliedTimeScale < 0f) restoreTimeScale = Time.timeScale;
         appliedTimeScale = Mathf.Min(scale, appliedTimeScale < 0f ? 1f : appliedTimeScale);
         Time.timeScale = appliedTimeScale;
@@ -204,7 +205,7 @@ public sealed class GrabFeedback : MonoBehaviour
         UpdateFlash();
         float shake = CurrentShake();
         var camera = Camera.main;
-        if (shake > 0f && camera != null)
+        if (shake > 0f && camera != null && !RaidAcornShotCamera.IsActive)
         {
             float t = Time.unscaledTime * 55f;
             var offset = new Vector3(Mathf.PerlinNoise(t, 0.3f) - 0.5f, Mathf.PerlinNoise(0.7f, t) - 0.5f, 0f) * 2f * shake;

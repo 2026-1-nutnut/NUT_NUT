@@ -86,7 +86,7 @@ public sealed class PlayerNoiseEmitter : MonoBehaviour
     internal void EmitJump()
     {
         if (isActiveAndEnabled)
-            NoiseBus.Emit(transform.position, jumpLoudness, 1f, gameObject, "Jump");
+            NoiseBus.Emit(transform.position, jumpLoudness * CarriedWeightEffects.Noise, 1f, gameObject, "Jump");
     }
 
     internal void ResetClimbNoise() => distanceToClimbNoise = 0f;

@@ -14,15 +14,12 @@ public static class ShopSceneSetup_TEMP
     private const string SceneName = "03_Settlement";
     private const string ShopDataFolder = "Assets/_Project/Data/Shop";
     private const string ItemsFolder = "Assets/_Project/Data/Items";
-    private const string FontPath = "Assets/_Project/Prefabs/UI/Art/Fonts/Jua-Regular.ttf";
     private const string InventoryPanelPath = "Assets/_Project/Art/UI/Yoonju/Inventory/InventoryPanel.prefab";
     private const string EventSystemPath = "Assets/_Project/Prefabs/Common/EventSystem.prefab";
 
     // 총명님 타입은 컴파일 의존 없이 이름으로만 찾는다(상점 코드는 IInventory만 사용).
     private const string PlayerInventoryTypeName = "PlayerInventory, Assembly-CSharp";
     private const string InventoryUiTypeName = "InventoryUI, Assembly-CSharp";
-
-    private static Font font;
 
     [MenuItem("NutNut/Town/Setup Shop (TEMP)")]
     public static void Setup()
@@ -34,7 +31,6 @@ public static class ShopSceneSetup_TEMP
             return;
         }
 
-        font = AssetDatabase.LoadAssetAtPath<Font>(FontPath);
         SetupData(out ShopDialogueSet dialogue, out ItemData[] sampleItems);
         SetupScene(dialogue, sampleItems);
         EditorSceneManager.MarkSceneDirty(scene);
@@ -80,7 +76,7 @@ public static class ShopSceneSetup_TEMP
             dialogue.itemOverrides = new ItemLineOverride[0];
             dialogue.situations = new[]
             {
-                Lines(ShopSituation.Opening),
+                Lines(ShopSituation.Opening, "좋은 물건 들어왔어! 한번 구경해봐아~"),
                 Lines(ShopSituation.SellNormal, "잘 받았어", "다른 건 없어?"),
                 Lines(ShopSituation.SellMid, "그래 이런 물건을 들고 오라고"),
                 Lines(ShopSituation.SellHigh, "이건 좀 희귀한건데.."),
@@ -218,6 +214,8 @@ public static class ShopSceneSetup_TEMP
         controllerSo.FindProperty("view").objectReferenceValue = view;
         GameObject shopPoint = GameObject.Find("InteractPoint_Shop");
         controllerSo.FindProperty("shopPoint").objectReferenceValue = shopPoint != null ? shopPoint.GetComponent<TownInteractable>() : null;
+        GameObject beaver = GameObject.Find("Beaver_Shopkeeper");
+        controllerSo.FindProperty("shopkeeper").objectReferenceValue = beaver != null ? beaver.GetComponent<CapsuleCollider>() : null;
         controllerSo.ApplyModifiedPropertiesWithoutUndo();
     }
 
@@ -296,146 +294,6 @@ public static class ShopSceneSetup_TEMP
         }
 
         GameObject canvasObject = CreateCanvas("ShopCanvas_TEMP", 10);
-        var canvasRect = (RectTransform)canvasObject.transform;
-        var view = canvasObject.AddComponent<ShopView_TEMP>();
-
-        // 화면 전체 반투명 배경.
-        RectTransform panel = Box("ShopPanel_TEMP", canvasRect, Vector2.zero, Vector2.zero, new Color(0.08f, 0.07f, 0.06f, 0.88f));
-        Stretch(panel);
-
-        // 왼쪽: 두더지(나중에 스프라이트로 교체할 별도 Image)와 말풍선.
-        RectTransform mole = Box("Mole_TEMP", panel, new Vector2(-660f, -140f), new Vector2(300f, 300f), new Color(0.45f, 0.32f, 0.22f));
-        Label("MoleName_TEMP", panel, "두더지", new Vector2(-660f, -330f), new Vector2(300f, 60f), 40, TextAnchor.MiddleCenter, Color.white);
-        RectTransform bubble = Box("SpeechBubble_TEMP", panel, new Vector2(-660f, 170f), new Vector2(520f, 200f), new Color(0.98f, 0.96f, 0.9f));
-        Text bubbleText = Label("Text", bubble, string.Empty, Vector2.zero, new Vector2(480f, 170f), 34, TextAnchor.MiddleCenter, new Color(0.15f, 0.1f, 0.05f));
-
-        // 오른쪽 영역.
-        RectTransform right = Box("RightArea_TEMP", panel, new Vector2(290f, 0f), new Vector2(1240f, 980f), new Color(0.14f, 0.12f, 0.1f, 0.95f));
-
-        // 좌측 상단 카테고리.
-        Button sellCategory = TextButton("Category_Sell", right, "판매", new Vector2(-545f, 440f), new Vector2(130f, 64f), 34);
-        Button buyCategory = TextButton("Category_Buy", right, "구입", new Vector2(-405f, 440f), new Vector2(130f, 64f), 34);
-        RectTransform buyTabs = Empty("BuyTabs", right, new Vector2(-400f, 370f), new Vector2(420f, 56f));
-        Button gearTab = TextButton("Tab_Gear", buyTabs, "약탈 아이템", new Vector2(-105f, 0f), new Vector2(200f, 52f), 28);
-        Button materialTab = TextButton("Tab_Material", buyTabs, "둥지 강화물품", new Vector2(105f, 0f), new Vector2(200f, 52f), 28);
-
-        // 오른쪽 위 정보.
-        Text acorns = Label("Acorns", right, "도토리 0", new Vector2(230f, 445f), new Vector2(260f, 56f), 32, TextAnchor.MiddleRight, Color.white);
-        Button close = TextButton("CloseButton", right, "닫기", new Vector2(545f, 445f), new Vector2(120f, 60f), 30);
-        Button dayMinus = TextButton("DayMinus_TEMP", right, "Day -", new Vector2(80f, 375f), new Vector2(110f, 50f), 26);
-        Text day = Label("Day", right, "Day 1", new Vector2(200f, 375f), new Vector2(120f, 50f), 30, TextAnchor.MiddleCenter, Color.white);
-        Button dayPlus = TextButton("DayPlus_TEMP", right, "Day +", new Vector2(320f, 375f), new Vector2(110f, 50f), 26);
-        Text trend = Label("Trend", right, "오늘 시세", new Vector2(495f, 375f), new Vector2(220f, 50f), 28, TextAnchor.MiddleLeft, Color.white);
-
-        // 목록(스크롤).
-        RectTransform scrollRect = Box("List", right, new Vector2(0f, -10f), new Vector2(1180f, 680f), new Color(0f, 0f, 0f, 0.25f));
-        var scroll = scrollRect.gameObject.AddComponent<ScrollRect>();
-        RectTransform viewport = Box("Viewport", scrollRect, Vector2.zero, Vector2.zero, new Color(1f, 1f, 1f, 0.01f));
-        Stretch(viewport);
-        viewport.gameObject.AddComponent<RectMask2D>();
-        RectTransform content = Empty("Content", viewport, Vector2.zero, Vector2.zero);
-        content.anchorMin = new Vector2(0f, 1f);
-        content.anchorMax = new Vector2(1f, 1f);
-        content.pivot = new Vector2(0.5f, 1f);
-        content.anchoredPosition = Vector2.zero;
-        content.sizeDelta = new Vector2(0f, 0f);
-        scroll.viewport = viewport;
-        scroll.content = content;
-        scroll.horizontal = false;
-        scroll.movementType = ScrollRect.MovementType.Clamped;
-        scroll.scrollSensitivity = 30f;
-
-        // 아래쪽: 선택 정보와 [판매].
-        RectTransform footer = Empty("SellFooter", right, new Vector2(0f, -420f), new Vector2(1180f, 80f));
-        Text selection = Label("Selection", footer, string.Empty, new Vector2(-200f, 0f), new Vector2(760f, 70f), 30, TextAnchor.MiddleLeft, Color.white);
-        Button sell = TextButton("SellButton", footer, "판매", new Vector2(480f, 0f), new Vector2(200f, 70f), 34);
-
-        // 시스템 메시지(가방 가득 전용): 가로 중앙, 아래에서 약 25% 지점. 패널 밖에 둔다.
-        RectTransform toast = Box("Toast_TEMP", canvasRect, Vector2.zero, new Vector2(760f, 100f), new Color(0.1f, 0.05f, 0.05f, 0.9f));
-        toast.anchorMin = toast.anchorMax = new Vector2(0.5f, 0.25f);
-        toast.anchoredPosition = Vector2.zero;
-        Text toastText = Label("Text", toast, "가방이 가득 찼습니다!", Vector2.zero, new Vector2(740f, 90f), 40, TextAnchor.MiddleCenter, Color.white);
-
-        var so = new SerializedObject(view);
-        so.FindProperty("panelRoot").objectReferenceValue = panel.gameObject;
-        so.FindProperty("dialogueBubble").objectReferenceValue = bubble.gameObject;
-        so.FindProperty("dialogueText").objectReferenceValue = bubbleText;
-        so.FindProperty("acornText").objectReferenceValue = acorns;
-        so.FindProperty("dayText").objectReferenceValue = day;
-        so.FindProperty("trendText").objectReferenceValue = trend;
-        so.FindProperty("dayMinusButton").objectReferenceValue = dayMinus;
-        so.FindProperty("dayPlusButton").objectReferenceValue = dayPlus;
-        so.FindProperty("closeButton").objectReferenceValue = close;
-        so.FindProperty("sellCategoryButton").objectReferenceValue = sellCategory;
-        so.FindProperty("buyCategoryButton").objectReferenceValue = buyCategory;
-        so.FindProperty("buyTabRoot").objectReferenceValue = buyTabs.gameObject;
-        so.FindProperty("gearTabButton").objectReferenceValue = gearTab;
-        so.FindProperty("materialTabButton").objectReferenceValue = materialTab;
-        so.FindProperty("listContent").objectReferenceValue = content;
-        so.FindProperty("listScroll").objectReferenceValue = scroll;
-        so.FindProperty("sellFooter").objectReferenceValue = footer.gameObject;
-        so.FindProperty("selectionText").objectReferenceValue = selection;
-        so.FindProperty("sellButton").objectReferenceValue = sell;
-        so.FindProperty("toastRoot").objectReferenceValue = toast.gameObject;
-        so.FindProperty("toastText").objectReferenceValue = toastText;
-        so.FindProperty("font").objectReferenceValue = font;
-        so.ApplyModifiedPropertiesWithoutUndo();
-
-        bubble.gameObject.SetActive(false);
-        toast.gameObject.SetActive(false);
-        panel.gameObject.SetActive(false);
-        _ = mole;
-        return view;
-    }
-
-    private static RectTransform Empty(string objectName, Transform parent, Vector2 position, Vector2 size)
-    {
-        var go = new GameObject(objectName, typeof(RectTransform));
-        go.layer = LayerMask.NameToLayer("UI");
-        var rect = (RectTransform)go.transform;
-        rect.SetParent(parent, false);
-        rect.anchoredPosition = position;
-        rect.sizeDelta = size;
-        return rect;
-    }
-
-    private static RectTransform Box(string objectName, Transform parent, Vector2 position, Vector2 size, Color color)
-    {
-        RectTransform rect = Empty(objectName, parent, position, size);
-        rect.gameObject.AddComponent<Image>().color = color;
-        return rect;
-    }
-
-    private static void Stretch(RectTransform rect)
-    {
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.one;
-        rect.offsetMin = Vector2.zero;
-        rect.offsetMax = Vector2.zero;
-    }
-
-    private static Text Label(string objectName, Transform parent, string text, Vector2 position, Vector2 size, int fontSize, TextAnchor anchor, Color color)
-    {
-        RectTransform rect = Empty(objectName, parent, position, size);
-        var label = rect.gameObject.AddComponent<Text>();
-        label.font = font;
-        label.text = text;
-        label.fontSize = fontSize;
-        label.alignment = anchor;
-        label.color = color;
-        label.raycastTarget = false;
-        label.horizontalOverflow = HorizontalWrapMode.Wrap;
-        label.verticalOverflow = VerticalWrapMode.Overflow;
-        return label;
-    }
-
-    private static Button TextButton(string objectName, Transform parent, string text, Vector2 position, Vector2 size, int fontSize)
-    {
-        RectTransform rect = Box(objectName, parent, position, size, new Color(0.35f, 0.3f, 0.25f));
-        var button = rect.gameObject.AddComponent<Button>();
-        button.targetGraphic = rect.GetComponent<Image>();
-        Text label = Label("Text", rect, text, Vector2.zero, size, fontSize, TextAnchor.MiddleCenter, Color.white);
-        Stretch((RectTransform)label.transform);
-        return button;
+        return canvasObject.AddComponent<ShopView_TEMP>();
     }
 }

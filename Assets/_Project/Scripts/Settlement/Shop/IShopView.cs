@@ -26,7 +26,7 @@ public struct ShopRowData
     public string stockText;    // 구입 행: 남은 수량 n / 품절, 판매 행: 판매 불가
     public bool dimmed;         // 회색 표시(판매 불가)
     public bool soldOut;        // 구입 행 품절
-    public bool isBuyRow;       // 구입 행: 마우스를 올리면 커지고 행 좌클릭으로 1개 구매한다
+    public bool isBuyRow;       // 구입 상품: 선택한 후 구매 버튼으로 한 개 구매한다
     public Sprite icon;         // 없으면 뷰가 임시 색 사각형을 쓴다
 }
 
@@ -49,9 +49,9 @@ public interface IShopView
 
     event Action<ShopCategory> CategorySelected;
     event Action<ShopTab> BuyTabSelected;
-    event Action<int> RowClicked;       // 행 선택(판매)
+    event Action<int> RowClicked;       // 구입·판매 상품 선택
     event Action SellClicked;           // [판매]
-    event Action<int> BuyClicked;       // 구입 행 좌클릭(1개 구매)
+    event Action<int> BuyClicked;       // 선택한 상품 1개 구매 확정
     event Action<int> DayDeltaClicked;  // TEMP Day -/+ (−1 / +1)
     event Action CloseClicked;          // [닫기]
 }

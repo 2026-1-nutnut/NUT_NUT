@@ -32,10 +32,13 @@ public sealed class DogBrain : MonoBehaviour, IThreatSource
     private DogPose pose;
     private AudioSource barkSource;
     private Behavior behavior;
+    private float acornStunRemaining;
+    internal bool IsAcornStunned => acornStunRemaining > 0f;
+    internal Collider AcornHitbox { get; private set; }
 
     // ThreatHud: "?" while it is making up its mind (fills over noticeTime), "!" while barking.
     public bool ThreatActive => isActiveAndEnabled;
-    public ThreatLevel ThreatLevel => behavior switch
+    public ThreatLevel ThreatLevel => IsAcornStunned ? ThreatLevel.None : behavior switch
     {
         Behavior.Bark => ThreatLevel.Alert,
         Behavior.Notice => ThreatLevel.Curious,
@@ -55,6 +58,17 @@ public sealed class DogBrain : MonoBehaviour, IThreatSource
         if (player != null) playerBody = player.GetComponent<CharacterController>();
         path = new NavMeshPath();
         idleDirection = transform.forward;
+        if (gameObject.scene.name == GameManager.DefaultRaidSceneName)
+        {
+            // The dog has no solid collider; only acorn queries use this body volume.
+            var hitbox = gameObject.AddComponent<CapsuleCollider>();
+            hitbox.isTrigger = true;
+            hitbox.direction = 2;
+            hitbox.center = new Vector3(0f, 0.35f, 0.03f);
+            hitbox.radius = 0.24f;
+            hitbox.height = 0.9f;
+            AcornHitbox = hitbox;
+        }
 
         floorHeight = transform.position.y;
         if (TryGround(transform.position, out Vector3 floor))
@@ -68,6 +82,14 @@ public sealed class DogBrain : MonoBehaviour, IThreatSource
 
     private void Update()
     {
+        if (IsAcornStunned)
+        {
+            float elapsed = Mathf.Min(Time.deltaTime, acornStunRemaining);
+            acornStunRemaining -= elapsed;
+            until += elapsed;
+            if (!IsAcornStunned) SetBehavior(behavior);
+            return;
+        }
         var house = HouseNavigation.Current;
         if (house == null || !house.IsBuilt || Time.deltaTime <= 0f) return;
         float now = Time.time;
@@ -109,6 +131,15 @@ public sealed class DogBrain : MonoBehaviour, IThreatSource
             Face(transform.position + idleDirection);
             if (now >= until) PlanNextSpot(house, now);
         }
+    }
+
+    internal bool TryStunWithAcorn(float duration)
+    {
+        if (!isActiveAndEnabled || pose == null) return false;
+        acornStunRemaining = Mathf.Max(acornStunRemaining, duration);
+        pose.SetPose(false, false, false);
+        barkSource.Stop();
+        return true;
     }
 
     private void SetBehavior(Behavior next)

@@ -9,11 +9,6 @@ using UnityEngine.UI;
 public sealed class TitleMenu_TEMP : MonoBehaviour
 {
     private const float MusicFadeSeconds = 1.5f;
-    private static readonly Color Forest = new Color32(14, 37, 29, 255);
-    private static readonly Color Cream = new Color32(255, 246, 220, 255);
-    private static readonly Color Ink = new Color32(19, 33, 23, 255);
-    private static readonly Color Brass = new Color32(240, 192, 108, 255);
-
     [SerializeField] private bool sandboxPreview;
     [SerializeField] private Sprite titleImage;
     [SerializeField] private AudioClip titleBgm;
@@ -34,13 +29,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
     private AudioSource menuSounds;
     private AudioClip generatedMusic;
     private AudioClip selectSound;
-    private AudioClip woodBoardSound;
-    private Coroutine buttonEntrance;
-    private bool buttonsEntering;
-    private Vector2[] buttonPositions;
     private Font font;
-    private Sprite roundedButton;
-    private Sprite backdropGradient;
     private bool ownsFont;
     private bool focusPending;
     private float previousTimeScale;
@@ -64,7 +53,6 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
 
     private void OnDisable()
     {
-        StopButtonEntrance();
         if (transitionRoutine != null)
         {
             StopCoroutine(transitionRoutine);
@@ -87,8 +75,6 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         if (menuSounds != null) Destroy(menuSounds);
         if (generatedMusic != null) Destroy(generatedMusic);
         if (selectSound != null) Destroy(selectSound);
-        ReleaseSprite(roundedButton);
-        ReleaseSprite(backdropGradient);
         if (ownsFont && font != null) Destroy(font);
     }
 
@@ -103,7 +89,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
     {
         if (!canvasRoot.activeSelf) return;
         SyncModalInput();
-        if (!focusPending || buttonsEntering || TitleScreenFade.IsActive || SettingsController.IsOpen || EventSystem.current == null) return;
+        if (!focusPending || TitleScreenFade.IsActive || SettingsController.IsOpen || EventSystem.current == null) return;
 
         var preferredButton = HasRequestedStart ? settingsButton : startButton;
         EventSystem.current.SetSelectedGameObject(preferredButton.gameObject);
@@ -188,11 +174,11 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
 
     private bool CanUseTitle() =>
         isActiveAndEnabled && canvasRoot != null && canvasRoot.activeInHierarchy &&
-        !buttonsEntering && !TitleScreenFade.IsActive && !SettingsController.IsOpen;
+        !TitleScreenFade.IsActive && !SettingsController.IsOpen;
 
     private void SyncModalInput()
     {
-        bool acceptsInput = !buttonsEntering && !TitleScreenFade.IsActive && !SettingsController.IsOpen;
+        bool acceptsInput = !TitleScreenFade.IsActive && !SettingsController.IsOpen;
         if (menu.interactable == acceptsInput) return;
         menu.interactable = acceptsInput;
         menu.blocksRaycasts = acceptsInput;
@@ -220,14 +206,12 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
             previousSelection = eventSystem != null ? eventSystem.currentSelectedGameObject : null;
             canvasRoot.SetActive(true);
             IsVisible = true;
-            BeginButtonEntrance();
             SyncModalInput();
             focusPending = true;
             PlayMusic();
             return;
         }
 
-        StopButtonEntrance();
         SettingsController.CloseIfOpen();
         if (sandboxPreview) Time.timeScale = previousTimeScale;
         Cursor.lockState = previousCursorLock;
@@ -287,88 +271,6 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         menuSounds.PlayOneShot(selectSound);
     }
 
-    private void BeginButtonEntrance()
-    {
-        StopButtonEntrance();
-        buttonsEntering = true;
-        buttonEntrance = StartCoroutine(AnimateButtonEntrance());
-    }
-
-    private void StopButtonEntrance()
-    {
-        if (buttonEntrance != null) StopCoroutine(buttonEntrance);
-        buttonEntrance = null;
-        buttonsEntering = false;
-        if (buttonPositions == null) return;
-        var buttons = new[] { startButton, settingsButton, quitButton };
-        for (int i = 0; i < buttons.Length; i++)
-        {
-            if (buttons[i] == null) continue;
-            var rect = (RectTransform)buttons[i].transform;
-            rect.anchoredPosition = buttonPositions[i];
-            rect.localRotation = Quaternion.identity;
-        }
-    }
-
-    private IEnumerator AnimateButtonEntrance()
-    {
-        const float fallTime = 0.9f;
-        const float stagger = 0.24f;
-        const float settleTime = 0.75f;
-        var buttons = new[] { startButton, settingsButton, quitButton };
-        var positions = buttonPositions;
-        var landed = new bool[buttons.Length];
-        var canvasRect = (RectTransform)canvasRoot.transform;
-        float dropHeight = Mathf.Max(650f, canvasRect.rect.height * 0.7f + 150f);
-        for (int i = 0; i < buttons.Length; i++)
-        {
-            var rect = (RectTransform)buttons[i].transform;
-            rect.anchoredPosition = positions[i] + Vector2.up * dropHeight;
-            rect.localRotation = Quaternion.identity;
-        }
-
-        woodBoardSound = Resources.Load<AudioClip>("TitleSFX/sfx_titleWoodBoard");
-        float elapsed = 0f;
-        float total = stagger * (buttons.Length - 1) + fallTime + settleTime;
-        while (elapsed < total)
-        {
-            for (int i = 0; i < buttons.Length; i++)
-            {
-                float time = elapsed - i * stagger;
-                var rect = (RectTransform)buttons[i].transform;
-                if (time < 0f) continue;
-                if (time < fallTime)
-                {
-                    float t = time / fallTime;
-                    float remaining = 1f - t;
-                    rect.anchoredPosition = positions[i] + Vector2.up * (dropHeight * remaining * remaining);
-                    continue;
-                }
-                if (!landed[i])
-                {
-                    landed[i] = true;
-                    if (woodBoardSound != null && SoundManager.Instance != null)
-                        SoundManager.Instance.PlaySfx(woodBoardSound);
-                }
-                float settle = Mathf.Clamp01((time - fallTime) / settleTime);
-                float decay = (1f - settle) * (1f - settle);
-                rect.anchoredPosition = positions[i] + Vector2.up * (24f * Mathf.Abs(Mathf.Sin(settle * Mathf.PI * 2f)) * decay);
-                rect.localRotation = Quaternion.Euler(0f, 0f, 13f * Mathf.Sin(settle * Mathf.PI * 4f) * decay);
-            }
-            yield return null;
-            elapsed += Mathf.Min(Time.unscaledDeltaTime, 0.05f) * 1.5f;
-        }
-        for (int i = 0; i < buttons.Length; i++)
-        {
-            var rect = (RectTransform)buttons[i].transform;
-            rect.anchoredPosition = positions[i];
-            rect.localRotation = Quaternion.identity;
-        }
-        buttonEntrance = null;
-        buttonsEntering = false;
-        SyncModalInput();
-    }
-
     private void BuildView()
     {
         canvasRoot = new GameObject("TitleCanvas_TEMP", typeof(RectTransform), typeof(Canvas),
@@ -380,46 +282,36 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         var scaler = canvasRoot.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
-        scaler.referenceResolution = new Vector2(1280f, 800f);
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
 
-        roundedButton = CreateRoundedSprite();
         var backdrop = Rect("Backdrop", canvasRoot.transform, Vector2.zero, Vector2.zero);
         Stretch(backdrop);
-        Fill(backdrop, Forest, true);
-        var titleArtwork = titleImage != null ? titleImage : Resources.Load<Sprite>("NutNutTitleForest");
-        if (titleArtwork != null)
-        {
-            var artwork = Rect("Title Image", backdrop, Vector2.zero, Vector2.zero);
-            Fill(artwork, Color.white).sprite = titleArtwork;
-            var aspect = artwork.gameObject.AddComponent<AspectRatioFitter>();
-            aspect.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
-            aspect.aspectRatio = titleArtwork.rect.width / titleArtwork.rect.height;
-        }
-        var shade = Rect("Menu Shade", backdrop, Vector2.zero, Vector2.zero);
-        Stretch(shade);
-        backdropGradient = CreateShade();
-        Fill(shade, Color.white).sprite = backdropGradient;
+        Fill(backdrop, Color.white, true);
+        // Cover the viewport while retaining the Home frame's background crop at 16:9.
+        var forest = Rect("Title Image", backdrop, Vector2.zero, Vector2.zero);
+        forest.anchorMin = new Vector2(0f, -46f / 1080f);
+        forest.anchorMax = new Vector2(2082f / 1920f, 1f + 46f / 1080f);
+        var forestSprite = titleImage != null ? titleImage : Resources.Load<Sprite>("HomeForest");
+        var forestArt = Rect("Forest", forest, Vector2.zero, Vector2.zero);
+        Fill(forestArt, Color.white).sprite = forestSprite;
+        var fitter = forestArt.gameObject.AddComponent<AspectRatioFitter>();
+        fitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+        fitter.aspectRatio = forestSprite.rect.width / forestSprite.rect.height;
 
-        var panel = Rect("Title Menu", backdrop, new Vector2(500f, 530f), Vector2.zero);
-        panel.anchorMin = panel.anchorMax = new Vector2(0.085f, 0.49f);
-        panel.pivot = new Vector2(0f, 0.5f);
+        var panel = Rect("Title Menu", backdrop, scaler.referenceResolution, Vector2.zero);
         menu = panel.gameObject.AddComponent<CanvasGroup>();
+        // Artwork centres in the 1920 x 1080 Home frame, expressed relative to its centre.
+        var logo = Rect("Game Name", panel, new Vector2(701f, 234f), new Vector2(-448.5f, 197f));
+        Fill(logo, Color.white).sprite = Resources.Load<Sprite>("HomeLogo");
+        var sign = Rect("Wooden Sign", panel, new Vector2(561f, 841f), new Vector2(-505.5f, -408.5f));
+        Fill(sign, Color.white).sprite = Resources.Load<Sprite>("HomeSign");
 
-        var wordmark = Label("Game Name", panel, "NutNut", 102, new Vector2(460f, 154f), new Vector2(-20f, 132f), Cream);
-        wordmark.fontStyle = FontStyle.Bold;
-        wordmark.alignment = TextAnchor.MiddleLeft;
-        var wordmarkShadow = wordmark.gameObject.AddComponent<Shadow>();
-        wordmarkShadow.effectColor = new Color(0.04f, 0.11f, 0.08f, 0.7f);
-        wordmarkShadow.effectDistance = new Vector2(0f, -4f);
-        startButton = BuildButton(panel, "Start Button", "게임 시작", 18f, true);
-        settingsButton = BuildButton(panel, "Settings Button", "환경설정", -58f, false);
-        quitButton = BuildButton(panel, "Quit Button", "종료", -134f, false);
-        buttonPositions = new[]
-        {
-            ((RectTransform)startButton.transform).anchoredPosition,
-            ((RectTransform)settingsButton.transform).anchoredPosition,
-            ((RectTransform)quitButton.transform).anchoredPosition
-        };
+        startButton = BuildButton(panel, "Start Button", "GAME START", new Vector2(-504f, -103f),
+            new Vector2(490f, 78f), 7.81f, 48);
+        settingsButton = BuildButton(panel, "Settings Button", "SETTINGS", new Vector2(-584f, -242f),
+            new Vector2(355f, 76f), -4.77f, 40);
+        quitButton = BuildButton(panel, "Quit Button", "QUIT", new Vector2(-453f, -351f),
+            new Vector2(315f, 70f), 3.1f, 40);
 
         SetNavigation(startButton, quitButton, settingsButton);
         SetNavigation(settingsButton, startButton, quitButton);
@@ -430,73 +322,24 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         canvasRoot.SetActive(false);
     }
 
-    private Button BuildButton(Transform parent, string name, string caption, float y, bool primary)
+    private Button BuildButton(Transform parent, string name, string caption, Vector2 position,
+        Vector2 dimensions, float rotation, int fontSize)
     {
-        var rect = Rect(name, parent, new Vector2(326f, 60f), new Vector2(-87f, y));
-        var image = Fill(rect, Color.white, true);
-        image.sprite = roundedButton;
-        image.type = Image.Type.Sliced;
-        var shadow = rect.gameObject.AddComponent<Shadow>();
-        shadow.effectColor = new Color(0.02f, 0.08f, 0.06f, 0.68f);
-        shadow.effectDistance = new Vector2(0f, -4f);
+        var rect = Rect(name, parent, dimensions, position);
+        rect.localRotation = Quaternion.Euler(0f, 0f, rotation);
+        Fill(rect, Color.clear, true);
+        var label = Label("Label", rect, caption, fontSize, dimensions, Vector2.zero, Color.white);
         var button = rect.gameObject.AddComponent<Button>();
-        button.targetGraphic = image;
+        button.targetGraphic = label;
         var colors = button.colors;
-        colors.normalColor = primary ? Brass : Cream;
-        colors.highlightedColor = new Color32(255, 221, 154, 255);
-        colors.pressedColor = new Color32(214, 161, 79, 255);
-        colors.selectedColor = new Color32(255, 216, 137, 255);
-        colors.disabledColor = new Color32(157, 159, 125, 255);
-        colors.fadeDuration = 0.1f;
+        colors.normalColor = new Color32(127, 85, 69, 255);
+        colors.selectedColor = new Color32(112, 72, 57, 255);
+        colors.highlightedColor = new Color32(92, 56, 43, 255);
+        colors.pressedColor = new Color32(68, 43, 35, 255);
+        colors.disabledColor = new Color32(151, 125, 111, 255);
+        colors.fadeDuration = 0f;
         button.colors = colors;
-        var label = Label("Label", rect, caption, 25, new Vector2(246f, 49f), new Vector2(-16f, 1f), Ink);
-        label.fontStyle = primary ? FontStyle.Bold : FontStyle.Normal;
-        label.alignment = TextAnchor.MiddleLeft;
-        if (primary) Label("Arrow", rect, "›", 36, new Vector2(28f, 48f), new Vector2(125f, 1f), Ink);
         return button;
-    }
-
-    private static Sprite CreateRoundedSprite()
-    {
-        const int size = 40;
-        const float radius = 13f;
-        var pixels = new Color32[size * size];
-        for (int y = 0; y < size; ++y)
-        for (int x = 0; x < size; ++x)
-        {
-            float dx = Mathf.Max(0f, Mathf.Abs(x + .5f - size / 2f) - (size / 2f - radius));
-            float dy = Mathf.Max(0f, Mathf.Abs(y + .5f - size / 2f) - (size / 2f - radius));
-            float coverage = Mathf.Clamp01(radius + .5f - Mathf.Sqrt(dx * dx + dy * dy));
-            pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(255f * coverage));
-        }
-        return CreateSprite(size, size, pixels, Vector4.one * 14f);
-    }
-
-    private static Sprite CreateShade()
-    {
-        var pixels = new Color32[128];
-        for (int x = 0; x < pixels.Length; x++)
-        {
-            float progress = (float)x / (pixels.Length - 1);
-            float opacity = .66f * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.08f, .57f, progress)));
-            pixels[x] = new Color32(13, 28, 22, (byte)Mathf.RoundToInt(255f * opacity));
-        }
-        return CreateSprite(pixels.Length, 1, pixels, Vector4.zero);
-    }
-
-    private static Sprite CreateSprite(int width, int height, Color32[] pixels, Vector4 border)
-    {
-        var texture = new Texture2D(width, height, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-        texture.SetPixels32(pixels);
-        texture.Apply(false, true);
-        return Sprite.Create(texture, new Rect(0, 0, width, height), Vector2.one * .5f, 100f, 0, SpriteMeshType.FullRect, border);
-    }
-
-    private static void ReleaseSprite(Sprite sprite)
-    {
-        if (sprite == null) return;
-        Destroy(sprite.texture);
-        Destroy(sprite);
     }
 
     private static void SetNavigation(Button button, Button above, Button below)
@@ -513,6 +356,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         label.text = caption;
         label.color = color;
         label.alignment = TextAnchor.MiddleCenter;
+        label.alignByGeometry = true;
         label.verticalOverflow = VerticalWrapMode.Overflow;
         label.raycastTarget = false;
         return label;
@@ -520,22 +364,15 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
 
     private Font ResolveFont()
     {
-        if (HasKorean(titleFont)) return titleFont;
-        var style = Resources.Load<PickupFeedbackStyle>("NutNutPickupFeedbackStyle");
-        if (style != null && HasKorean(style.Font)) return style.Font;
-
-        var fallback = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "맑은 고딕", "Noto Sans CJK KR", "Apple SD Gothic Neo" }, 24);
-        if (HasKorean(fallback))
+        if (titleFont != null) return titleFont;
+        foreach (string family in new[] { "Helvetica Rounded Bold", "Arial Rounded MT Bold" })
         {
+            if (Array.IndexOf(Font.GetOSInstalledFontNames(), family) < 0) continue;
             ownsFont = true;
-            return fallback;
+            return Font.CreateDynamicFontFromOSFont(family, 48);
         }
-        if (fallback != null) Destroy(fallback);
-        return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        return GamePanelStyle.Current.Heading;
     }
-
-    private static bool HasKorean(Font candidate) =>
-        candidate != null && candidate.HasCharacter('게') && candidate.HasCharacter('환') && candidate.HasCharacter('종');
 
     private static RectTransform Rect(string name, Transform parent, Vector2 dimensions, Vector2 position)
     {
