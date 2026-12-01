@@ -7,6 +7,7 @@ public sealed class RaidUtilityItemData : ItemData
     public enum UtilityKind { Timer, Firework, HideBox }
 
     public UtilityKind kind;
+    internal string InventoryActionLabel => kind == UtilityKind.HideBox ? "배치" : "사용";
     public WorldItem pickup;
     public GameObject model;
     public Vector3 placementHalfSize = Vector3.one * .2f;

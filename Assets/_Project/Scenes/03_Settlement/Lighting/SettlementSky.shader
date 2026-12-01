@@ -8,8 +8,11 @@
         _Valley ("Below horizon", Color) = (0.58, 0.54, 0.48, 1)
         [HDR] _Sunlight ("Light near the sun", Color) = (1.4, 1.05, 0.64, 1)
         _SunDirection ("Toward sun", Vector) = (0, 0.6, -0.8, 0)
-        [Toggle(_NIGHT_STARS)] _NightStars ("Show the evening stars", Float) = 0
-        [NoScaleOffset] _StarField ("Evening sky • dust, veil, warm stars, all stars", 2D) = "black" {}
+        [Toggle(_NIGHT_STARS)] _NightStars ("Night sky", Float) = 0
+        [NoScaleOffset] _StarField ("Stars (total and warm light)", 2D) = "black" {}
+        [NoScaleOffset] _MilkyWay ("Milky Way (dust and aurora)", 2D) = "black" {}
+        _MilkyWayIntensity ("Milky Way brightness", Range(0, 4)) = 1
+        [NoScaleOffset] _MoonSurface ("Lunar surface", 2D) = "gray" {}
         _StarRadiance ("Starlight", Range(0, 4)) = 1.8
     }
     SubShader
@@ -25,10 +28,14 @@
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             TEXTURE2D(_StarField);
             SAMPLER(sampler_StarField);
+            TEXTURE2D(_MilkyWay);
+            SAMPLER(sampler_MilkyWay);
+            TEXTURE2D(_MoonSurface);
+            SAMPLER(sampler_MoonSurface);
             CBUFFER_START(UnityPerMaterial)
                 half4 _Zenith, _Horizon, _DawnAir, _Valley, _Sunlight;
                 float4 _SunDirection;
-                half _StarRadiance;
+                half _StarRadiance, _MilkyWayIntensity;
             CBUFFER_END
             struct Input { float4 positionOS : POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Sky { float4 positionCS : SV_POSITION; float3 ray : TEXCOORD0; UNITY_VERTEX_OUTPUT_STEREO };
@@ -47,18 +54,17 @@
                 // Equal-area hemisphere. A continuous footprint allows mip filtering through
                 // the zenith and across all six faces of the skybox.
                 float2 uv = 0.5 + 0.485 * d.xz * rsqrt(1.0 + max(0.0, d.y));
-                half4 field = SAMPLE_TEXTURE2D(_StarField, sampler_StarField, uv);
-                half3 haze = field.r * half3(0.032, 0.055, 0.110)
-                           + field.g * half3(0.013, 0.080, 0.062);
-                // B stores only the warm fraction of stellar flux. Both populations retain
-                // their color when small stars are integrated into the coarser mip levels.
-                half3 stars = field.a * half3(0.71, 0.86, 1.12)
-                            + field.b * half3(0.48, 0.05, -0.48);
+                half2 band = SAMPLE_TEXTURE2D(_MilkyWay, sampler_MilkyWay, uv).rg;
+                half3 haze = band.r * half3(0.032, 0.055, 0.110)
+                           + band.g * half3(0.013, 0.080, 0.062);
+                half2 field = SAMPLE_TEXTURE2D(_StarField, sampler_StarField, uv).rg;
+                half3 stars = field.r * half3(0.71, 0.86, 1.12)
+                            + field.g * half3(0.48, 0.05, -0.48);
                 float phase = dot(d, float3(47.1, 83.7, 65.3));
                 float wave = sin(_Time.y * 1.71 + phase) + sin(_Time.y * 1.07 - phase * 2.13);
                 half twinkle = 1.0h + 0.065h * wave;
                 half extinction = smoothstep(-0.008, 0.075, d.y) * lerp(0.34, 1.0, smoothstep(0.025, 0.29, d.y));
-                return extinction * (haze + stars * (_StarRadiance * twinkle));
+                return extinction * (haze * _MilkyWayIntensity + stars * (_StarRadiance * twinkle));
             }
             #endif
             half4 SkyColor(Sky i) : SV_Target
@@ -71,8 +77,24 @@
                 half halo = 0.12h * pow(sun, 12) + 0.13h * pow(sun, 210);
                 half disc = smoothstep(0.99988, 0.99995, sun);
                 #if defined(_NIGHT_STARS)
-                    halo *= 0.43h;
                     air += EveningStarlight(d);
+                    float3 right = normalize(cross(float3(0, 1, 0), toSun) + float3(0.00001, 0, 0));
+                    float3 up = cross(toSun, right);
+                    // Two degrees of angular radius makes the maria legible from the plaza.
+                    float2 face = float2(dot(d, right), dot(d, up)) / 0.03490;
+                    float radius = length(face);
+                    float edge = max(fwidth(radius), 0.001);
+                    float cover = (1.0 - smoothstep(1.0 - edge, 1.0 + edge, radius)) * step(0.0, dot(d, toSun));
+                    float2 uv = face * 0.5 + 0.5;
+                    float2 footprintX = ddx(uv), footprintY = ddy(uv);
+                    air += _Sunlight.rgb * (0.025h * pow(sun, 16) + 0.045h * pow(sun, 190));
+                    if (cover > 0)
+                    {
+                        half surface = SAMPLE_TEXTURE2D_GRAD(_MoonSurface, sampler_MoonSurface,
+                            saturate(uv), footprintX, footprintY).r;
+                        air = lerp(air, surface * half3(1.18h, 1.21h, 1.27h), cover);
+                    }
+                    return half4(air, 1);
                 #else
                     // Near the rising sun, a longer path through the atmosphere warms the
                     // horizon. The other side of the sky still supplies a cool silhouette.

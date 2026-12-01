@@ -136,6 +136,25 @@ public class GameManager : MonoBehaviour
         RequestSceneTransition(DebugItemRoomScenePath);
         return true;
     }
+
+    internal bool TryReturnFromDebugItemRoom()
+    {
+        if (Instance != this || !isActiveAndEnabled || !hasStarted ||
+            SceneManager.GetActiveScene().path != DebugItemRoomScenePath)
+            return false;
+
+        // Direct Play can start the sandbox in a synthetic raid. A round trip
+        // from the village already has the correct morning or evening phase.
+        if (phase == DayPhase.NightRaid)
+        {
+            currentRaidZoneId = null;
+            phase = DayPhase.MorningNest;
+            OnPhaseChanged?.Invoke(phase);
+        }
+
+        RequestSceneTransition(settlementSceneName);
+        return true;
+    }
 #endif
 
     private void Begin(DayPhase initialPhase, string activeSceneName)

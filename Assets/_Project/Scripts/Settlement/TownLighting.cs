@@ -65,6 +65,19 @@ public class TownLighting : MonoBehaviour
     };
 
     private GameManager subscribedManager;
+    private bool isEvening;
+
+    internal void RefreshSky()
+    {
+        var preset = isEvening ? night : day;
+        var sky = preset.skybox ? preset.skybox : fallbackSkybox;
+        if (isEvening && NestInteriorPlacement.HasStarryPainting)
+        {
+            var painted = Resources.Load<Material>("NestStarryNightSky");
+            if (painted != null) sky = painted;
+        }
+        if (sky != null) RenderSettings.skybox = sky;
+    }
 
     private void OnEnable()
     {
@@ -84,6 +97,9 @@ public class TownLighting : MonoBehaviour
         }
 
         Apply(manager.CurrentPhase);
+#if UNITY_EDITOR
+        DebugLightingPreview_TEMP.ApplyReturnPreview(gameObject.scene);
+#endif
     }
 
     private void OnDisable()
@@ -112,7 +128,7 @@ public class TownLighting : MonoBehaviour
         subscribedManager.OnPhaseChanged += Apply;
     }
 
-    private void Apply(DayPhase phase)
+    internal void Apply(DayPhase phase)
     {
         switch (phase)
         {
@@ -127,6 +143,8 @@ public class TownLighting : MonoBehaviour
 
     private void Apply(Preset preset, bool evening)
     {
+        isEvening = evening;
+        RefreshSky();
         if (sun != null)
         {
             sun.color = preset.lightColor;
@@ -137,7 +155,6 @@ public class TownLighting : MonoBehaviour
         RenderSettings.ambientMode = preset.ambientMode;
         if (preset.skybox)
         {
-            RenderSettings.skybox = preset.skybox;
             RenderSettings.ambientSkyColor = preset.ambientColor;
             RenderSettings.ambientEquatorColor = preset.horizonBounce;
             RenderSettings.ambientGroundColor = preset.groundBounce;
@@ -145,7 +162,6 @@ public class TownLighting : MonoBehaviour
         }
         else
         {
-            if (fallbackSkybox) RenderSettings.skybox = fallbackSkybox;
             RenderSettings.ambientLight = preset.ambientColor;
         }
 
