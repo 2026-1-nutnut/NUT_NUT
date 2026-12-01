@@ -29,8 +29,6 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
     private AudioSource menuSounds;
     private AudioClip generatedMusic;
     private AudioClip selectSound;
-    private Font font;
-    private bool ownsFont;
     private bool focusPending;
     private float previousTimeScale;
     private CursorLockMode previousCursorLock;
@@ -51,11 +49,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetVisibility() => IsVisible = false;
 
-    private void Awake()
-    {
-        font = ResolveFont();
-        BuildView();
-    }
+    private void Awake() => BuildView();
 
     private void OnEnable() => SetVisible(!sandboxPreview);
 
@@ -83,7 +77,6 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         if (menuSounds != null) Destroy(menuSounds);
         if (generatedMusic != null) Destroy(generatedMusic);
         if (selectSound != null) Destroy(selectSound);
-        if (ownsFont && font != null) Destroy(font);
         if (squirrelMotion != null) Destroy(squirrelMotion);
         if (silverLettering != null) Destroy(silverLettering);
     }
@@ -387,21 +380,12 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         menu = panel.gameObject.AddComponent<CanvasGroup>();
         // Artwork centres in the 1920 x 1080 Home frame, expressed relative to its centre.
         var logo = Rect("Game Name", panel, new Vector2(701f, 234f), new Vector2(-448.5f, 197f));
-        var wordmark = Resources.Load<Sprite>("HomeLogo");
-        var depth = Rect("Letter Depth", logo, logo.sizeDelta, new Vector2(1.5f, -4f));
-        Fill(depth, new Color32(151, 163, 174, 255)).sprite = wordmark;
-        var shadow = depth.gameObject.AddComponent<Shadow>();
-        shadow.effectColor = new Color32(42, 38, 42, 180);
-        shadow.effectDistance = new Vector2(4f, -6f);
-        var face = Rect("NUTNUT Silver Face", logo, logo.sizeDelta, Vector2.zero);
-        var letters = Fill(face, Color.white);
-        letters.sprite = wordmark;
         if (illustration != null)
         {
             silverLettering = new Material(illustration);
             silverLettering.EnableKeyword("TITLE_LOGO");
-            letters.material = silverLettering;
         }
+        SilverLetters(logo, "NUTNUT Silver Face", Resources.Load<Sprite>("HomeLogo"), logo.sizeDelta, 1f);
         var signArt = Resources.Load<Sprite>("HomeSign");
         woodImpact = Resources.Load<AudioClip>("TitleSFX/sfx_titleWoodBoard");
         var signSize = new Vector2(561f, 841f);
@@ -410,11 +394,11 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
             .AddComponent<TitleSignGraphic>().Configure(signArt, -1);
 
         startButton = BuildButton(panel, "Start Button", "GAME START", new Vector2(-504f, -103f),
-            new Vector2(490f, 78f), 7.81f, 48);
+            new Vector2(490f, 78f), 7.81f, 48, "TitleGameStart");
         settingsButton = BuildButton(panel, "Settings Button", "SETTINGS", new Vector2(-584f, -242f),
-            new Vector2(355f, 76f), -4.77f, 40);
+            new Vector2(355f, 76f), -4.77f, 40, "TitleSettings");
         quitButton = BuildButton(panel, "Quit Button", "QUIT", new Vector2(-453f, -351f),
-            new Vector2(315f, 70f), 3.1f, 40);
+            new Vector2(315f, 70f), 3.1f, 40, "TitleQuit");
 
         var buttons = new[] { startButton, settingsButton, quitButton };
         for (int i = 0; i < buttons.Length; ++i)
@@ -439,23 +423,44 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
     }
 
     private Button BuildButton(Transform parent, string name, string caption, Vector2 position,
-        Vector2 dimensions, float rotation, int fontSize)
+        Vector2 dimensions, float rotation, int fontSize, string letteringResource)
     {
         var rect = Rect(name, parent, dimensions, position);
         rect.localRotation = Quaternion.Euler(0f, 0f, rotation);
         Fill(rect, Color.clear, true);
-        var label = Label("Label", rect, caption, fontSize, dimensions, Vector2.zero, Color.white);
         var button = rect.gameObject.AddComponent<Button>();
-        button.targetGraphic = label;
+        var sprite = Resources.Load<Sprite>(letteringResource);
+        if (sprite != null && titleFont == null)
+        {
+            float height = fontSize + 6f;
+            var size = new Vector2(height * sprite.rect.width / sprite.rect.height, height);
+            button.targetGraphic = SilverLetters(rect, caption, sprite, size, .55f);
+        }
+        else
+        {
+            button.targetGraphic = Label("Label", rect, caption, fontSize, dimensions, Vector2.zero, Color.white);
+        }
         var colors = button.colors;
-        colors.normalColor = new Color32(127, 85, 69, 255);
-        colors.selectedColor = new Color32(112, 72, 57, 255);
-        colors.highlightedColor = new Color32(92, 56, 43, 255);
-        colors.pressedColor = new Color32(68, 43, 35, 255);
-        colors.disabledColor = new Color32(151, 125, 111, 255);
+        colors.normalColor = Color.white;
+        colors.selectedColor = colors.highlightedColor = new Color32(255, 226, 171, 255);
+        colors.pressedColor = new Color32(243, 184, 115, 255);
+        colors.disabledColor = new Color32(180, 173, 164, 255);
         colors.fadeDuration = 0f;
         button.colors = colors;
         return button;
+    }
+
+    private Image SilverLetters(RectTransform parent, string name, Sprite sprite, Vector2 size, float depthScale)
+    {
+        var depth = Rect("Letter Depth", parent, size, new Vector2(1.5f, -4f) * depthScale);
+        Fill(depth, new Color32(151, 163, 174, 255)).sprite = sprite;
+        var shadow = depth.gameObject.AddComponent<Shadow>();
+        shadow.effectColor = new Color32(42, 38, 42, 180);
+        shadow.effectDistance = new Vector2(4f, -6f) * depthScale;
+        var face = Fill(Rect(name, parent, size, Vector2.zero), Color.white);
+        face.sprite = sprite;
+        face.material = silverLettering;
+        return face;
     }
 
     private static void SetNavigation(Button button, Button above, Button below)
@@ -467,7 +472,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
     {
         var rect = Rect(name, parent, dimensions, position);
         var label = rect.gameObject.AddComponent<Text>();
-        label.font = font;
+        label.font = titleFont != null ? titleFont : GamePanelStyle.Current.Heading;
         label.fontSize = size;
         label.text = caption;
         label.color = color;
@@ -476,18 +481,6 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         label.verticalOverflow = VerticalWrapMode.Overflow;
         label.raycastTarget = false;
         return label;
-    }
-
-    private Font ResolveFont()
-    {
-        if (titleFont != null) return titleFont;
-        foreach (string family in new[] { "Helvetica Rounded Bold", "Arial Rounded MT Bold" })
-        {
-            if (Array.IndexOf(Font.GetOSInstalledFontNames(), family) < 0) continue;
-            ownsFont = true;
-            return Font.CreateDynamicFontFromOSFont(family, 48);
-        }
-        return GamePanelStyle.Current.Heading;
     }
 
     private static RectTransform Rect(string name, Transform parent, Vector2 dimensions, Vector2 position)
