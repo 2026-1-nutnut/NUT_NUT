@@ -15,7 +15,7 @@ public static class TownSceneSetup_TEMP
 
     private static readonly string[][] InteractPoints =
     {
-        new[] { "InteractPoint_Shop", "Shop" },
+        new[] { "InteractPoint_Shop", "상점" },
         new[] { "InteractPoint_Nest", "Nest" },
         new[] { "InteractPoint_Rent", "Rent" },
     };
