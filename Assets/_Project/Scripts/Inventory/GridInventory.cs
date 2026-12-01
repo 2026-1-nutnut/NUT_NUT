@@ -27,7 +27,7 @@ public readonly struct InventoryPlacement
         if (worldSizes != null) worldSizes[0] = worldSize;
     }
 
-    private InventoryPlacement(long id, ItemData item, Vector2Int position, Vector2Int size, bool isRotated,
+    internal InventoryPlacement(long id, ItemData item, Vector2Int position, Vector2Int size, bool isRotated,
         int count, int remainingUses, Vector3?[] worldSizes, double readyAt)
     {
         Id = id;
@@ -102,6 +102,23 @@ public sealed class GridInventory : IInventory
     }
 
     public bool CanResizeBag(int width, int height) => CanFitAfterRemoving(null, width, height);
+
+    internal void Restore(int width, int height, int acorns, List<InventoryPlacement> contents,
+        InventoryPlacement? pocket, long nextId)
+    {
+        BagWidth = width;
+        BagHeight = height;
+        Acorns = acorns;
+        placements.Clear();
+        placements.AddRange(contents);
+        items.Clear();
+        foreach (var p in placements)
+            for (int i = 0; i < p.Count; i++) items.Add(p.Item);
+        pouchPlacement = pocket;
+        pouch = pocket?.Item;
+        nextPlacementId = nextId;
+        OnInventoryChanged?.Invoke();
+    }
 
     public bool TryResizeBag(int width, int height)
     {

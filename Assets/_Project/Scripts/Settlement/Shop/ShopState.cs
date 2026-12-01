@@ -15,6 +15,14 @@ public static class ShopState
     // SetDay가 한 번이라도 호출되었는지. false면 SettlementShop의 인스펙터 Day를 그대로 쓴다.
     public static bool HasDay => day > 0;
     public static int Day => day;
+    internal static IReadOnlyDictionary<string, int> Purchases => PurchasedToday;
+
+    internal static void Restore(int savedDay, TownCheckpoint.Counter[] purchases)
+    {
+        day = savedDay;
+        PurchasedToday.Clear();
+        foreach (var entry in purchases) AddPurchasedToday(entry.key, entry.value);
+    }
 
     public static void SetDay(int newDay)
     {

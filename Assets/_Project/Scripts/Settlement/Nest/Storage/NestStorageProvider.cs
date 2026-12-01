@@ -10,6 +10,7 @@ public static class NestStorageProvider
     private static NestStorage current;
 
     public static IStorageContainer Current => Storage;
+    internal static void Restore(NestStorage storage) => current = storage;
 
     private static NestStorage Storage => current ?? (current = new NestStorage(Columns, BaseRows));
 

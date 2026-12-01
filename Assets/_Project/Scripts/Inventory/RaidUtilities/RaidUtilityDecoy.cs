@@ -9,8 +9,8 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
     private const float FireworkLoudness = 26f;
     private const float AlarmLoudness = 22f;
     private const float TravelSpeed = 5.5f;
+    private const float FireworkRadius = .075f;
     private static readonly List<RaidUtilityDecoy> ActiveBursts = new();
-    private const float TravelRadius = .075f;
     private Collider[] overlaps = new Collider[8];
     private RaycastHit[] travelHits = new RaycastHit[16];
     private RaidUtilityItemData data;
@@ -47,7 +47,7 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         if (IsFirework)
         {
             CreateSparks();
-            if (MoveUntilImpact(launchDistance)) Fire();
+            if (MoveFirework(launchDistance)) Fire();
             else if (data.fuse != null) sound.PlayOneShot(data.fuse);
         }
         else if (data.fuse != null)
@@ -67,7 +67,7 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         {
             if (IsFirework)
             {
-                if (MoveUntilImpact(TravelSpeed * Mathf.Min(Time.deltaTime, Delay - previous)))
+                if (MoveFirework(TravelSpeed * Mathf.Min(Time.deltaTime, Delay - previous)))
                 {
                     Fire();
                     return;
@@ -99,18 +99,19 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
     private bool IsObstacle(Collider other) =>
         !other.transform.IsChildOf(transform) && (user == null || !other.transform.IsChildOf(user));
 
-    private bool MoveUntilImpact(float distance)
+    private bool MoveFirework(float distance)
     {
-        // SphereCast does not report colliders that already overlap its origin.
+        // Sweep to the front of the model so its tip reaches the wall before its pivot does.
+        float noseOffset = Mathf.Max(0f, data.placementHalfSize.z - FireworkRadius);
+        Vector3 center = transform.position + Vector3.up * data.placementHalfSize.y;
         int count;
-        while ((count = Physics.OverlapSphereNonAlloc(transform.position, TravelRadius, overlaps,
+        while ((count = Physics.OverlapSphereNonAlloc(center, FireworkRadius, overlaps,
                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) == overlaps.Length)
             System.Array.Resize(ref overlaps, overlaps.Length * 2);
         for (int i = 0; i < count; i++)
             if (IsObstacle(overlaps[i])) return true;
-        if (distance <= 0f) return false;
 
-        while ((count = Physics.SphereCastNonAlloc(transform.position, TravelRadius, direction, travelHits, distance,
+        while ((count = Physics.SphereCastNonAlloc(center, FireworkRadius, direction, travelHits, distance + noseOffset,
                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) == travelHits.Length)
             System.Array.Resize(ref travelHits, travelHits.Length * 2);
         float nearest = float.PositiveInfinity;
@@ -119,8 +120,8 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
             var hit = travelHits[i];
             if (IsObstacle(hit.collider)) nearest = Mathf.Min(nearest, hit.distance);
         }
-        transform.position += direction * Mathf.Min(distance, nearest);
-        return nearest <= distance;
+        transform.position += direction * Mathf.Clamp(nearest - noseOffset, 0f, distance);
+        return nearest < float.PositiveInfinity;
     }
 
     private void Fire()

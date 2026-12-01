@@ -71,6 +71,9 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     private Button closeButton;
     private Button returnToTitleButton;
     private Text actionStatus;
+    private Button googleButton, logoutButton;
+    private Text cloudStatus;
+    private GameSaveSync cloud;
     private readonly List<Vector2Int> resolutions = new List<Vector2Int>();
 
     public event Action<float> MasterVolumeChanged;
@@ -93,6 +96,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     public void Show()
     {
         EnsureBuilt();
+        RefreshCloud();
         overlay.SetActive(true);
         if (EventSystem.current != null)
             EventSystem.current.SetSelectedGameObject(tabs[activeTab].gameObject);
@@ -100,10 +104,26 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
 
     public void Hide()
     {
+        if (overlay != null && overlay.activeSelf && cloud != null) cloud.CancelSignIn();
         if (overlay != null) overlay.SetActive(false);
     }
 
     private void OnDisable() => Hide();
+
+    private void OnDestroy()
+    {
+        if (cloud != null) cloud.Changed -= RefreshCloud;
+    }
+
+    private void RefreshCloud()
+    {
+        if (cloud == null || googleButton == null) return;
+        googleButton.interactable = cloud.CanCancelSignIn || !cloud.Busy;
+        logoutButton.gameObject.SetActive(cloud.AccountSlot);
+        logoutButton.interactable = !cloud.Busy;
+        cloudStatus.text = cloud.CanCancelSignIn ? "Google 버튼을 다시 눌러 로그인 취소" :
+            cloud.Status ?? (cloud.Linked ? "Google Drive 동기화" : "Google로 로그인");
+    }
 
     public void Refresh(float master, float bgm, float sfx, float sensitivity, FullScreenMode mode, Vector2Int resolution)
     {
@@ -215,6 +235,20 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         var title = Label("Title", card, "환경설정", 34, 32, 15, 420, 54);
         title.font = semiboldFont;
         title.color = Paper;
+        cloud = GetComponent<GameSaveSync>();
+        cloudStatus = Label("Cloud save status", card, "", 17, 225, 18, 440, 48, TextAnchor.MiddleRight);
+        cloudStatus.color = Paper;
+        logoutButton = ButtonAt(card, "Sign out", "로그아웃", 676, 22, 85, 40, Tan, Ink, out var logoutLabel);
+        logoutLabel.fontSize = 17;
+        var google = Rect("Google Sign In", card, 772, 20, 46, 46);
+        var icon = google.gameObject.AddComponent<Image>();
+        icon.sprite = Resources.Load<Sprite>("GoogleSignIn");
+        googleButton = google.gameObject.AddComponent<Button>();
+        googleButton.targetGraphic = icon;
+        googleButton.onClick.AddListener(() => cloud?.ConnectOrSync());
+        logoutButton.onClick.AddListener(() => cloud?.Disconnect());
+        if (cloud != null) cloud.Changed += RefreshCloud;
+        RefreshCloud();
 
         string[] tabNames = { "Graphics", "Sound", "Controls", "Exit" };
         string[] tabCaptions = { "그래픽", "사운드", "조작", "타이틀로 돌아가기" };

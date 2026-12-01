@@ -99,9 +99,11 @@ public sealed class RaidUtilityItems : MonoBehaviour
         Quaternion rotation = Quaternion.LookRotation(forward);
         Vector3 origin = new(player.transform.position.x, body.bounds.min.y, player.transform.position.z);
         Vector3 position;
+        float launchDistance = 0f;
         if (item.kind == RaidUtilityItemData.UtilityKind.Firework)
         {
             position = body.bounds.center;
+            launchDistance = body.radius + .15f;
         }
         else if (!TryPlaceNear(origin, forward, rotation, item.placementHalfSize, out position))
         {
@@ -115,7 +117,7 @@ public sealed class RaidUtilityItems : MonoBehaviour
             Destroy(device);
             return Fail("아이템을 사용할 수 없어요.");
         }
-        device.AddComponent<RaidUtilityDecoy>().Initialize(item, forward, player.transform, residents, body.radius + .15f);
+        device.AddComponent<RaidUtilityDecoy>().Initialize(item, forward, player.transform, residents, launchDistance);
 
         useFrame = Time.frameCount;
         if (inventoryToggle != null) inventoryToggle.Close();
