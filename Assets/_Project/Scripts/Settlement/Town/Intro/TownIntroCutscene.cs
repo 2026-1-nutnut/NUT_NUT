@@ -5,7 +5,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 // 게임 시작 인트로 컷신: 검은 화면 → 그림 1장 페이드 인 → 다람쥐 혼잣말(타이핑) → 페이드 아웃 → 마을.
-// - 타이틀에서 시작해 1일차 아침(MorningNest)에 마을이 처음 열릴 때 한 번만 재생한다(같은 실행 중에는 다시 뜨지 않는다).
+// - 1일차 아침에는 현재 세이브에서 아직 읽지 않은 대사부터 재생한다. 완료하거나 건너뛰면 다시 뜨지 않는다.
 // - 이 씬을 에디터에서 바로 Play할 때는 playWhenOpenedDirectly가 켜져 있으면 재생한다.
 // - 재생 중에는 TownInputLock을 잡아 이동·상호작용·카메라를 막고, 끝나거나 꺼질 때 반드시 푼다.
 // - 대화창은 공용 TownDialogueBox를 쓴다(클릭 / Space / 상호작용 키로 진행, Skip 버튼·Esc).
@@ -47,8 +47,13 @@ public class TownIntroCutscene : MonoBehaviour
 
     public bool IsPlaying { get; private set; }
 
-    // 같은 실행 중 한 번만 재생한다.
-    private static bool playedThisRun;
+    internal static bool Completed { get; private set; }
+    internal static int NextLine { get; private set; }
+    internal static void RestoreProgress(bool completed, int nextLine)
+    {
+        Completed = completed;
+        NextLine = nextLine;
+    }
     // Play를 시작한 첫 씬. 이 씬이 그 씬이면 '직접 재생'으로 본다(TownDayFlow와 같은 방식).
     private static int startSceneHandle = -1;
 
@@ -64,7 +69,7 @@ public class TownIntroCutscene : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStaticState()
     {
-        playedThisRun = false;
+        RestoreProgress(false, 0);
         startSceneHandle = -1;
     }
 
@@ -83,7 +88,6 @@ public class TownIntroCutscene : MonoBehaviour
             return;
         }
 
-        playedThisRun = true;
         IsPlaying = true;
         holdsLock = true;
         TownInputLock.Lock();
@@ -95,7 +99,7 @@ public class TownIntroCutscene : MonoBehaviour
 
     private bool ShouldPlay()
     {
-        if (playedThisRun || dialogue == null || dialogue.Lines.Count == 0)
+        if (Completed || dialogue == null || dialogue.Lines.Count == 0)
         {
             return false;
         }
@@ -160,7 +164,7 @@ public class TownIntroCutscene : MonoBehaviour
 
         var lines = dialogue.Lines;
         bool pictureShown = false;
-        for (int i = 0; i < lines.Count; i++)
+        for (int i = NextLine; i < lines.Count; i++)
         {
             // 검은 화면 대사가 끝나면 대화창을 잠시 내리고 그림을 페이드 인한다.
             if (!pictureShown && i >= blackScreenLines)
@@ -171,6 +175,7 @@ public class TownIntroCutscene : MonoBehaviour
 
             IntroDialogueSet.Line line = lines[i];
             yield return box.Say(line.Speaker, line.Text, line.Style == IntroDialogueSet.LineStyle.Notice);
+            NextLine = i + 1;
         }
 
         yield return FinishRoutine();
@@ -215,6 +220,8 @@ public class TownIntroCutscene : MonoBehaviour
 
         IsPlaying = false;
         ReleaseLock();
+        Completed = true;
+        GameSaveSync.Current?.SaveTown();
         TownPlayerTemp.BlockJump(jumpBlockAfterFinish);
         Finished?.Invoke();
     }
