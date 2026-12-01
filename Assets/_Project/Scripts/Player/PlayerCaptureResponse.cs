@@ -31,6 +31,7 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
     private Vector3 priorPosition;
     private Vector3 caughtBodyOffset;
     private int capturesTaken;
+    private RaidHealthHud healthHud;
     private RaidExtraction extraction;
     private bool returningToTown;
 
@@ -73,6 +74,12 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         ragdollShape.enabled = false;
     }
 
+    private void OnEnable()
+    {
+        healthHud ??= new RaidHealthHud(gameObject.scene, startingLives);
+        healthHud.Show(RemainingLives);
+    }
+
     internal bool TryCatch(NpcBrain npc)
     {
         if (!CanBeCaught || npc == null) return false;
@@ -91,6 +98,7 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         character.enabled = false;
         ragdollShape.enabled = false;
         capturesTaken++;
+        healthHud.Show(RemainingLives);
         if (RemainingLives == 0)
         {
             if (extraction == null) extraction = FindFirstObjectByType<RaidExtraction>();
@@ -127,6 +135,7 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
 
     private void LateUpdate()
     {
+        healthHud.UpdateSafeArea();
         if (!activeCapture) return;
         if (!thrown)
         {
@@ -181,6 +190,7 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
     private void AllowRecovery()
     {
         capturesTaken = Mathf.Max(0, startingLives - 1);
+        if (isActiveAndEnabled) healthHud.Show(RemainingLives);
         returningToTown = false;
     }
 
@@ -202,6 +212,7 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
 
     private void OnDisable()
     {
+        healthHud?.Hide();
         returningToTown = false;
         if (!activeCapture || player == null) return;
         Captor = null;
@@ -217,4 +228,6 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         if (interactor != null) interactor.enabled = interactorWasEnabled;
         player.EndCaptured();
     }
+
+    private void OnDestroy() => healthHud?.Dispose();
 }
