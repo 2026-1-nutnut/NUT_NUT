@@ -101,8 +101,8 @@ internal sealed class RaidAcornEffects
 
         audioFallback = Root.gameObject.AddComponent<AudioSource>();
         audioFallback.playOnAwake = false;
-        launchClip = MakeClip("Acorn Sling Pluck", 0.19f, 490f, 133f, 0.13f);
-        impactClip = MakeClip("Acorn Wood Tap", 0.13f, 242f, 91f, 0.37f);
+        launchClip = Resources.Load<AudioClip>("RaidSfx/sfx_shot");
+        impactClip = Resources.Load<AudioClip>("RaidSfx/sfx_hit");
         stunClip = MakeClip("Acorn Star Chime", 0.34f, 770f, 830f, 0.025f, chime: true);
         dryClip = MakeClip("Acorn Empty Click", 0.08f, 255f, 150f, 0.19f);
     }
@@ -314,8 +314,6 @@ internal sealed class RaidAcornEffects
         if (Root != null) Object.Destroy(Root.gameObject);
         foreach (var material in materials) Object.Destroy(material);
         Object.Destroy(starMesh);
-        Object.Destroy(launchClip);
-        Object.Destroy(impactClip);
         Object.Destroy(stunClip);
         Object.Destroy(dryClip);
     }
