@@ -7,11 +7,22 @@ public sealed class WorldItem : MonoBehaviour
     private Vector3? localPickupPoint;
     private Bounds? localPickupBounds;
     private float minimumPickupFeetY = float.NegativeInfinity;
+    private bool isPlacedHideBox;
 
     public ItemData Item => item;
     internal int RemainingUses { get; set; } = -1;
     internal double ReadyAt { get; set; }
-    internal bool IsPlacedHideBox { get; set; }
+    internal bool IsPlacedHideBox
+    {
+        get => isPlacedHideBox;
+        set
+        {
+            isPlacedHideBox = value;
+            if (value && gameObject.scene.name == GameManager.DefaultRaidSceneName &&
+                TryGetComponent<ItemWorldLabel_TEMP>(out var label))
+                label.enabled = false;
+        }
+    }
     internal bool CanBePickedUp { get; set; } = true;
 
     internal bool TryCollect(IInventory inventory)

@@ -13,6 +13,7 @@ public sealed class InventoryToggle : MonoBehaviour
     internal static readonly Color QuickParchment = new Color32(0xDA, 0xBD, 0xA1, 255);
     private const float QuickHudScale = .7f;
     private const float QuickPitch = 70f;
+    private const double AcornHintSeconds = 10.0;
     [SerializeField] private GameObject inventoryPanel;
     public bool IsVisible => IsInventoryPanelVisible || IsWorkshopPlacementBlockingInput;
     internal bool IsInventoryPanelVisible => inventoryPanel != null && inventoryPanel.activeSelf;
@@ -25,8 +26,11 @@ public sealed class InventoryToggle : MonoBehaviour
     private GameObject quickBar;
     private Canvas quickBarCanvas;
     private Text quickCaption;
+    private GameObject acornHint;
+    private double acornHintUntil;
+    private bool IsAcornHintVisible => Time.unscaledTimeAsDouble < acornHintUntil;
     internal float QuickBarClearance => quickBarCanvas != null && quickBar != null && quickBar.activeInHierarchy
-        ? 125f * QuickHudScale * quickBarCanvas.scaleFactor : 0f;
+        ? (IsAcornHintVisible ? 150f : 125f) * QuickHudScale * quickBarCanvas.scaleFactor : 0f;
     private readonly Image[] quickFrames = new Image[PlayerInventory.QuickSlotCount];
     private readonly Image[] quickIcons = new Image[PlayerInventory.QuickSlotCount];
     private readonly Text[] quickLabels = new Text[PlayerInventory.QuickSlotCount];
@@ -91,17 +95,18 @@ public sealed class InventoryToggle : MonoBehaviour
         }
 
         var raid = RaidUtilityItems.Current;
-        if (!useItemPressed || raid == null) return;
-        if (inventory.TryGetQuickItem(out var selected))
+        if (raid == null) return;
+        if (IsVisible)
         {
-            if (selected.Item is RaidUtilityItemData utility) raid.TryUse(inventory, selected, utility);
-            if (IsVisible && grid != null) grid.ShowQuickSlots();
+            if (useItemPressed && grid != null) grid.UseItemAtPointer(placingInterior: false);
+            return;
         }
-        else if (IsVisible && grid != null)
-        {
-            grid.UseItemAtPointer(placingInterior: false);
-        }
+        if (Mouse.current?.rightButton.wasPressedThisFrame == true && !RaidAcornShotCamera.IsActive &&
+            inventory.TryGetQuickItem(out var selected) && selected.Item is RaidUtilityItemData utility)
+            raid.TryUse(inventory, selected, utility);
     }
+
+    internal void ShowAcornControlsHint() => acornHintUntil = Time.unscaledTimeAsDouble + AcornHintSeconds;
 
     public void Toggle()
     {
@@ -167,7 +172,9 @@ public sealed class InventoryToggle : MonoBehaviour
             if (cooldown > 0f) quickRings[i].SetProgress(cooldown);
             quickLabels[i].text = item != null && icon == null ? BagSlotUI.ItemName(item) : string.Empty;
             SetQuickKey(quickKeyLabels[i], keys.QuickLabel(i));
-            quickCounts[i].text = placement.Count > 1 ? placement.Count.ToString() : string.Empty;
+            int count = item != null ? inventory.CountQuickSlotItems(item) : 0;
+            bool isAcorn = RaidAcornSling.IsAcorn(item);
+            quickCounts[i].text = count > 1 || isAcorn ? count.ToString() : string.Empty;
             quickRemainingUses[i] = BagSlotUI.UpdateUsesBadge(quickRemainingUses[i], quickFrames[i].transform,
                 quickLabels[i].font, item != null ? placement.RemainingUses : -1);
             if (active && item != null)
@@ -179,12 +186,15 @@ public sealed class InventoryToggle : MonoBehaviour
                     !(canUse && utility.kind == RaidUtilityItemData.UtilityKind.HideBox))
                     caption += $"  ·  [{keys.Label(KeyboardAction.Interact)}] 배치";
                 if (canUse)
-                    caption += $"  ·  [{keys.Label(KeyboardAction.UseItem)}] {utility.InventoryActionLabel}";
+                    caption += $"  ·  [우클릭] {utility.InventoryActionLabel}";
+                if (isAcorn && gameObject.scene.name == GameManager.DefaultRaidSceneName)
+                    caption += "  ·  [우클릭] 조준";
             }
         }
 
         quickCaption.text = caption;
         quickCaption.transform.parent.gameObject.SetActive(caption.Length > 0);
+        acornHint.SetActive(IsAcornHintVisible);
     }
 
     private static Vector2 QuickPosition(int index, float lift) =>
@@ -215,16 +225,11 @@ public sealed class InventoryToggle : MonoBehaviour
         var shape = cell != null ? cell.sprite : null;
         var fillColor = cell != null && cell.color.a > 0f ? cell.color : InventoryTheme.Card;
 
-        var captionPanel = AddQuickImage("Selected Item", content, QuickLeather, shape);
-        var captionRect = captionPanel.rectTransform;
-        captionRect.anchorMin = captionRect.anchorMax = new Vector2(.5f, 0f);
-        captionRect.sizeDelta = new Vector2(244f, 25f);
-        captionRect.anchoredPosition = new Vector2(0f, 102f);
-        quickCaption = AddQuickLabel("Name", captionRect, font, 17, TextAnchor.MiddleCenter, InventoryTheme.Panel,
-            new Vector2(6f, 0f), new Vector2(-6f, 0f));
-        quickCaption.resizeTextForBestFit = true;
-        quickCaption.resizeTextMinSize = 12;
-        quickCaption.resizeTextMaxSize = 17;
+        quickCaption = AddQuickBanner("Selected Item", content, font, shape, 244f, 102f);
+        var hintText = AddQuickBanner("Acorn Controls Hint", content, font, shape, 370f, 132f);
+        hintText.text = "도토리 슬롯 선택  ·  우클릭 조준  ·  좌클릭 발사";
+        acornHint = hintText.transform.parent.gameObject;
+        acornHint.SetActive(false);
 
         for (int i = 0; i < quickFrames.Length; i++)
         {
@@ -258,6 +263,20 @@ public sealed class InventoryToggle : MonoBehaviour
                 new Vector2(4f, 4f), new Vector2(-6f, -3f));
             quickCounts[i].gameObject.AddComponent<Outline>().effectColor = QuickLeather;
         }
+    }
+
+    private static Text AddQuickBanner(string name, RectTransform parent, Font font, Sprite shape, float width, float y)
+    {
+        var rect = AddQuickImage(name, parent, QuickLeather, shape).rectTransform;
+        rect.anchorMin = rect.anchorMax = new Vector2(.5f, 0f);
+        rect.sizeDelta = new Vector2(width, 25f);
+        rect.anchoredPosition = new Vector2(0f, y);
+        var label = AddQuickLabel("Text", rect, font, 17, TextAnchor.MiddleCenter, InventoryTheme.Panel,
+            new Vector2(6f, 0f), new Vector2(-6f, 0f));
+        label.resizeTextForBestFit = true;
+        label.resizeTextMinSize = 12;
+        label.resizeTextMaxSize = 17;
+        return label;
     }
 
     internal static void SetQuickKey(Text label, string binding)

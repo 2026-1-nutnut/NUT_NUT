@@ -2,6 +2,8 @@ using System;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 
 public sealed class RaidUtilityItems : MonoBehaviour
@@ -21,6 +23,15 @@ public sealed class RaidUtilityItems : MonoBehaviour
     private string message;
     private float showMessageUntil;
     private int useFrame = -1;
+    private PlayerInventory fireworkInventory;
+    private InventoryPlacement fireworkPlacement;
+    private int fireworkAimFrame;
+    private int fireworkAimSlot;
+    private Material trajectoryMaterial;
+    private LineRenderer trajectory;
+    private LineRenderer landingRing;
+    private readonly Collider[] trajectoryOverlaps = new Collider[8];
+    private readonly RaycastHit[] trajectoryHits = new RaycastHit[16];
     private static readonly RaycastHit[] lineHits = new RaycastHit[16];
     private static readonly Vector2[] GroundOffsets =
     {
@@ -73,6 +84,12 @@ public sealed class RaidUtilityItems : MonoBehaviour
     private void OnDisable()
     {
         if (Current == this) Current = null;
+        StopFireworkAim();
+    }
+
+    private void OnDestroy()
+    {
+        if (trajectoryMaterial != null) Destroy(trajectoryMaterial);
     }
 
     internal bool TryUse(PlayerInventory inventory, InventoryPlacement placement, RaidUtilityItemData item)
@@ -94,35 +111,137 @@ public sealed class RaidUtilityItems : MonoBehaviour
         }
         if (item.model == null || !inventory.CanDiscardPlacement(placement.Id))
             return Fail("아이템을 사용할 수 없어요.");
+        if (item.kind == RaidUtilityItemData.UtilityKind.Firework)
+            return BeginFireworkAim(inventory, current);
 
         Vector3 forward = GetDirection();
         Quaternion rotation = Quaternion.LookRotation(forward);
         Vector3 origin = new(player.transform.position.x, body.bounds.min.y, player.transform.position.z);
-        Vector3 position;
-        float launchDistance = 0f;
-        if (item.kind == RaidUtilityItemData.UtilityKind.Firework)
-        {
-            position = body.bounds.center;
-            launchDistance = body.radius + .15f;
-        }
-        else if (!TryPlaceNear(origin, forward, rotation, item.placementHalfSize, out position))
-        {
+        if (!TryPlaceNear(origin, forward, rotation, item.placementHalfSize, out var position))
             return Fail("주변에 놓을 자리가 없어요.");
-        }
+
+        if (!DeployDecoy(inventory, current, item, position, rotation, Vector3.zero)) return false;
+        if (inventoryToggle != null) inventoryToggle.Close();
+        return true;
+    }
+
+    private bool DeployDecoy(PlayerInventory inventory, InventoryPlacement placement, RaidUtilityItemData item,
+        Vector3 position, Quaternion rotation, Vector3 velocity)
+    {
+        if (!inventory.TryDiscardPlacement(placement.Id, out _))
+            return Fail("아이템을 사용할 수 없어요.");
 
         GameObject device = Instantiate(item.model, position, rotation, transform);
         device.name = item.displayName;
-        if (!inventory.TryDiscardPlacement(placement.Id, out _))
-        {
-            Destroy(device);
-            return Fail("아이템을 사용할 수 없어요.");
-        }
-        device.AddComponent<RaidUtilityDecoy>().Initialize(item, forward, player.transform, residents, launchDistance);
-
+        device.AddComponent<RaidUtilityDecoy>().Initialize(item, velocity, player.transform, residents);
         useFrame = Time.frameCount;
-        if (inventoryToggle != null) inventoryToggle.Close();
         message = null;
         return true;
+    }
+
+    private bool BeginFireworkAim(PlayerInventory inventory, InventoryPlacement placement)
+    {
+        if (fireworkInventory != null) return true;
+        if (!CanAimFirework()) return Fail("지금은 폭죽을 던질 수 없어요.");
+        if (trajectory == null)
+        {
+            var shader = Shader.Find("Sprites/Default");
+            if (shader == null) return Fail("폭죽 궤적을 표시할 수 없어요.");
+            trajectoryMaterial = new Material(shader);
+            trajectory = CreateAimLine("Firework Trajectory", .024f);
+            landingRing = CreateAimLine("Firework Landing", .022f);
+            landingRing.loop = true;
+            landingRing.positionCount = 24;
+        }
+
+        fireworkInventory = inventory;
+        fireworkPlacement = placement;
+        fireworkAimSlot = inventory.SelectedQuickSlot;
+        fireworkAimFrame = useFrame = Time.frameCount;
+        message = null;
+        if (inventoryToggle != null) inventoryToggle.Close();
+        return true;
+    }
+
+    private LineRenderer CreateAimLine(string label, float width)
+    {
+        var line = new GameObject(label).AddComponent<LineRenderer>();
+        line.transform.SetParent(transform, false);
+        line.sharedMaterial = trajectoryMaterial;
+        line.useWorldSpace = true;
+        line.shadowCastingMode = ShadowCastingMode.Off;
+        line.receiveShadows = false;
+        line.startColor = line.endColor = new Color(1f, .83f, .48f, .95f);
+        line.widthMultiplier = width;
+        line.enabled = false;
+        return line;
+    }
+
+    private bool CanAimFirework() => CanInteractWithPlayer() && body.enabled && Time.timeScale > 0f &&
+        !TitleMenu_TEMP.IsVisible && !TownInputLock.IsLocked && !RaidAcornShotCamera.IsActive &&
+        GetOccupiedBox(player) == null;
+
+    private void StopFireworkAim()
+    {
+        fireworkInventory = null;
+        fireworkPlacement = default;
+        if (trajectory != null) trajectory.enabled = false;
+        if (landingRing != null) landingRing.enabled = false;
+    }
+
+    private void LateUpdate()
+    {
+        if (fireworkInventory == null) return;
+        var mouse = Mouse.current;
+        bool acceptInput = Time.frameCount != fireworkAimFrame;
+        if (!CanAimFirework() || mouse == null || (inventoryToggle != null && inventoryToggle.IsVisible) ||
+            Keyboard.current?.escapeKey.wasPressedThisFrame == true ||
+            (acceptInput && mouse.rightButton.wasPressedThisFrame) ||
+            !ReferenceEquals(fireworkInventory, InventoryProvider.Current) ||
+            fireworkInventory.SelectedQuickSlot != fireworkAimSlot ||
+            !fireworkInventory.TryGetPlacement(fireworkPlacement.Id, out var current) ||
+            !current.Equals(fireworkPlacement) || !fireworkInventory.CanDiscardPlacement(current.Id))
+        {
+            StopFireworkAim();
+            return;
+        }
+
+        Vector3 forward = GetDirection();
+        Camera view = Camera.main;
+        float pitch = view != null ? view.transform.forward.y : 0f;
+        Vector3 origin = body.bounds.center;
+        Vector3 velocity = forward * 5.5f + Vector3.up * Mathf.Clamp(3.1f + pitch * 4f, 1f, 5f);
+        var flight = new RaidUtilityDecoy.FireworkFlight(origin, velocity, player.transform, null, trajectoryOverlaps);
+        trajectory.positionCount = RaidUtilityDecoy.FireworkFlight.MaxSteps + 1;
+        trajectory.SetPosition(0, origin);
+        int step = 0;
+        while (!flight.IsFinished)
+        {
+            flight.Advance(RaidUtilityDecoy.FireworkFlight.StepTime, player.transform, null, trajectoryHits);
+            trajectory.SetPosition(++step, flight.Position);
+        }
+        trajectory.positionCount = step + 1;
+        trajectory.enabled = step > 0;
+        landingRing.enabled = flight.HasLanded;
+        if (flight.HasLanded)
+        {
+            Vector3 center = flight.BasePosition + Vector3.up * .018f;
+            for (int i = 0; i < landingRing.positionCount; i++)
+            {
+                float angle = 2f * Mathf.PI * i / landingRing.positionCount;
+                landingRing.SetPosition(i, center + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * .16f);
+            }
+        }
+
+        if (!acceptInput || !mouse.leftButton.wasPressedThisFrame) return;
+        if (!flight.HasLanded)
+        {
+            Fail("폭죽을 던질 바닥이 없어요.");
+            return;
+        }
+        var inventory = fireworkInventory;
+        StopFireworkAim();
+        DeployDecoy(inventory, current, (RaidUtilityItemData)current.Item, origin, Quaternion.LookRotation(forward), velocity);
     }
 
     private bool Fail(string text)
@@ -181,9 +300,11 @@ public sealed class RaidUtilityItems : MonoBehaviour
         return CanInteract() && (GetOccupiedBox(player) != null || interactor?.Target != null);
     }
 
-    private bool CanInteract() => player != null && body != null && !SettingsController.IsOpen &&
+    private bool CanInteractWithPlayer() => player != null && player.isActiveAndEnabled && body != null && !SettingsController.IsOpen &&
         !TitleScreenFade.IsActive && !DebugPanel_TEMP.BlocksEscape &&
-        player.Machine?.Current is not (PlayerCapturedState or PlayerDoorHangState) &&
+        player.Machine?.Current is not (PlayerCapturedState or PlayerDoorHangState);
+
+    private bool CanInteract() => CanInteractWithPlayer() &&
         (inventoryToggle == null || !inventoryToggle.IsVisible);
 
     internal RaidUtilityHideBox GetOccupiedBox(PlayerController occupant) =>
@@ -311,6 +432,8 @@ public sealed class RaidUtilityItems : MonoBehaviour
     {
         if (Event.current.type != EventType.Repaint) return;
         string text = Time.unscaledTime < showMessageUntil ? message : null;
+        if (string.IsNullOrEmpty(text) && fireworkInventory != null)
+            text = "[좌클릭] 던지기  ·  [우클릭] 취소";
         if (string.IsNullOrEmpty(text) && CanInteract())
         {
             var occupied = GetOccupiedBox(player);

@@ -4,19 +4,18 @@ using UnityEngine;
 public sealed class RaidUtilityDecoy : MonoBehaviour
 {
     private const float TimerDelay = 20f;
-    private const float FireworkDelay = 3f;
-    private const float DistractionDuration = 1f;
+    private const float TimerDistractionDuration = 1f;
+    private const float FireworkDuration = 3f;
+    private const float FireworkPulseInterval = .4f;
     private const float FireworkLoudness = 26f;
     private const float AlarmLoudness = 22f;
-    private const float TravelSpeed = 5.5f;
-    private const float FireworkRadius = .075f;
     private static readonly List<RaidUtilityDecoy> ActiveBursts = new();
-    private Collider[] overlaps = new Collider[8];
-    private RaycastHit[] travelHits = new RaycastHit[16];
+    private readonly Collider[] travelOverlaps = new Collider[8];
+    private readonly RaycastHit[] travelHits = new RaycastHit[16];
     private RaidUtilityItemData data;
     private NpcBrain[] residents;
     private Transform user;
-    private Vector3 direction;
+    private FireworkFlight flight;
     private Transform hand;
     private AudioSource sound;
     private ParticleSystem sparks;
@@ -28,27 +27,24 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
 
     internal bool HasFired => fired;
     private bool IsFirework => data.kind == RaidUtilityItemData.UtilityKind.Firework;
-    private float Delay => IsFirework ? FireworkDelay : TimerDelay;
+    private float DistractionDuration => IsFirework ? FireworkDuration : TimerDistractionDuration;
 
-    internal void Initialize(RaidUtilityItemData item, Vector3 forward, Transform originator, NpcBrain[] knownResidents,
-        float launchDistance)
+    internal void Initialize(RaidUtilityItemData item, Vector3 velocity, Transform originator, NpcBrain[] knownResidents)
     {
         data = item;
         user = originator;
         residents = knownResidents;
-        direction = forward;
         hand = transform.Find("Hand");
         sound = gameObject.AddComponent<AudioSource>();
-        sound.spatialBlend = IsFirework ? .5f : 1f;
+        sound.spatialBlend = 1f;
         sound.minDistance = 1.6f;
         sound.maxDistance = 24f;
         sound.playOnAwake = false;
         SettingsAudioGain.Bind(sound, SettingsAudioChannel.Sfx);
         if (IsFirework)
         {
-            CreateSparks();
-            if (MoveFirework(launchDistance)) Fire();
-            else if (data.fuse != null) sound.PlayOneShot(data.fuse);
+            flight = new FireworkFlight(transform.position, velocity, user, transform, travelOverlaps);
+            transform.position = flight.BasePosition;
         }
         else if (data.fuse != null)
         {
@@ -61,67 +57,140 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
     private void Update()
     {
         if (data == null || Time.deltaTime <= 0f) return;
-        float previous = elapsed;
         elapsed += Time.deltaTime;
         if (!fired)
         {
             if (IsFirework)
             {
-                if (MoveFirework(TravelSpeed * Mathf.Min(Time.deltaTime, Delay - previous)))
+                float remaining = Time.deltaTime;
+                while (remaining > 0f && !flight.IsFinished)
                 {
-                    Fire();
-                    return;
+                    float step = Mathf.Min(remaining, FireworkFlight.StepTime);
+                    flight.Advance(step, user, transform, travelHits);
+                    remaining -= step;
                 }
-                if (elapsed < Delay && elapsed >= nextPulse)
-                {
-                    Emit(8f, .4f, "FireworkFuse");
-                    nextPulse = elapsed + .35f;
-                }
+                transform.position = flight.BasePosition;
+                if (flight.HasLanded) Fire();
+                else if (flight.IsFinished) Destroy(gameObject);
+                return;
             }
-            else if (hand != null)
+
+            if (hand != null)
+                hand.localRotation = Quaternion.Euler(0f, 0f, -360f * Mathf.Clamp01(elapsed / TimerDelay));
+            if (elapsed >= TimerDelay) Fire();
+            return;
+        }
+
+        float sinceFire = Time.time - firedAt;
+        if (sinceFire >= DistractionDuration)
+        {
+            ActiveBursts.Remove(this);
+            if (IsFirework)
             {
-                hand.localRotation = Quaternion.Euler(0f, 0f, -360f * Mathf.Clamp01(elapsed / Delay));
+                sound.Stop();
+                sparks.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+                enabled = false;
+                Destroy(gameObject, .55f);
+                return;
             }
-            if (elapsed >= Delay) Fire();
+        }
+
+        if (elapsed < nextPulse) return;
+        if (IsFirework)
+        {
+            if (data.report != null) sound.PlayOneShot(data.report, .45f);
+            sparks.Emit(Random.Range(6, 12));
+            Emit(FireworkLoudness, Mathf.Min(FireworkPulseInterval, FireworkDuration - sinceFire), "FireworkBurst");
+            nextPulse = elapsed + FireworkPulseInterval;
         }
         else
         {
-            float sinceFire = Time.time - firedAt;
-            if (sinceFire >= DistractionDuration) ActiveBursts.Remove(this);
-            if (elapsed >= nextPulse && (!IsFirework || sinceFire < .7f))
-            {
-                Emit(IsFirework ? 18f : AlarmLoudness, .5f, IsFirework ? "FireworkBurst" : "TimerAlarm");
-                nextPulse = elapsed + .55f;
-            }
+            Emit(AlarmLoudness, .5f, "TimerAlarm");
+            nextPulse = elapsed + .55f;
         }
     }
 
-    private bool IsObstacle(Collider other) =>
-        !other.transform.IsChildOf(transform) && (user == null || !other.transform.IsChildOf(user));
-
-    private bool MoveFirework(float distance)
+    internal struct FireworkFlight
     {
-        // Sweep to the front of the model so its tip reaches the wall before its pivot does.
-        float noseOffset = Mathf.Max(0f, data.placementHalfSize.z - FireworkRadius);
-        Vector3 center = transform.position + Vector3.up * data.placementHalfSize.y;
-        int count;
-        while ((count = Physics.OverlapSphereNonAlloc(center, FireworkRadius, overlaps,
-                   Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) == overlaps.Length)
-            System.Array.Resize(ref overlaps, overlaps.Length * 2);
-        for (int i = 0; i < count; i++)
-            if (IsObstacle(overlaps[i])) return true;
+        internal const float StepTime = .04f;
+        internal const int MaxSteps = 60;
+        private const float Radius = .11f;
+        private const float Clearance = .01f;
+        private readonly bool blockedAtLaunch;
+        private Vector3 velocity;
+        private float age;
 
-        while ((count = Physics.SphereCastNonAlloc(center, FireworkRadius, direction, travelHits, distance + noseOffset,
-                   Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) == travelHits.Length)
-            System.Array.Resize(ref travelHits, travelHits.Length * 2);
-        float nearest = float.PositiveInfinity;
-        for (int i = 0; i < count; i++)
+        internal Vector3 Position { get; private set; }
+        internal Vector3 BasePosition => Position - Vector3.up * Radius;
+        internal bool HasLanded { get; private set; }
+        internal bool IsFinished => blockedAtLaunch || HasLanded || age >= StepTime * MaxSteps - .0001f;
+
+        internal FireworkFlight(Vector3 position, Vector3 velocity, Transform owner, Transform device,
+            Collider[] overlaps) : this()
         {
-            var hit = travelHits[i];
-            if (IsObstacle(hit.collider)) nearest = Mathf.Min(nearest, hit.distance);
+            Position = position;
+            this.velocity = velocity;
+            // A sphere cast skips obstacles already intersecting its origin.
+            const int layers = Physics.DefaultRaycastLayers;
+            const QueryTriggerInteraction ignoreTriggers = QueryTriggerInteraction.Ignore;
+            int count = Physics.OverlapSphereNonAlloc(position, Radius, overlaps, layers, ignoreTriggers);
+            if (count == overlaps.Length)
+            {
+                overlaps = Physics.OverlapSphere(position, Radius, layers, ignoreTriggers);
+                count = overlaps.Length;
+            }
+            for (int i = 0; i < count; i++)
+            {
+                if (!IsObstacle(overlaps[i], owner, device)) continue;
+                blockedAtLaunch = true;
+                break;
+            }
         }
-        transform.position += direction * Mathf.Clamp(nearest - noseOffset, 0f, distance);
-        return nearest < float.PositiveInfinity;
+
+        private static bool IsObstacle(Collider collider, Transform owner, Transform device) =>
+            (owner == null || !collider.transform.IsChildOf(owner)) &&
+            (device == null || !collider.transform.IsChildOf(device));
+
+        internal void Advance(float seconds, Transform owner, Transform device, RaycastHit[] hits)
+        {
+            age += seconds;
+            Vector3 gravity = Physics.gravity;
+            Vector3 delta = velocity * seconds + gravity * (.5f * seconds * seconds);
+            velocity += gravity * seconds;
+            float distance = delta.magnitude;
+            if (distance <= .00001f) return;
+
+            Vector3 direction = delta / distance;
+            const int layers = Physics.DefaultRaycastLayers;
+            const QueryTriggerInteraction ignoreTriggers = QueryTriggerInteraction.Ignore;
+            int count = Physics.SphereCastNonAlloc(Position, Radius, direction, hits, distance, layers, ignoreTriggers);
+            if (count == hits.Length)
+            {
+                hits = Physics.SphereCastAll(Position, Radius, direction, distance, layers, ignoreTriggers);
+                count = hits.Length;
+            }
+
+            RaycastHit closest = default;
+            float nearest = float.PositiveInfinity;
+            for (int i = 0; i < count; i++)
+            {
+                var hit = hits[i];
+                if (hit.distance >= nearest || !IsObstacle(hit.collider, owner, device)) continue;
+                closest = hit;
+                nearest = hit.distance;
+            }
+
+            if (closest.collider == null)
+            {
+                Position += delta;
+                return;
+            }
+
+            Position += direction * Mathf.Max(0f, nearest - Clearance);
+            HasLanded = direction.y < 0f && closest.normal.y >= .55f;
+            // A wall or ceiling stops the throw. The firework drops from that point to the floor.
+            velocity = Vector3.zero;
+        }
     }
 
     private void Fire()
@@ -131,38 +200,41 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         burstPosition = transform.position;
         ActiveBursts.Add(this);
         sound.Stop();
-        if (data.report != null)
+        if (IsFirework)
         {
-            if (IsFirework) sound.PlayOneShot(data.report);
-            else
+            if (data.fuse != null)
             {
-                sound.clip = data.report;
+                sound.clip = data.fuse;
                 sound.loop = true;
                 sound.Play();
             }
-        }
-        if (IsFirework)
-        {
-            foreach (var mesh in GetComponentsInChildren<MeshRenderer>()) mesh.enabled = false;
+            if (data.report != null) sound.PlayOneShot(data.report, .65f);
+            CreateSparks();
             var emission = sparks.emission;
             emission.enabled = false;
             var main = sparks.main;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(.33f, .8f);
-            main.startSize = new ParticleSystem.MinMaxCurve(.065f, .135f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(2f, 5f);
-            sparks.Emit(54);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(.18f, .48f);
+            main.startSize = new ParticleSystem.MinMaxCurve(.045f, .095f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(.6f, 2.3f);
+            sparks.Emit(17);
+            Emit(FireworkLoudness, FireworkPulseInterval, "FireworkBurst");
+            nextPulse = elapsed + FireworkPulseInterval;
+            return;
         }
-        else
+
+        if (data.report != null)
         {
-            CreateSparks();
-            var emission = sparks.emission;
-            emission.rateOverTime = 8f;
-            sparks.Emit(18);
+            sound.clip = data.report;
+            sound.loop = true;
+            sound.Play();
         }
-        Emit(IsFirework ? FireworkLoudness : AlarmLoudness, .7f, IsFirework ? "FireworkBurst" : "TimerAlarm");
+        CreateSparks();
+        var alarmEmission = sparks.emission;
+        alarmEmission.rateOverTime = 8f;
+        sparks.Emit(18);
+        Emit(AlarmLoudness, .7f, "TimerAlarm");
         // Repeat after a simulation tick so a resident who just woke can investigate.
         nextPulse = elapsed + .18f;
-        if (IsFirework) Destroy(gameObject, 1.25f);
     }
 
     internal static bool TryGetDistraction(NpcBrain resident, out Vector3 position)
@@ -171,7 +243,7 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         float closest = float.PositiveInfinity;
         foreach (var decoy in ActiveBursts)
         {
-            if (decoy == null || Time.time - decoy.firedAt >= DistractionDuration ||
+            if (decoy == null || Time.time - decoy.firedAt >= decoy.DistractionDuration ||
                 System.Array.IndexOf(decoy.residents, resident) < 0) continue;
             float distance = (decoy.burstPosition - resident.transform.position).sqrMagnitude;
             if (distance >= closest || !resident.CanHearDistraction(decoy.burstPosition + Vector3.up * .16f,
