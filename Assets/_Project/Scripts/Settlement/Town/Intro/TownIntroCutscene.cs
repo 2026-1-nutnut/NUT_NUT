@@ -22,11 +22,15 @@ public class TownIntroCutscene : MonoBehaviour
     [Tooltip("그림이 들어갈 최대 크기(1920x1080 기준). 비율을 유지해 이 안에 맞춘다.")]
     [SerializeField] private Vector2 pictureMaxSize = new Vector2(1010f, 560f);
     [Tooltip("그림 바깥으로 보이는 양피지 테두리 두께.")]
-    [SerializeField, Min(0f)] private float framePadding = 66f;
+    [SerializeField, Min(0f)] private float framePadding = 50f;
     [Tooltip("액자 전체 기울기(도). 음수면 시계 방향.")]
     [SerializeField] private float frameTilt = -2.5f;
     [Tooltip("화면 가운데에서 액자를 옮기는 거리. 아래 대화창과 겹치지 않게 조금 위로 올린다.")]
     [SerializeField] private Vector2 frameOffset = new Vector2(0f, 95f);
+    [Tooltip("처음 이 줄 수만큼은 그림 없이 검은 화면에서 대사만 보여 준다. 그다음 줄 전에 그림이 페이드 인한다.")]
+    [SerializeField, Min(0)] private int blackScreenLines = 2;
+    [Tooltip("검은 화면에서 첫 대사가 나오기 전 잠깐 쉬는 시간(초).")]
+    [SerializeField, Min(0f)] private float openingPause = 0.5f;
     [Tooltip("이 씬을 에디터에서 바로 Play했을 때도 재생한다(확인용).")]
     [SerializeField] private bool playWhenOpenedDirectly = true;
     [SerializeField, Min(1f)] private float charactersPerSecond = 30f;
@@ -220,27 +224,40 @@ public class TownIntroCutscene : MonoBehaviour
             yield return null;
         }
 
-        if (pictureGroup != null)
-        {
-            // 액자가 살짝 커지며 나타난다.
-            yield return Fade(t =>
-            {
-                pictureGroup.alpha = t;
-                pictureFrame.localScale = Vector3.one * Mathf.Lerp(0.96f, 1f, t);
-            }, 0f, 1f, fadeSeconds);
-        }
-        else
-        {
-            yield return new WaitForSecondsRealtime(fadeSeconds);
-        }
+        yield return new WaitForSecondsRealtime(openingPause);
 
         var lines = dialogue.Lines;
+        bool pictureShown = false;
         for (int i = 0; i < lines.Count; i++)
         {
+            // 검은 화면 대사가 끝나면 대화창을 잠시 내리고 그림을 페이드 인한다.
+            if (!pictureShown && i >= blackScreenLines)
+            {
+                pictureShown = true;
+                yield return ShowPicture();
+            }
+
             yield return ShowLine(lines[i]);
         }
 
         yield return FinishRoutine();
+    }
+
+    private IEnumerator ShowPicture()
+    {
+        dialogueBox.SetActive(false);
+        noticeCard.SetActive(false);
+        if (pictureGroup == null)
+        {
+            yield break;
+        }
+
+        // 액자가 살짝 커지며 나타난다.
+        yield return Fade(t =>
+        {
+            pictureGroup.alpha = t;
+            pictureFrame.localScale = Vector3.one * Mathf.Lerp(0.96f, 1f, t);
+        }, 0f, 1f, fadeSeconds);
     }
 
     private IEnumerator ShowLine(IntroDialogueSet.Line line)

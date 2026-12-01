@@ -2502,13 +2502,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 299799099}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 10}
+  m_LocalRotation: {x: 0, y: 0.12186929, z: 0, w: -0.9925462}
+  m_LocalPosition: {x: 4.158, y: 1.403, z: -8.74}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: -14, z: 0}
 --- !u!1 &300655426
 GameObject:
   m_ObjectHideFlags: 0
@@ -25878,9 +25878,11 @@ MonoBehaviour:
   picture: {fileID: 21300000, guid: f03d0f7cd45f5e146b04806f1f0d01b3, type: 3}
   parchment: {fileID: 21300000, guid: 1023d7e26909b304ba8724561d39edf2, type: 3}
   pictureMaxSize: {x: 1010, y: 560}
-  framePadding: 66
+  framePadding: 50
   frameTilt: -2.5
   frameOffset: {x: 0, y: 95}
+  blackScreenLines: 2
+  openingPause: 0.5
   playWhenOpenedDirectly: 1
   charactersPerSecond: 30
   fadeSeconds: 0.6
