@@ -72,7 +72,9 @@ public class TownTutorialDay1 : MonoBehaviour
     [SerializeField, Min(0f)] private float cutFadeSeconds = 0.15f;
     [Tooltip("대화를 시작할 때 카메라가 현재 시점에서 LandlordCamPoint까지 부드럽게 이동하는 시간(초).")]
     [SerializeField, Min(0f)] private float cameraMoveSeconds = 1.2f;
-    [Tooltip("같은 때 다람쥐가 PlayerTalkPoint로 옮겨 가며 청설모 쪽으로 도는 시간(초).")]
+    [Tooltip("켜면 대화를 시작할 때 다람쥐를 PlayerTalkPoint로 옮기고 청설모 쪽으로 돌린다. 끄면 말을 건 자리에 그대로 둔다.")]
+    [SerializeField] private bool movePlayerIntoTalk;
+    [Tooltip("movePlayerIntoTalk가 켜져 있을 때 다람쥐가 옮겨 가며 도는 시간(초).")]
     [SerializeField, Min(0f)] private float playerMoveSeconds = 0.7f;
 
     [Header("조명·UI")]
@@ -362,8 +364,8 @@ public class TownTutorialDay1 : MonoBehaviour
         cameraBlend = 0f;
         cameraFixed = true;
 
-        bool movePlayer = player != null && playerTalkPoint != null;
-        if (!movePlayer)
+        bool movePlayer = movePlayerIntoTalk && player != null && playerTalkPoint != null;
+        if (movePlayerIntoTalk && !movePlayer)
         {
             Debug.LogWarning("[TownTutorialDay1] player 또는 Tutorial_PlayerTalkPoint가 연결되지 않았습니다.", this);
         }
@@ -373,7 +375,7 @@ public class TownTutorialDay1 : MonoBehaviour
         Vector3 playerTo = movePlayer ? playerTalkPoint.position + Vector3.up * standHeight : Vector3.zero;
         Quaternion playerToRotation = movePlayer ? TalkFacing() : Quaternion.identity;
 
-        float duration = Mathf.Max(cameraMoveSeconds, playerMoveSeconds);
+        float duration = movePlayer ? Mathf.Max(cameraMoveSeconds, playerMoveSeconds) : cameraMoveSeconds;
         for (float elapsed = 0f; elapsed < duration; elapsed += Time.deltaTime)
         {
             cameraBlend = Ease(elapsed, cameraMoveSeconds);
