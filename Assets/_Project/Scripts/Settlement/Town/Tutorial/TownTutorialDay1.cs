@@ -27,7 +27,12 @@ public class TownTutorialDay1 : MonoBehaviour
     [Header("대사")]
     [SerializeField] private TutorialDialogueSet landlordDialogue;
     [SerializeField] private string beaverSpeaker = "비버";
-    [SerializeField, TextArea(2, 4)] private string beaverLine = "청설모? 또 세입자 구한대애~? 저기 큰 나무 왼쪽에 있어.";
+    [Tooltip("비버 대사. 한 칸이 한 번 넘기는 한 줄이다.")]
+    [SerializeField, TextArea(1, 4)] private string[] beaverLines =
+    {
+        "청설모? 또 세입자 구한대애~?",
+        "저기 큰 나무 왼쪽에 있어."
+    };
     [SerializeField, Min(1f)] private float charactersPerSecond = 30f;
 
     [Header("상호작용 지점")]
@@ -43,13 +48,15 @@ public class TownTutorialDay1 : MonoBehaviour
     [Header("청설모 느낌표")]
     [Tooltip("느낌표를 띄울 기준(청설모 모델). 이 위치에서 높이만큼 위에 뜬다.")]
     [SerializeField] private Transform markAnchor;
-    [SerializeField] private float markHeight = 2.2f;
+    [Tooltip("느낌표 중심 높이(기준 위치에서 위로, m). 청설모 키(약 1.8m)보다 위로 둔다.")]
+    [SerializeField] private float markHeight = 2.5f;
     [SerializeField, Min(0f)] private float markBobAmplitude = 0.12f;
     [SerializeField, Min(0f)] private float markBobSpeed = 2.4f;
-    [SerializeField, Min(0.1f)] private float markScale = 1f;
-    [SerializeField] private Color markColor = new Color32(255, 214, 64, 255);
-    [Tooltip("켜면 비버와 대화하지 않아도 처음부터 느낌표를 띄운다.")]
-    [SerializeField] private bool showMarkFromStart;
+    [Tooltip("느낌표 높이를 청설모 키의 몇 배로 할지(0.5 = 절반). 청설모 키는 모델 렌더러 크기로 잰다.")]
+    [SerializeField, Range(0.1f, 1.5f)] private float markSizeRatio = 0.5f;
+    [SerializeField] private Color markColor = new Color32(255, 221, 0, 255);
+    [Tooltip("켜면 비버와 대화하기 전, 처음부터 느낌표를 띄운다.")]
+    [SerializeField] private bool showMarkFromStart = true;
 
     [Header("2단계: 카메라 고정 대화")]
     [SerializeField] private TownPlayerTemp player;
@@ -95,6 +102,7 @@ public class TownTutorialDay1 : MonoBehaviour
     private Image fadeImage;
     private GameObject markObject;
     private Text markText;
+    private float markWorldScale = 0.01f;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStaticState()
@@ -224,7 +232,11 @@ public class TownTutorialDay1 : MonoBehaviour
         busy = true;
         AcquireLock();
         box.SkipVisible = false;
-        yield return box.Say(beaverSpeaker, beaverLine);
+        foreach (string line in beaverLines)
+        {
+            yield return box.Say(beaverSpeaker, line);
+        }
+
         box.HideAll();
         ReleaseLock();
         TownPlayerTemp.BlockJump(jumpBlockAfterTalk);
@@ -569,13 +581,49 @@ public class TownTutorialDay1 : MonoBehaviour
         markText.font = style != null && style.Heading != null ? style.Heading : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         markText.fontSize = 120;
         markText.alignment = TextAnchor.MiddleCenter;
+        markText.horizontalOverflow = HorizontalWrapMode.Overflow;
+        markText.verticalOverflow = VerticalWrapMode.Overflow;
         markText.color = markColor;
         markText.text = "!";
         markText.raycastTarget = false;
         var outline = textObject.GetComponent<Outline>();
         outline.effectColor = new Color(0.27f, 0.17f, 0.08f, 1f);
         outline.effectDistance = new Vector2(4f, -4f);
+        markWorldScale = MeasureMarkScale();
         markObject.SetActive(false);
+    }
+
+    // "!" 글자의 실제 높이가 청설모 키 × markSizeRatio가 되도록 캔버스 배율을 정한다.
+    private float MeasureMarkScale()
+    {
+        float squirrelHeight = 1.8f;
+        if (markAnchor != null)
+        {
+            Renderer[] renderers = markAnchor.GetComponentsInChildren<Renderer>();
+            if (renderers.Length > 0)
+            {
+                Bounds bounds = renderers[0].bounds;
+                foreach (Renderer r in renderers)
+                {
+                    bounds.Encapsulate(r.bounds);
+                }
+
+                squirrelHeight = Mathf.Max(0.1f, bounds.size.y);
+            }
+        }
+
+        float glyphHeight = markText.fontSize * 0.75f;
+        Font font = markText.font;
+        if (font != null)
+        {
+            font.RequestCharactersInTexture("!", markText.fontSize, FontStyle.Normal);
+            if (font.GetCharacterInfo('!', out CharacterInfo info, markText.fontSize, FontStyle.Normal) && info.glyphHeight > 0)
+            {
+                glyphHeight = info.glyphHeight;
+            }
+        }
+
+        return squirrelHeight * markSizeRatio / glyphHeight;
     }
 
     private void UpdateMark()
@@ -587,7 +635,7 @@ public class TownTutorialDay1 : MonoBehaviour
 
         float bob = Mathf.Sin(Time.time * markBobSpeed) * markBobAmplitude;
         markObject.transform.position = markAnchor.position + Vector3.up * (markHeight + bob);
-        markObject.transform.localScale = Vector3.one * (0.01f * markScale);
+        markObject.transform.localScale = Vector3.one * markWorldScale;
         Camera main = Camera.main;
         if (main != null)
         {

@@ -3202,8 +3202,9 @@ MonoBehaviour:
   startWithoutIntro: 0
   landlordDialogue: {fileID: 11400000, guid: a94d269ef583a4743bab71ab4205bd7f, type: 2}
   beaverSpeaker: "\uBE44\uBC84"
-  beaverLine: "\uCCAD\uC124\uBAA8? \uB610 \uC138\uC785\uC790 \uAD6C\uD55C\uB300\uC560~?
-    \uC800\uAE30 \uD070 \uB098\uBB34 \uC67C\uCABD\uC5D0 \uC788\uC5B4."
+  beaverLines:
+  - "\uCCAD\uC124\uBAA8? \uB610 \uC138\uC785\uC790 \uAD6C\uD55C\uB300\uC560~?"
+  - "\uC800\uAE30 \uD070 \uB098\uBB34 \uC67C\uCABD\uC5D0 \uC788\uC5B4."
   charactersPerSecond: 30
   beaverTalkPoint: {fileID: 1648940152}
   landlordTalkPoint: {fileID: 583774316}
@@ -3214,12 +3215,12 @@ MonoBehaviour:
   blockedBehaviours:
   - {fileID: 583774319}
   markAnchor: {fileID: 788529310}
-  markHeight: 2.2
+  markHeight: 2.35
   markBobAmplitude: 0.12
   markBobSpeed: 2.4
-  markScale: 1
-  markColor: {r: 1, g: 0.8392157, b: 0.2509804, a: 1}
-  showMarkFromStart: 0
+  markSizeRatio: 0.5
+  markColor: {r: 1, g: 0.8666667, b: 0, a: 1}
+  showMarkFromStart: 1
   player: {fileID: 1685431268}
   playerTalkPoint: {fileID: 942857282}
   landlordCamPoint: {fileID: 921835875}
