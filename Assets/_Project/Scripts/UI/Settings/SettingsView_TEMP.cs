@@ -40,7 +40,8 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
 
     private GameObject overlay;
     [NonSerialized] private bool controlsBuilt;
-    private Font font;
+    private Font mediumFont;
+    private Font semiboldFont;
     private Sprite rounded;
     private RectTransform[] pages;
     private Button[] tabs;
@@ -185,7 +186,8 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
             Destroy(overlay);
         }
         resolutions.Clear();
-        if (font == null) font = GamePanelStyle.Current.Body;
+        mediumFont = Resources.Load<Font>("Paperlogy-5Medium");
+        semiboldFont = GamePanelStyle.Current.Body;
         rounded = GamePanelStyle.Current.Surface;
         overlay = new GameObject("SettingsCanvas_TEMP", typeof(RectTransform), typeof(Canvas),
             typeof(CanvasScaler), typeof(GraphicRaycaster));
@@ -211,7 +213,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         Surface(card, Paper);
         Surface(Rect("Header", card, 12f, 10f, CardWidth - 28f, 65f), GamePanelStyle.Walnut);
         var title = Label("Title", card, "환경설정", 34, 32, 15, 420, 54);
-        title.font = GamePanelStyle.Current.Heading;
+        title.font = semiboldFont;
         title.color = Paper;
 
         string[] tabNames = { "Graphics", "Sound", "Controls", "Exit" };
@@ -414,7 +416,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         slider.targetGraphic = handleImage;
         var value = Label(id + " value", row, "", 21, ControlX + ControlWidth - 98f, 0f, 97f, RowHeight - 3f,
             TextAnchor.MiddleRight);
-        value.fontStyle = FontStyle.Bold;
+        value.font = semiboldFont;
         valueLabel = value;
         slider.onValueChanged.AddListener(next =>
         {
@@ -454,7 +456,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         surface.raycastTarget = true;
         label = Label("Caption", root, caption, 22, 0f, 0f, width, height, TextAnchor.MiddleCenter);
         label.color = foreground;
-        label.fontStyle = FontStyle.Bold;
+        label.font = semiboldFont;
         var button = root.gameObject.AddComponent<Button>();
         button.targetGraphic = surface;
         return button;
@@ -466,7 +468,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         var rect = Rect(name, parent, x, y, width, height);
         var label = rect.gameObject.AddComponent<Text>();
         label.text = text;
-        label.font = font;
+        label.font = mediumFont;
         label.fontSize = size;
         label.color = Ink;
         label.alignment = anchor;
