@@ -103,6 +103,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
 
     public void Hide()
     {
+        if (overlay != null && overlay.activeSelf && cloud != null) cloud.CancelSignIn();
         if (overlay != null) overlay.SetActive(false);
     }
 
@@ -116,10 +117,10 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     private void RefreshCloud()
     {
         if (cloud == null || googleButton == null) return;
-        googleButton.interactable = !cloud.Busy;
+        googleButton.interactable = cloud.CanCancelSignIn || !cloud.Busy;
         logoutButton.gameObject.SetActive(cloud.AccountSlot);
         logoutButton.interactable = !cloud.Busy;
-        cloudStatus.text = cloud.Busy ? "연결 중…" :
+        cloudStatus.text = cloud.CanCancelSignIn ? "Google 버튼을 다시 눌러 로그인 취소" :
             cloud.Status ?? (cloud.Linked ? "Google Drive 동기화" : "Google로 로그인");
     }
 

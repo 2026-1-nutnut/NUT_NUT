@@ -16,10 +16,12 @@ internal sealed class GameSaveSync : MonoBehaviour
     private string profile, device, directory, lastWritten, initial;
     private GoogleDriveSave drive;
     private CancellationTokenSource lifetime;
+    private CancellationTokenSource signIn;
     private bool busy, changingSlot, unreadable, returning, startedFromTitle;
     private bool finishing, readyToQuit;
     private float nextLocal, nextCloud;
     internal bool Busy => busy;
+    internal bool CanCancelSignIn => signIn != null && !changingSlot;
     internal bool Linked => drive != null;
     internal bool AccountSlot => profile != Guest;
     internal string Status { get; private set; }
@@ -161,21 +163,37 @@ internal sealed class GameSaveSync : MonoBehaviour
 
     internal void ConnectOrSync()
     {
+        if (CanCancelSignIn) { CancelSignIn(); return; }
         if (busy) return;
         SaveTown();
         if (drive != null) Run(() => Synchronize(true));
-        else Run(Connect);
+        else
+        {
+            var attempt = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            signIn = attempt;
+            Run(() => Connect(attempt.Token), attempt);
+        }
     }
 
-    private async Task Connect()
+    internal void CancelSignIn()
+    {
+        if (!CanCancelSignIn) return;
+        var attempt = signIn;
+        signIn = null;
+        busy = false;
+        attempt.Cancel();
+        SetStatus(null);
+    }
+
+    private async Task Connect(CancellationToken cancel)
     {
         var auth = new GoogleDesktopLogin();
-        SetStatus("브라우저에서 Google 로그인을 완료하세요.");
-        await auth.SignIn(lifetime.Token);
+        await auth.SignIn(cancel);
         var connection = new GoogleDriveSave(auth);
-        string account = Digest(await connection.Account(lifetime.Token));
-        var latest = await connection.Latest(lifetime.Token);
-        string remote = latest == null ? null : await ReadRemote(connection, latest);
+        string account = Digest(await connection.Account(cancel));
+        var latest = await connection.Latest(cancel);
+        string remote = latest == null ? null : await ReadRemote(connection, latest, cancel);
+        cancel.ThrowIfCancellationRequested();
         changingSlot = true;
         SaveTown();
         RememberInitial();
@@ -199,9 +217,10 @@ internal sealed class GameSaveSync : MonoBehaviour
         await Synchronize(false);
     }
 
-    private async Task<string> ReadRemote(GoogleDriveSave connection, GoogleDriveSave.FileInfo file)
+    private async Task<string> ReadRemote(GoogleDriveSave connection, GoogleDriveSave.FileInfo file, CancellationToken cancel)
     {
-        string json = await connection.Download(file, lifetime.Token);
+        string json = await connection.Download(file, cancel);
+        cancel.ThrowIfCancellationRequested();
         if (Digest(json) != file.md5Checksum) throw new IOException("Drive 저장이 변경되었습니다. 다시 동기화하세요.");
         TownCheckpoint.Parse(json).Prepare(Player ?? throw new InvalidOperationException("가방 준비 중입니다."));
         return json;
@@ -248,7 +267,7 @@ internal sealed class GameSaveSync : MonoBehaviour
         if (file != null && file.md5Checksum != hash && (unreadable || file.md5Checksum != baseline))
         {
             if (!allowDownload || !AtTitle) { SetStatus("다른 기기 저장 발견 · 타이틀에서 동기화하세요."); return; }
-            var remote = await ReadRemote(drive, file);
+            var remote = await ReadRemote(drive, file, lifetime.Token);
             if (!AtTitle) return;
             ArchiveDivergence(profile, local, baseline, file.md5Checksum);
             Write(profile, remote);
@@ -278,19 +297,22 @@ internal sealed class GameSaveSync : MonoBehaviour
         PlayerPrefs.Save();
     }
 
-    private async void Run(Func<Task> operation)
+    private async void Run(Func<Task> operation, CancellationTokenSource attempt = null)
     {
+        bool IsCurrent() => this != null && (attempt == null || signIn == attempt);
         busy = true;
         Changed?.Invoke();
         try { await operation(); }
-        catch (OperationCanceledException) { if (this != null) SetStatus("연결 시간이 만료되었거나 취소되었습니다."); }
-        catch (Exception e) { if (this != null) SetStatus(e.Message); }
+        catch (OperationCanceledException) { if (IsCurrent()) SetStatus("연결 시간이 만료되었거나 취소되었습니다."); }
+        catch (Exception e) { if (IsCurrent()) SetStatus(e.Message); }
         finally {
-            if (this != null) {
+            if (IsCurrent()) {
+                signIn = null;
                 busy = changingSlot = false;
                 nextCloud = Time.unscaledTime + 20;
                 Changed?.Invoke();
             }
+            attempt?.Dispose();
         }
     }
 
