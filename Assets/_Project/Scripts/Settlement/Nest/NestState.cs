@@ -7,6 +7,7 @@ public class NestState
     private readonly Dictionary<string, int> levels = new Dictionary<string, int>();
 
     public event Action<string, int> OnUpgradeLevelChanged;
+    internal IReadOnlyDictionary<string, int> Levels => levels;
 
     public int GetLevel(string id)
     {

@@ -60,6 +60,25 @@ public sealed class NestInteriorPlacement : MonoBehaviour
     private string failure;
 
     private const string StarryPaintingId = "picture_frame_4";
+    internal static TownCheckpoint.Furniture[] SaveDecorations(SaveCatalog assets) =>
+        SessionDecorations.ConvertAll(d => new TownCheckpoint.Furniture {
+            scene = d.SceneName, prefab = assets.Key(d.Prefab), position = d.LocalPosition,
+            rotation = d.LocalRotation, bounds = d.Bounds, scale = d.Scale, uses = d.RemainingUses,
+            cooldown = Mathf.Max(0f, (float)(d.ReadyAt - Time.timeAsDouble))
+        }).ToArray();
+
+    internal static Action PrepareDecorations(TownCheckpoint.Furniture[] records, SaveCatalog assets)
+    {
+        var decoded = Array.ConvertAll(records, d => new Decoration {
+            SceneName = d.scene, Prefab = assets.Resolve<WorldItem>(d.prefab), LocalPosition = d.position,
+            LocalRotation = d.rotation, Bounds = d.bounds, Scale = d.scale, RemainingUses = d.uses,
+            ReadyAt = Time.timeAsDouble + d.cooldown
+        });
+        return () => {
+            SessionDecorations.Clear();
+            SessionDecorations.AddRange(decoded);
+        };
+    }
     internal static bool HasStarryPainting => SessionDecorations.Exists(d => d.Prefab.Item.id == StarryPaintingId);
 
     private List<Decoration> StorageFor(Decoration decoration)
