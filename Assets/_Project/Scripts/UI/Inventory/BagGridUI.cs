@@ -624,27 +624,28 @@ public sealed class BagGridUI : MonoBehaviour
             view.ShowQuickSelection(i == selected);
             view.ShowStackCount(occupied ? placement.Count : 1);
             view.ShowRemainingUses(occupied ? placement.RemainingUses : -1);
-            quickKeys[i].text = keys.QuickLabel(i);
+            InventoryToggle.SetQuickKey(quickKeys[i], keys.QuickLabel(i));
         }
     }
 
     private void BuildQuickSlots()
     {
-        const float size = 54f;
-        const float pitch = 62f;
-        const float advance = 64f;
         var gridFrame = scrollFrame != null ? scrollFrame : (RectTransform)transform;
+        var panel = (RectTransform)gridFrame.parent;
+        float size = Mathf.Min(80f, (panel.rect.width - 48f) / quickSlots.Length);
+        float pitch = size + 8f;
+        float bottom = itemPopup != null ? 50f : 12f;
         quickSlotRow = (RectTransform)new GameObject("Inventory Quick Slots", typeof(RectTransform)).transform;
-        quickSlotRow.SetParent(gridFrame.parent, false);
-        quickSlotRow.anchorMin = gridFrame.anchorMin;
-        quickSlotRow.anchorMax = gridFrame.anchorMax;
-        quickSlotRow.pivot = gridFrame.pivot;
-        quickSlotRow.anchoredPosition = gridFrame.anchoredPosition;
+        quickSlotRow.SetParent(panel, false);
+        quickSlotRow.anchorMin = quickSlotRow.anchorMax = quickSlotRow.pivot = new Vector2(.5f, 0f);
+        quickSlotRow.anchoredPosition = new Vector2(0f, bottom);
         quickSlotRow.sizeDelta = new Vector2(pitch * (quickSlots.Length - 1) + size, size);
-        gridFrame.anchoredPosition += Vector2.down * advance;
-        if (gridFrame.parent is RectTransform panel)
-            maxDisplaySize.y = Mathf.Clamp(panel.rect.height + gridFrame.anchoredPosition.y - 16f, cellSize.y, maxDisplaySize.y);
+        float gridHeight = panel.rect.height + gridFrame.anchoredPosition.y - bottom - size - 16f;
+        maxDisplaySize.y = Mathf.Clamp(gridHeight, cellSize.y, maxDisplaySize.y);
         ConfigureScrolling((RectTransform)transform);
+        var style = Resources.Load<PickupFeedbackStyle>("NutNutPickupFeedbackStyle");
+        var font = style != null && style.QuickSlotKeyFont != null ? style.QuickSlotKeyFont :
+            capacityLabel != null ? capacityLabel.font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         for (int i = 0; i < quickSlots.Length; i++)
         {
             var view = quickSlots[i] = Instantiate(slotPrefab, quickSlotRow, false);
@@ -653,19 +654,13 @@ public sealed class BagGridUI : MonoBehaviour
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
             rect.anchoredPosition = new Vector2(i * pitch, 0f);
             rect.sizeDelta = Vector2.one * size;
-            var number = quickKeys[i] = new GameObject("Key", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
-            number.transform.SetParent(rect, false);
-            number.rectTransform.anchorMin = number.rectTransform.anchorMax = number.rectTransform.pivot = new Vector2(0f, 1f);
-            number.rectTransform.anchoredPosition = new Vector2(4f, -2f);
-            number.rectTransform.sizeDelta = new Vector2(30f, 18f);
-            number.font = capacityLabel != null ? capacityLabel.font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            number.fontSize = 14;
-            number.fontStyle = FontStyle.Bold;
-            number.color = InventoryTheme.Ink;
-            number.raycastTarget = false;
-            number.resizeTextForBestFit = true;
-            number.resizeTextMinSize = 8;
-            number.resizeTextMaxSize = 14;
+            var surface = SlotSurface;
+            var shape = surface != null ? surface.sprite : null;
+            var fill = InventoryToggle.AddQuickImage("Fill", rect,
+                surface != null && surface.color.a > 0f ? surface.color : InventoryTheme.Card, shape);
+            fill.transform.SetAsFirstSibling();
+            InventoryToggle.StretchQuick(fill.rectTransform, Vector2.one * 2f, Vector2.one * -2f);
+            quickKeys[i] = InventoryToggle.AddQuickKey(rect, font, shape);
         }
     }
 

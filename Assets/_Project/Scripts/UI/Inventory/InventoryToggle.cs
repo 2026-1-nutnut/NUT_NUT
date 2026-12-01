@@ -9,8 +9,8 @@ using UnityEngine.UI;
 public sealed class InventoryToggle : MonoBehaviour
 {
     // Colors from the inventory's bag well and parchment frame.
-    private static readonly Color QuickLeather = new Color32(0x46, 0x33, 0x2D, 255);
-    private static readonly Color QuickParchment = new Color32(0xDA, 0xBD, 0xA1, 255);
+    internal static readonly Color QuickLeather = new Color32(0x46, 0x33, 0x2D, 255);
+    internal static readonly Color QuickParchment = new Color32(0xDA, 0xBD, 0xA1, 255);
     private const float QuickHudScale = .7f;
     private const float QuickPitch = 70f;
     [SerializeField] private GameObject inventoryPanel;
@@ -166,15 +166,7 @@ public sealed class InventoryToggle : MonoBehaviour
             quickRings[i].enabled = cooldown > 0f;
             if (cooldown > 0f) quickRings[i].SetProgress(cooldown);
             quickLabels[i].text = item != null && icon == null ? BagSlotUI.ItemName(item) : string.Empty;
-            var key = quickKeyLabels[i];
-            string binding = keys.QuickLabel(i);
-            if (key.text != binding)
-            {
-                key.text = binding;
-                var tab = (RectTransform)key.transform.parent;
-                tab.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal,
-                    Mathf.Clamp(key.preferredWidth + 6f, 23f, 56f));
-            }
+            SetQuickKey(quickKeyLabels[i], keys.QuickLabel(i));
             quickCounts[i].text = placement.Count > 1 ? placement.Count.ToString() : string.Empty;
             quickRemainingUses[i] = BagSlotUI.UpdateUsesBadge(quickRemainingUses[i], quickFrames[i].transform,
                 quickLabels[i].font, item != null ? placement.RemainingUses : -1);
@@ -261,23 +253,37 @@ public sealed class InventoryToggle : MonoBehaviour
             quickLabels[i].resizeTextForBestFit = true;
             quickLabels[i].resizeTextMinSize = 10;
             quickLabels[i].resizeTextMaxSize = 15;
-            var keyTab = AddQuickImage("Key Tab", rect, QuickParchment, shape).rectTransform;
-            keyTab.anchorMin = keyTab.anchorMax = keyTab.pivot = Vector2.up;
-            keyTab.anchoredPosition = new Vector2(2f, -2f);
-            keyTab.sizeDelta = new Vector2(23f, 19f);
-            quickKeyLabels[i] = AddQuickLabel("Key", keyTab, keyFont, 14, TextAnchor.MiddleCenter, QuickLeather,
-                Vector2.zero, Vector2.zero);
-            quickKeyLabels[i].fontStyle = FontStyle.Normal;
-            quickKeyLabels[i].resizeTextForBestFit = true;
-            quickKeyLabels[i].resizeTextMinSize = 9;
-            quickKeyLabels[i].resizeTextMaxSize = 14;
+            quickKeyLabels[i] = AddQuickKey(rect, keyFont, shape);
             quickCounts[i] = AddQuickLabel("Count", rect, font, 17, TextAnchor.LowerRight, InventoryTheme.Panel,
                 new Vector2(4f, 4f), new Vector2(-6f, -3f));
             quickCounts[i].gameObject.AddComponent<Outline>().effectColor = QuickLeather;
         }
     }
 
-    private static Image AddQuickImage(string name, Transform parent, Color color, Sprite shape = null)
+    internal static void SetQuickKey(Text label, string binding)
+    {
+        if (label.text == binding) return;
+        label.text = binding;
+        ((RectTransform)label.transform.parent).SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal,
+            Mathf.Clamp(label.preferredWidth + 6f, 23f, 56f));
+    }
+
+    internal static Text AddQuickKey(RectTransform rect, Font keyFont, Sprite shape)
+    {
+        var keyTab = AddQuickImage("Key Tab", rect, QuickParchment, shape).rectTransform;
+        keyTab.anchorMin = keyTab.anchorMax = keyTab.pivot = Vector2.up;
+        keyTab.anchoredPosition = new Vector2(2f, -2f);
+        keyTab.sizeDelta = new Vector2(23f, 19f);
+        var label = AddQuickLabel("Key", keyTab, keyFont, 14, TextAnchor.MiddleCenter, QuickLeather,
+            Vector2.zero, Vector2.zero);
+        label.fontStyle = FontStyle.Normal;
+        label.resizeTextForBestFit = true;
+        label.resizeTextMinSize = 9;
+        label.resizeTextMaxSize = 14;
+        return label;
+    }
+
+    internal static Image AddQuickImage(string name, Transform parent, Color color, Sprite shape = null)
     {
         var image = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<Image>();
         image.transform.SetParent(parent, false);
@@ -306,7 +312,7 @@ public sealed class InventoryToggle : MonoBehaviour
         return label;
     }
 
-    private static void StretchQuick(RectTransform rect, Vector2 insetMin, Vector2 insetMax)
+    internal static void StretchQuick(RectTransform rect, Vector2 insetMin, Vector2 insetMax)
     {
         rect.anchorMin = Vector2.zero;
         rect.anchorMax = Vector2.one;

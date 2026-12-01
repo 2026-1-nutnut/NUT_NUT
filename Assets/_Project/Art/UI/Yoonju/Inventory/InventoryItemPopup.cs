@@ -22,12 +22,14 @@ public sealed class InventoryItemPopup : MonoBehaviour
         foreach (var graphic in GetComponentsInChildren<Graphic>(true))
             graphic.raycastTarget = false;
 
-        title.fontSize = 40;
-        title.alignment = TextAnchor.MiddleLeft;
-        title.color = new Color32(73, 48, 33, 255);
-        description.fontSize = 30;
-        description.alignment = TextAnchor.UpperLeft;
-        description.color = new Color32(58, 40, 30, 255);
+        title.fontSize = 28;
+        title.alignment = TextAnchor.UpperCenter;
+        title.color = new Color32(127, 85, 69, 255);
+        description.fontSize = 16;
+        description.alignment = TextAnchor.UpperCenter;
+        description.color = new Color32(78, 53, 46, 255);
+        foreach (var label in new[] { title, description })
+            if (label.font.lineHeight > 0) label.lineSpacing = 1.4f * label.font.fontSize / label.font.lineHeight;
     }
 
     public void Open(BagSlotUI slot, string useHint)
@@ -48,17 +50,24 @@ public sealed class InventoryItemPopup : MonoBehaviour
     {
         var frame = (RectTransform)transform.parent;
         var tile = (RectTransform)source.transform;
-        float width = Mathf.Min(555f, frame.rect.width);
-        float titleLeft = icon.enabled ? 156f : 66f;
-        icon.rectTransform.anchoredPosition = new Vector2(58f, -26f);
-        icon.rectTransform.sizeDelta = new Vector2(83f, 72f);
-        title.rectTransform.anchoredPosition = new Vector2(titleLeft, -24f);
-        title.rectTransform.sizeDelta = new Vector2(Mathf.Max(1f, width - titleLeft - 32f), 78f);
-        description.rectTransform.anchoredPosition = new Vector2(74f, -116f);
-        description.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, Mathf.Max(1f, width - 114f));
-        float bodyHeight = Mathf.Min(Mathf.Max(42f, description.preferredHeight), Mathf.Max(42f, frame.rect.height - 145f));
-        description.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, bodyHeight + 3f);
-        Rect.sizeDelta = new Vector2(width, 144f + bodyHeight);
+        float width = Mathf.Min(455f, frame.rect.width);
+        float center = width * (242f / 455f);
+        icon.rectTransform.anchoredPosition = new Vector2(center - 72f, -34f);
+        icon.rectTransform.sizeDelta = new Vector2(151f, 123f);
+        float textWidth = Mathf.Min(158f, width - 42f);
+        title.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, textWidth);
+        description.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, textWidth);
+        float titleHeight = Mathf.Max(39.2f, title.preferredHeight);
+        float titleTop = icon.enabled ? 183f : 34f;
+        float bodyTop = titleTop + titleHeight + 12f;
+        if (bodyTop + description.preferredHeight + 46f > 324f)
+            description.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width - 108f);
+        float bodyHeight = Mathf.Max(22.4f, description.preferredHeight);
+        title.rectTransform.anchoredPosition = new Vector2(center - textWidth / 2f, -titleTop);
+        title.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, titleHeight);
+        description.rectTransform.anchoredPosition = new Vector2(center - description.rectTransform.rect.width / 2f, -bodyTop);
+        description.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, bodyHeight + 2f);
+        Rect.sizeDelta = new Vector2(width, Mathf.Max(324f, bodyTop + bodyHeight + 46f));
 
         var right = frame.InverseTransformPoint(tile.TransformPoint(new Vector3(tile.rect.xMax, tile.rect.yMax)));
         var left = frame.InverseTransformPoint(tile.TransformPoint(new Vector3(tile.rect.xMin, tile.rect.yMax)));
