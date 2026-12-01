@@ -177,6 +177,13 @@ public class RentTalk_TEMP : MonoBehaviour
         scaler.referenceResolution = new Vector2(1920f, 1080f);
         scaler.matchWidthOrHeight = 0.5f;
 
+        if (!string.IsNullOrEmpty(speakerName))
+        {
+            BuildSpeakerBubble();
+            canvasObject.SetActive(false);
+            return;
+        }
+
         // 바깥 흰 테두리 → 안쪽 검정 박스.
         RectTransform frame = CreateImage("Frame", canvasObject.transform, Color.white);
         frame.anchorMin = new Vector2(0f, 0f);
@@ -203,30 +210,49 @@ public class RentTalk_TEMP : MonoBehaviour
         markRect.sizeDelta = new Vector2(60f, 60f);
         markRect.anchoredPosition = new Vector2(-28f, 18f);
 
-        if (!string.IsNullOrEmpty(speakerName))
-        {
-            var style = GamePanelStyle.Current;
-            style.Paint(frame.GetComponent<Image>(), GamePanelStyle.Leather);
-            style.Paint(box.GetComponent<Image>(), GamePanelStyle.Cream);
-            frame.offsetMin = new Vector2(130f, 50f);
-            frame.offsetMax = new Vector2(-130f, 50f + boxHeight);
-            bodyText.font = style.Body;
-            bodyText.color = GamePanelStyle.Ink;
-            bodyText.alignment = TextAnchor.MiddleLeft;
-            nextMark.color = GamePanelStyle.Leather;
-            var badge = CreateImage("Speaker", frame, GamePanelStyle.Leather);
-            style.Paint(badge.GetComponent<Image>(), GamePanelStyle.Leather);
-            badge.anchorMin = badge.anchorMax = badge.pivot = Vector2.up;
-            badge.sizeDelta = new Vector2(172f, 52f);
-            badge.anchoredPosition = new Vector2(28f, 25f);
-            var name = CreateText("Name", badge, 27, TextAnchor.MiddleCenter);
-            name.font = style.Heading;
-            name.text = speakerName;
-            name.color = GamePanelStyle.Cream;
-            Stretch(name.rectTransform, 0f);
-        }
-
         canvasObject.SetActive(false);
+    }
+
+    private void BuildSpeakerBubble()
+    {
+        // Match ShopStyles.uss (#speech, #line and .speaker) at the town dialogue anchor.
+        var style = GamePanelStyle.Current;
+        font = style.Body;
+        var bubble = CreateImage("Speech", canvasObject.transform, GamePanelStyle.Cream);
+        bubble.anchorMin = new Vector2(0.2f, 0f);
+        bubble.anchorMax = new Vector2(0.8f, 0f);
+        bubble.pivot = new Vector2(0.5f, 0f);
+        bubble.anchoredPosition = new Vector2(0f, 50f);
+        bubble.sizeDelta = new Vector2(0f, 172f);
+        var surface = bubble.GetComponent<Image>();
+        style.Paint(surface, GamePanelStyle.Cream);
+        surface.pixelsPerUnitMultiplier = 24f / 56f;
+
+        bodyText = CreateText("Text", bubble, 24, TextAnchor.MiddleCenter);
+        bodyText.color = GamePanelStyle.Ink;
+        bodyText.horizontalOverflow = HorizontalWrapMode.Wrap;
+        Stretch(bodyText.rectTransform, 22f);
+
+        Color badgeColor = new Color32(119, 81, 61, 255);
+        var badge = CreateImage("Speaker", bubble, badgeColor);
+        var badgeImage = badge.GetComponent<Image>();
+        style.Paint(badgeImage, badgeColor);
+        badgeImage.pixelsPerUnitMultiplier = 24f / 28f;
+        badge.anchorMin = badge.anchorMax = Vector2.up;
+        badge.sizeDelta = new Vector2(134f, 46f);
+        badge.anchoredPosition = new Vector2(49f, -19f);
+        badge.localRotation = Quaternion.Euler(0f, 0f, 9.74f);
+        var name = CreateText("Name", badge, 28, TextAnchor.MiddleCenter);
+        name.text = speakerName;
+        Stretch(name.rectTransform, 0f);
+
+        nextMark = CreateText("Next", bubble, 16, TextAnchor.MiddleCenter);
+        nextMark.text = "▼";
+        nextMark.color = badgeColor;
+        var mark = nextMark.rectTransform;
+        mark.anchorMin = mark.anchorMax = new Vector2(1f, 0f);
+        mark.sizeDelta = new Vector2(26f, 24f);
+        mark.anchoredPosition = new Vector2(-39f, 26f);
     }
 
     private static RectTransform CreateImage(string name, Transform parent, Color color)
