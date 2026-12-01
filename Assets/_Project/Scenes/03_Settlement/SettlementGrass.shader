@@ -10,6 +10,7 @@ Shader "NutNut/Settlement/Grass"
         _WindStrength ("Wind Bend / Height", Range(0, 0.35)) = 0.13
         _WindSpeed ("Wind Speed", Range(0, 5)) = 1.65
         _FadeEnd ("Meadow fade distance (0 disables)", Float) = 0
+        _MeadowField ("Meadow pigment and growth", 2D) = "black" {}
     }
 
     SubShader
@@ -20,6 +21,8 @@ Shader "NutNut/Settlement/Grass"
 
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "Meadow/MeadowWind.hlsl"
+        float4 _SettlementGrassActor;
 
         CBUFFER_START(UnityPerMaterial)
             half4 _RootColor;
@@ -29,6 +32,7 @@ Shader "NutNut/Settlement/Grass"
             float _WindStrength;
             float _WindSpeed;
             float _FadeEnd;
+            float4 _MeadowField_ST;
         CBUFFER_END
 
         struct BladeVertex
@@ -40,22 +44,27 @@ Shader "NutNut/Settlement/Grass"
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
 
-        float3 BendGrass(float3 positionOS, out float height)
+        float3 BendGrass(float3 positionOS, out float height, out float gust)
         {
             float3 positionWS = TransformObjectToWorld(positionOS);
             float bladeHeight = max(_BladeHeight, 0.001);
             height = saturate((positionOS.y - _BladeBase) / bladeHeight);
             float worldHeight = length(mul((float3x3)GetObjectToWorldMatrix(), float3(0, bladeHeight, 0)));
             float time = _Time.y * _WindSpeed;
-            float gust = sin(dot(positionWS.xz, float2(.49,.24)) - time);
-            float wave = .68 * gust + .24 * sin(dot(positionWS.xz, float2(1.28,-.54)) - time * 1.42)
-                       + .08 * sin(positionWS.x * 3.5 + positionWS.z * 2.1 - time * 2.7);
+            gust = MeadowGust(positionWS.xz, _Time.y);
+            float ripple = sin(dot(positionWS.xz, float2(1.58,-.83)) - time * 2.12);
+            float wave = .10 + 1.12 * gust + .17 * ripple;
             // Keep the stem fixed at the soil line, including clumps with a buried pivot.
             float bend = saturate((positionOS.y - max(0.0, _BladeBase)) / bladeHeight);
             positionWS.xz += float2(0.86, 0.51) * (worldHeight * _WindStrength * wave * bend * bend);
             positionWS.y -= .055 * worldHeight * wave * wave * bend * bend;
             if (_FadeEnd > 0)
             {
+                float3 delta = positionWS - _SettlementGrassActor.xyz;
+                float contact = saturate(1.0 - dot(delta.xz, delta.xz) * 2.35) *
+                    saturate(1.3 - abs(delta.y)) * _SettlementGrassActor.w * bend;
+                positionWS.xz += delta.xz * contact * 1.20;
+                positionWS.y -= contact * worldHeight * .32;
                 // Lower the blades into the matching ground colour before their cell is culled.
                 float3 pivot = TransformObjectToWorld(float3(0, 0, 0));
                 float dist = distance(pivot, GetCameraPositionWS());
@@ -69,6 +78,7 @@ Shader "NutNut/Settlement/Grass"
         half3 GrassNormal(half3 normalWS, half faceSign)
         {
             half3 n = NormalizeNormalPerPixel(normalWS) * faceSign;
+            if (_FadeEnd > 0) return normalize(half3(n.x * .22h, 1.0h, n.z * .22h));
             return normalize(half3(n.x * 0.62h, 0.70h + abs(n.y) * 0.30h, n.z * 0.62h));
         }
         ENDHLSL
@@ -81,6 +91,7 @@ Shader "NutNut/Settlement/Grass"
             #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma shader_feature_local_vertex _MEADOW_FIELD
             #pragma multi_compile_instancing
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
@@ -93,6 +104,8 @@ Shader "NutNut/Settlement/Grass"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             TEXTURE2D(_BladeRibs);
             SAMPLER(sampler_BladeRibs);
+            TEXTURE2D(_MeadowField);
+            SAMPLER(sampler_MeadowField);
 
             struct Varyings
             {
@@ -115,16 +128,21 @@ Shader "NutNut/Settlement/Grass"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
-                float height;
-                output.positionWS = BendGrass(input.positionOS, height);
+                float height, crest;
+                output.positionWS = BendGrass(input.positionOS, height, crest);
                 output.positionCS = TransformWorldToHClip(output.positionWS);
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 float2 origin = TransformObjectToWorld(float3(0, 0, 0)).xz;
                 float hue = frac(dot(origin, float2(0.75488, 0.56984))) * 2.0 - 1.0;
                 output.albedo = lerp(_RootColor.rgb, _TipColor.rgb, smoothstep(0.0, 1.0, height));
                 output.albedo *= 1.0h + half3(0.065h, 0.018h, -0.052h) * hue;
-                half breeze = sin(dot(output.positionWS.xz, float2(.49,.24)) - _Time.y * _WindSpeed);
-                output.albedo *= 1.0h + .10h * height * breeze;
+                #ifdef _MEADOW_FIELD
+                    float2 fieldUV = output.positionWS.xz * _MeadowField_ST.xy + _MeadowField_ST.zw;
+                    half3 field = SAMPLE_TEXTURE2D_LOD(_MeadowField, sampler_MeadowField, fieldUV, 0).rgb;
+                    half lightTip = smoothstep(.06h, .83h, height);
+                    output.albedo = field * lerp(.76h, 1.19h, lightTip) *
+                        lerp(half3(1,1,1), half3(1.29h,1.12h,.90h), lightTip * crest);
+                #endif
                 // The folded blades have a longitudinal UV and a green vertex-color mask.
                 output.leafSurface = float3(input.bladeUV, saturate(input.color.g - input.color.r));
                 output.fogFactor = ComputeFogFactor(output.positionCS.z);
@@ -184,8 +202,8 @@ Shader "NutNut/Settlement/Grass"
             float4 ShadowVert(BladeVertex input) : SV_POSITION
             {
                 UNITY_SETUP_INSTANCE_ID(input);
-                float height;
-                float3 p = BendGrass(input.positionOS, height);
+                float height, gust;
+                float3 p = BendGrass(input.positionOS, height, gust);
                 half3 n = TransformObjectToWorldNormal(input.normalOS);
                 #if _CASTING_PUNCTUAL_LIGHT_SHADOW
                     float3 light = normalize(_LightPosition - p);
@@ -219,8 +237,8 @@ Shader "NutNut/Settlement/Grass"
                 DepthVaryings output = (DepthVaryings)0;
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
-                float height;
-                output.positionCS = TransformWorldToHClip(BendGrass(input.positionOS, height));
+                float height, gust;
+                output.positionCS = TransformWorldToHClip(BendGrass(input.positionOS, height, gust));
                 return output;
             }
             half DepthFrag(DepthVaryings input) : SV_Target { return input.positionCS.z; }
@@ -252,8 +270,8 @@ Shader "NutNut/Settlement/Grass"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_TRANSFER_INSTANCE_ID(input, output);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
-                float height;
-                output.positionCS = TransformWorldToHClip(BendGrass(input.positionOS, height));
+                float height, gust;
+                output.positionCS = TransformWorldToHClip(BendGrass(input.positionOS, height, gust));
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 return output;
             }

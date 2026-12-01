@@ -21,7 +21,13 @@ internal static class SettlementMeadowBaker
         try
         {
             map.LoadImage(File.ReadAllBytes(AssetDatabase.GetAssetPath(soil.GetTexture("_BaseMap"))));
-            BakePatches(ground, map, soil.GetTextureScale("_BaseMap"), soil.GetTextureOffset("_BaseMap"));
+            Vector2 scale = soil.GetTextureScale("_BaseMap"), offset = soil.GetTextureOffset("_BaseMap");
+            var field = BakeField(map);
+            BindField(AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Scenes/03_Settlement/Settlement_MeadowBlades.mat"), field, scale, offset);
+            foreach (var material in ground.GetComponent<MeshRenderer>().sharedMaterials)
+                if (material != null && (material.name == "VillageLoam" || material.name == "ForestLoam"))
+                    BindField(material, field, scale, offset);
+            BakePatches(ground, map, field, scale, offset);
             SaveMesh(BuildMesh(false), "BentSedge");
             SaveMesh(BuildMesh(true), "BentSedgeDistance");
             AssetDatabase.SaveAssets();
@@ -52,47 +58,36 @@ internal static class SettlementMeadowBaker
         var random = new Random(2761);
         var vertices = new List<Vector3>();
         var indices = new List<int>();
-        for (int tuft = 0; tuft < 8; tuft++)
+        // Stratified roots cover the whole patch. Neighbouring ribbons share a lean
+        // without forming conspicuous radial fans when the patch is repeated.
+        for (int row = 0; row < 8; row++)
+        for (int column = 0; column < 10; column++)
         {
-            Vector3 foot = Direction(tuft * 2.4f) * (.23f * Mathf.Sqrt(tuft));
-            float tuftHeight = Range(random, .21f, .41f);
-            for (int leaf = 0; leaf < 7; leaf++)
+            Vector3 root = new Vector3((column + Range(random, .06f, .94f)) / 10f - .5f,
+                -.018f, (row + Range(random, .06f, .94f)) / 8f - .5f) * 1.48f;
+            float angle = Range(random, -1.45f, 1.45f) + root.z * 1.3f;
+            Vector3 lean = Direction(angle);
+            Vector3 side = Direction(angle + Mathf.PI / 2 + Range(random, -.8f, .8f));
+            float h = Range(random, .32f, .64f);
+            float w = h * Range(random, .028f, .053f);
+            float sweep = h * Range(random, .25f, .57f);
+            var tip = root + Vector3.up * h + lean * sweep;
+            if (distant && (row + column * 3) % 4 != 0) continue;
+            int i = vertices.Count;
+            if (distant) w *= 1.65f;
+            vertices.Add(root - side * w);
+            vertices.Add(root + side * w);
+            if (distant)
             {
-                float angle = Range(random, 0f, 1f) + leaf * 2.4f;
-                Vector3 forward = Direction(angle);
-                Vector3 side = Direction(angle + Mathf.PI / 2);
-                Vector3 root = foot + forward * Range(random, .015f, .10f) - Vector3.up * .022f;
-                float h = tuftHeight * Range(random, .65f, 1.25f);
-                float width = Range(random, .015f, .035f);
-                float bend = h * Range(random, .35f, .97f);
-                Vector3 middle = root + Vector3.up * h * .64f + forward * bend * .26f;
-                Vector3 tip = root + Vector3.up * h + forward * bend + side * Range(random, -.05f, .05f);
-                if (distant && leaf != 0 && leaf != 3) continue;
-                int i = vertices.Count;
-                if (distant)
-                {
-                    vertices.Add(root - side * width * 1.4f);
-                    vertices.Add(root + side * width * 1.4f);
-                    vertices.Add(tip);
-                    indices.AddRange(new[] { i, i + 1, i + 2 });
-                    continue;
-                }
-                vertices.Add(root - side * width);
-                vertices.Add(root + side * width);
-                vertices.Add(middle - side * width * .72f);
-                // Narrow leaves need a bent silhouette; only the broad leaves need a central fold.
-                if (width < .026f)
-                {
-                    vertices.Add(middle + side * width * .72f);
-                    vertices.Add(tip);
-                    indices.AddRange(new[] { i,i+1,i+2, i+1,i+3,i+2, i+2,i+3,i+4 });
-                    continue;
-                }
-                vertices.Add(middle - forward * width * .48f);
-                vertices.Add(middle + side * width * .72f);
                 vertices.Add(tip);
-                indices.AddRange(new[] { i,i+1,i+3, i,i+3,i+2, i+1,i+4,i+3, i+2,i+3,i+5, i+3,i+4,i+5 });
+                indices.AddRange(new[] { i, i+1, i+2 });
+                continue;
             }
+            Vector3 knee = root + Vector3.up * h * .64f + lean * sweep * .27f;
+            vertices.Add(knee - side * w * .58f);
+            vertices.Add(knee + side * w * .58f);
+            vertices.Add(tip);
+            indices.AddRange(new[] { i,i+1,i+2, i+1,i+3,i+2, i+2,i+3,i+4 });
         }
         var mesh = new Mesh();
         mesh.SetVertices(vertices);
@@ -102,7 +97,47 @@ internal static class SettlementMeadowBaker
         return mesh;
     }
 
-    private static void BakePatches(MeshCollider ground, Texture2D map, Vector2 scale, Vector2 offset)
+    private static Texture2D BakeField(Texture2D map)
+    {
+        const int size = 128;
+        const string path = Folder + "MeadowField.asset";
+        var field = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        if (field == null)
+        {
+            field = new Texture2D(size, size, TextureFormat.RGBA32, false, false);
+            field.name = "MeadowField";
+            field.wrapMode = TextureWrapMode.Clamp;
+            AssetDatabase.CreateAsset(field, path);
+        }
+        var pixels = new Color32[size * size];
+        for (int z = 0; z < size; z++)
+        for (int x = 0; x < size; x++)
+        {
+            var soil = map.GetPixelBilinear((x + .5f) / size, (z + .5f) / size, 5);
+            float cover = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-.046f, .023f, soil.g - soil.r));
+            float climate = .68f * Mathf.PerlinNoise(x * .092f, z * .092f)
+                          + .32f * Mathf.PerlinNoise(x * .177f + 9, z * .054f);
+            float straw = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.30f, .70f, climate));
+            Color pigment = Color.Lerp(new Color(.32f, .58f, .285f), new Color(.67f, .72f, .33f), straw);
+            pigment.a = cover * Mathf.Lerp(.53f, 1f, climate);
+            pixels[z * size + x] = pigment;
+        }
+        field.SetPixels32(pixels);
+        field.Apply(false);
+        EditorUtility.SetDirty(field);
+        return field;
+    }
+
+    private static void BindField(Material material, Texture field, Vector2 scale, Vector2 offset)
+    {
+        material.SetTexture("_MeadowField", field);
+        material.SetTextureScale("_MeadowField", scale);
+        material.SetTextureOffset("_MeadowField", offset);
+        material.EnableKeyword("_MEADOW_FIELD");
+        EditorUtility.SetDirty(material);
+    }
+
+    private static void BakePatches(MeshCollider ground, Texture2D map, Texture2D field, Vector2 scale, Vector2 offset)
     {
         var random = new Random(19317);
         var nearby = new Collider[16];
@@ -114,7 +149,7 @@ internal static class SettlementMeadowBaker
         for (float z = bounds.min.z + 1; z < bounds.max.z - 1; z += 1.05f)
         for (float x = bounds.min.x + 1; x < bounds.max.x - 1; x += 1.05f)
         {
-            float px = x + Range(random, -.49f, .49f), pz = z + Range(random, -.49f, .49f);
+            float px = x + Range(random, -.38f, .38f), pz = z + Range(random, -.38f, .38f);
             Vector2 uv = Vector2.Scale(new Vector2(px, pz), scale) + offset;
             Color soil = map.GetPixelBilinear(uv.x, uv.y, 5);
             float green = (soil.g - soil.r) * 255f;
@@ -132,7 +167,8 @@ internal static class SettlementMeadowBaker
                 Quaternion.Euler(0, Range(random, 0, 360), 0);
             Vector3 angles = rotation.eulerAngles;
             float spread = Range(random, .85f, 1.24f);
-            float height = Range(random, .64f, 1.12f) * Mathf.Lerp(.58f, 1f, cover);
+            float growth = field.GetPixelBilinear(uv.x, uv.y).a;
+            float height = Range(random, .82f, 1.13f) * Mathf.Lerp(.32f, 1.40f, growth);
             writer.Write((byte)0); writer.Write((byte)0);
             writer.Write(p.x); writer.Write(p.y); writer.Write(p.z); writer.Write(angles.y);
             writer.Write(spread); writer.Write(height); writer.Write(spread);
