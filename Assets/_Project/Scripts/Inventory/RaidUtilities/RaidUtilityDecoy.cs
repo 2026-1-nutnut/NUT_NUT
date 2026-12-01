@@ -10,7 +10,9 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
     private const float AlarmLoudness = 22f;
     private const float TravelSpeed = 5.5f;
     private static readonly List<RaidUtilityDecoy> ActiveBursts = new();
-    private readonly RaycastHit[] travelHits = new RaycastHit[16];
+    private const float TravelRadius = .075f;
+    private Collider[] overlaps = new Collider[8];
+    private RaycastHit[] travelHits = new RaycastHit[16];
     private RaidUtilityItemData data;
     private NpcBrain[] residents;
     private Transform user;
@@ -28,7 +30,8 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
     private bool IsFirework => data.kind == RaidUtilityItemData.UtilityKind.Firework;
     private float Delay => IsFirework ? FireworkDelay : TimerDelay;
 
-    internal void Initialize(RaidUtilityItemData item, Vector3 forward, Transform originator, NpcBrain[] knownResidents)
+    internal void Initialize(RaidUtilityItemData item, Vector3 forward, Transform originator, NpcBrain[] knownResidents,
+        float launchDistance)
     {
         data = item;
         user = originator;
@@ -44,7 +47,8 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         if (IsFirework)
         {
             CreateSparks();
-            if (data.fuse != null) sound.PlayOneShot(data.fuse);
+            if (MoveUntilImpact(launchDistance)) Fire();
+            else if (data.fuse != null) sound.PlayOneShot(data.fuse);
         }
         else if (data.fuse != null)
         {
@@ -63,7 +67,11 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         {
             if (IsFirework)
             {
-                Move(Mathf.Min(Time.deltaTime, Delay - previous));
+                if (MoveUntilImpact(TravelSpeed * Mathf.Min(Time.deltaTime, Delay - previous)))
+                {
+                    Fire();
+                    return;
+                }
                 if (elapsed < Delay && elapsed >= nextPulse)
                 {
                     Emit(8f, .4f, "FireworkFuse");
@@ -88,22 +96,31 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         }
     }
 
-    private void Move(float dt)
+    private bool IsObstacle(Collider other) =>
+        !other.transform.IsChildOf(transform) && (user == null || !other.transform.IsChildOf(user));
+
+    private bool MoveUntilImpact(float distance)
     {
-        if (dt <= 0f || direction == Vector3.zero) return;
-        float step = TravelSpeed * dt;
-        int count = Physics.SphereCastNonAlloc(transform.position, .075f, direction, travelHits, step,
-            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-        float clearDistance = step;
+        // SphereCast does not report colliders that already overlap its origin.
+        int count;
+        while ((count = Physics.OverlapSphereNonAlloc(transform.position, TravelRadius, overlaps,
+                   Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) == overlaps.Length)
+            System.Array.Resize(ref overlaps, overlaps.Length * 2);
+        for (int i = 0; i < count; i++)
+            if (IsObstacle(overlaps[i])) return true;
+        if (distance <= 0f) return false;
+
+        while ((count = Physics.SphereCastNonAlloc(transform.position, TravelRadius, direction, travelHits, distance,
+                   Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) == travelHits.Length)
+            System.Array.Resize(ref travelHits, travelHits.Length * 2);
+        float nearest = float.PositiveInfinity;
         for (int i = 0; i < count; i++)
         {
             var hit = travelHits[i];
-            if (hit.collider.transform.IsChildOf(transform) || (user != null && hit.collider.transform.IsChildOf(user)))
-                continue;
-            clearDistance = Mathf.Min(clearDistance, Mathf.Max(0f, hit.distance - .025f));
+            if (IsObstacle(hit.collider)) nearest = Mathf.Min(nearest, hit.distance);
         }
-        transform.position += direction * clearDistance;
-        if (clearDistance < step) direction = Vector3.zero;
+        transform.position += direction * Mathf.Min(distance, nearest);
+        return nearest <= distance;
     }
 
     private void Fire()
@@ -112,7 +129,7 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         firedAt = Time.time;
         burstPosition = transform.position;
         ActiveBursts.Add(this);
-        if (!IsFirework) sound.Stop();
+        sound.Stop();
         if (data.report != null)
         {
             if (IsFirework) sound.PlayOneShot(data.report);

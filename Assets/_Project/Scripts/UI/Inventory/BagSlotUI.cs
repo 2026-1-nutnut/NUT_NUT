@@ -118,6 +118,8 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     {
         if (pointer.button == PointerEventData.InputButton.Right && owner != null)
             owner.OpenEquipmentMenu(PlacementId, pointer);
+        else if (pointer.button == PointerEventData.InputButton.Left && pointer.clickCount == 2)
+            owner?.EquipStoredItem(PlacementId);
     }
 
     public void OnBeginDrag(PointerEventData eventData)

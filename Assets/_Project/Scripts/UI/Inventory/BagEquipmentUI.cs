@@ -1,7 +1,8 @@
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 
-public sealed class BagEquipmentUI : MonoBehaviour
+public sealed class BagEquipmentUI : MonoBehaviour, IPointerClickHandler
 {
     [SerializeField] private BagData[] definitions;
     [SerializeField] private RectTransform dropArea;
@@ -96,6 +97,14 @@ public sealed class BagEquipmentUI : MonoBehaviour
         Refresh();
         if (status != null) status.text = success ? "가방을 벗었어요" : "가방을 내려놓을 공간이 부족해요";
     }
+    public void OnPointerClick(PointerEventData pointer)
+    {
+        if ((pointer.button == PointerEventData.InputButton.Right ||
+             (pointer.button == PointerEventData.InputButton.Left && pointer.clickCount == 2)) &&
+            inventory != null && inventory.CurrentBag != null)
+            Unequip();
+    }
+
     public void PreviewDrop(bool hover, bool valid)
     {
         if (dropArea == null) return;
