@@ -30,6 +30,7 @@ public class RentTalk_TEMP : MonoBehaviour
     private GameObject canvasObject;
     private Text bodyText;
     private Text nextMark;
+    private readonly DialogueTypewriter writer = new DialogueTypewriter();
     private bool isOpen;
     private bool holdsLock;
     private int openedFrame = -1;
@@ -72,7 +73,7 @@ public class RentTalk_TEMP : MonoBehaviour
         if (nextMark != null)
         {
             // 다음 입력을 기다리는 ▼ 깜빡임.
-            nextMark.enabled = Mathf.Repeat(Time.unscaledTime, 1f) < 0.6f;
+            nextMark.enabled = !writer.IsTyping && Mathf.Repeat(Time.unscaledTime, 1f) < 0.6f;
         }
 
         // 대화를 연 E 입력과 같은 프레임에는 닫지 않는다.
@@ -83,9 +84,16 @@ public class RentTalk_TEMP : MonoBehaviour
 
         if (KeyboardBindings.Pressed(KeyboardAction.Interact) || KeyboardBindings.Pressed(KeyboardAction.Jump))
         {
+            if (writer.IsTyping)
+            {
+                writer.Complete();
+                return;
+            }
             Close();
             Closed?.Invoke(this);
+            return;
         }
+        writer.Tick(Time.unscaledDeltaTime);
     }
 
     private void HandleInteracted(TownInteractable _)
@@ -108,7 +116,8 @@ public class RentTalk_TEMP : MonoBehaviour
         }
 
         EnsureUi();
-        bodyText.text = line;
+        writer.Begin(line, text => bodyText.text = text);
+        nextMark.enabled = false;
         canvasObject.SetActive(true);
         isOpen = true;
         openedFrame = Time.frameCount;

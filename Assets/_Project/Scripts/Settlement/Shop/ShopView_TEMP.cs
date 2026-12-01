@@ -24,6 +24,7 @@ public class ShopView_TEMP : MonoBehaviour, IShopView
     private ShopCategory currentCategory;
     private ShopTab currentTab;
     private int selected = -1;
+    private readonly DialogueTypewriter writer = new DialogueTypewriter();
 
     public event Action<ShopCategory> CategorySelected;
     public event Action<ShopTab> BuyTabSelected;
@@ -66,6 +67,7 @@ public class ShopView_TEMP : MonoBehaviour, IShopView
         dayLabel = root.Q<Label>("day");
         trendLabel = root.Q<Label>("trend");
         speech = root.Q("speech");
+        speech.RegisterCallback<ClickEvent>(e => writer.Complete());
         lineLabel = root.Q<Label>("line");
         toast = root.Q<Label>("toast");
         toast.style.display = DisplayStyle.None;
@@ -136,6 +138,7 @@ public class ShopView_TEMP : MonoBehaviour, IShopView
         overlay.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
         if (!open)
         {
+            writer.Complete();
             hideToast?.Pause();
             toast.style.display = DisplayStyle.None;
             catalog.scrollOffset = Vector2.zero;
@@ -258,6 +261,7 @@ public class ShopView_TEMP : MonoBehaviour, IShopView
     private void Update()
     {
         if (overlay == null || overlay.style.display == DisplayStyle.None) return;
+        writer.Tick(Time.unscaledDeltaTime);
         float remaining = catalog.contentContainer.layout.height - catalog.contentViewport.layout.height - catalog.scrollOffset.y;
         more.style.display = remaining > 1f ? DisplayStyle.Flex : DisplayStyle.None;
         if (remaining > 1f)
@@ -279,7 +283,8 @@ public class ShopView_TEMP : MonoBehaviour, IShopView
 
     public void ShowDialogue(string line)
     {
-        lineLabel.text = Regex.Replace(line ?? string.Empty, @"(!+)[ \t]*(?=[^!\s])", "$1\n");
+        string formatted = Regex.Replace(line ?? string.Empty, @"(!+)[ \t]*(?=[^!\s])", "$1\n");
+        writer.Begin(formatted, text => lineLabel.text = text);
         speech.style.display = string.IsNullOrEmpty(line) ? DisplayStyle.None : DisplayStyle.Flex;
     }
 
