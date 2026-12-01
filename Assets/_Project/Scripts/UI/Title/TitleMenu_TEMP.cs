@@ -315,7 +315,10 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         yield return null;
         while (TitleScreenFade.IsActive || SceneLoadingScreen.IsVisible) yield return null;
 
-        int landed = 0;
+        // Queue each impact early enough to pass through Unity's output buffers before contact.
+        AudioSettings.GetDSPBufferSize(out int bufferSamples, out int bufferCount);
+        float outputLead = Mathf.Min(stagger, bufferSamples * bufferCount / (float)Mathf.Max(1, AudioSettings.outputSampleRate));
+        int nextImpact = 0;
         float elapsed = 0f;
         while (elapsed < fall + stagger * (planks.Length - 1) + settle)
         {
@@ -327,10 +330,10 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
                 float bounce = Mathf.Clamp01((time - fall) / settle);
                 float offset = height * (1f - t * t) + 14f * Mathf.Sin(bounce * Mathf.PI) * (1f - bounce);
                 planks[i].anchoredPosition = plankSeats[i] + Vector2.up * offset;
-                if (time >= fall && i == landed)
+                if (i == nextImpact && time >= fall - outputLead)
                 {
                     PlayMenuSound(woodImpact);
-                    landed++;
+                    nextImpact++;
                 }
             }
             yield return null;
