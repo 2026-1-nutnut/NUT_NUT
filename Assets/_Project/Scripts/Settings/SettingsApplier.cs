@@ -42,7 +42,12 @@ public static class SettingsApplier
         var resolution = new Vector2Int(GameSettings.ResolutionWidth, GameSettings.ResolutionHeight);
         FullScreenMode mode = GameSettings.ScreenMode;
         if (LastDisplayRequest.HasValue && LastDisplayRequest.Value == resolution && LastDisplayMode == mode) return;
+#if UNITY_EDITOR
+        if (!Application.isBatchMode)
+            UnityEditor.PlayModeWindow.SetCustomRenderingResolution((uint)resolution.x, (uint)resolution.y, "NutNut");
+#else
         Screen.SetResolution(resolution.x, resolution.y, mode);
+#endif
         LastDisplayRequest = resolution;
         LastDisplayMode = mode;
         DisplayApplicationCount++;
