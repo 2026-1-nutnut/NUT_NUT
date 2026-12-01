@@ -3,19 +3,18 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // TEMP: 마을(03_Settlement)의 목표 표시. 첫날 튜토리얼이 끝날 때 화면 위쪽 가운데에 목표 카드를 크게 띄웠다가
-// 왼쪽 위로 작게 줄여 남긴다. 같은 실행 중 튜토리얼을 이미 끝냈으면(TownTutorialDay1.Completed) 씬이 열릴 때 바로 작은 표시로 보인다.
-// 마을 씬에만 있다(상시 서비스·다른 씬에는 없다). 진행 저장은 아직 없다.
+// 화면 상단 가로 전체를 채우는 얇은 띠로 줄여 남긴다. 같은 실행 중 튜토리얼을 이미 끝냈으면(TownTutorialDay1.Completed)
+// 씬이 열릴 때 바로 그 띠로 보인다. 마을 씬에만 있다(상시 서비스·다른 씬에는 없다). 진행 저장은 아직 없다.
 public class TownObjectiveHud_TEMP : MonoBehaviour
 {
     [Tooltip("상점(10)·이정표(15) 등 마을 패널보다 아래에 둔다.")]
     [SerializeField] private int sortingOrder = 9;
-    [Tooltip("왼쪽 위 작은 표시의 카드 크기(배율 적용 전).")]
+    [Tooltip("처음 크게 보이는 카드 크기.")]
     [SerializeField] private Vector2 cardSize = new Vector2(900f, 200f);
-    [Tooltip("처음 크게 보일 때 화면 상단 가로 전체를 채우는 띠의 높이.")]
-    [SerializeField] private float bannerHeight = 220f;
-    [Tooltip("작은 표시 배율과 왼쪽 위 여백.")]
-    [SerializeField, Range(0.2f, 1f)] private float cornerScale = 0.5f;
-    [SerializeField] private Vector2 cornerMargin = new Vector2(28f, 28f);
+    [Tooltip("큰 카드 위치: 화면 위쪽 가운데에서 아래로 내린 거리.")]
+    [SerializeField] private float cardTopOffset = 150f;
+    [Tooltip("줄어든 띠의 배율(글자 크기도 함께 줄어든다). 띠는 이 배율로도 화면 가로를 꽉 채운다.")]
+    [SerializeField, Range(0.2f, 1f)] private float barScale = 0.5f;
     [SerializeField, Min(0f)] private float shrinkSeconds = 0.6f;
 
     private RectTransform canvasRect;
@@ -30,47 +29,47 @@ public class TownObjectiveHud_TEMP : MonoBehaviour
         {
             EnsureUi();
             SetTexts(TownTutorialDay1.ObjectiveTitle, TownTutorialDay1.ObjectiveText);
-            PlaceCorner();
+            Canvas.ForceUpdateCanvases();
+            PlaceBar();
             cardGroup.alpha = 1f;
         }
     }
 
-    // 큰 카드를 holdSeconds 동안 보여 준 뒤 왼쪽 위로 줄인다. 줄어든 표시는 그대로 남는다.
+    // 큰 카드를 holdSeconds 동안 보여 준 뒤 화면 상단 전체를 채우는 띠로 줄인다. 줄어든 띠는 그대로 남는다.
     public IEnumerator PlayCard(string title, string body, float holdSeconds)
     {
         EnsureUi();
         SetTexts(title, body);
         Canvas.ForceUpdateCanvases();
-        // 처음에는 화면 상단 가로 전체를 채우는 띠로 내려온다.
-        Vector2 bannerSize = new Vector2(canvasRect.rect.width, bannerHeight);
-        card.anchoredPosition = new Vector2(0f, bannerHeight * 0.3f);
-        card.sizeDelta = bannerSize;
-        card.localScale = Vector3.one;
+        Vector2 bigPosition = BigPosition();
+        card.anchoredPosition = bigPosition;
+        card.sizeDelta = cardSize;
+        card.localScale = Vector3.one * 0.9f;
 
-        for (float elapsed = 0f; elapsed < 0.3f; elapsed += Time.unscaledDeltaTime)
+        for (float elapsed = 0f; elapsed < 0.25f; elapsed += Time.unscaledDeltaTime)
         {
-            float t = Mathf.SmoothStep(0f, 1f, elapsed / 0.3f);
+            float t = Mathf.SmoothStep(0f, 1f, elapsed / 0.25f);
             cardGroup.alpha = t;
-            card.anchoredPosition = new Vector2(0f, Mathf.Lerp(bannerHeight * 0.3f, 0f, t));
+            card.localScale = Vector3.one * Mathf.Lerp(0.9f, 1f, t);
             yield return null;
         }
 
         cardGroup.alpha = 1f;
-        card.anchoredPosition = Vector2.zero;
+        card.localScale = Vector3.one;
         yield return new WaitForSecondsRealtime(holdSeconds);
 
-        // 왼쪽 위 작은 표시로 줄어든다(크기·위치·배율을 함께 옮긴다).
-        Vector2 cornerPosition = CornerPosition();
+        // 화면 상단에 붙으며 가로로 꽉 차는 띠가 된다(위치·크기·배율을 함께 옮긴다).
+        Vector2 barSize = BarSize();
         for (float elapsed = 0f; elapsed < shrinkSeconds; elapsed += Time.unscaledDeltaTime)
         {
             float t = Mathf.SmoothStep(0f, 1f, elapsed / shrinkSeconds);
-            card.anchoredPosition = Vector2.Lerp(Vector2.zero, cornerPosition, t);
-            card.sizeDelta = Vector2.Lerp(bannerSize, cardSize, t);
-            card.localScale = Vector3.one * Mathf.Lerp(1f, cornerScale, t);
+            card.anchoredPosition = Vector2.Lerp(bigPosition, Vector2.zero, t);
+            card.sizeDelta = Vector2.Lerp(cardSize, barSize, t);
+            card.localScale = Vector3.one * Mathf.Lerp(1f, barScale, t);
             yield return null;
         }
 
-        PlaceCorner();
+        PlaceBar();
     }
 
     private void SetTexts(string title, string body)
@@ -79,15 +78,22 @@ public class TownObjectiveHud_TEMP : MonoBehaviour
         bodyText.text = body;
     }
 
-    private void PlaceCorner()
+    private void PlaceBar()
     {
-        card.anchoredPosition = CornerPosition();
-        card.sizeDelta = cardSize;
-        card.localScale = Vector3.one * cornerScale;
+        card.anchoredPosition = Vector2.zero;
+        card.sizeDelta = BarSize();
+        card.localScale = Vector3.one * barScale;
     }
 
-    // 카드는 왼쪽 위 기준(anchor·pivot)으로 둔다.
-    private Vector2 CornerPosition() => new Vector2(cornerMargin.x, -cornerMargin.y);
+    // 배율을 적용한 뒤에도 화면 가로를 꽉 채우도록 너비를 배율로 나눈다. 높이는 카드 높이(배율 적용 후 절반 등).
+    private Vector2 BarSize() => new Vector2(canvasRect.rect.width / barScale, cardSize.y);
+
+    // 카드는 왼쪽 위 기준(anchor·pivot)으로 둔다. 큰 카드는 가로 가운데.
+    private Vector2 BigPosition()
+    {
+        float width = canvasRect.rect.width;
+        return new Vector2((width - cardSize.x) * 0.5f, -cardTopOffset);
+    }
 
     private void EnsureUi()
     {
