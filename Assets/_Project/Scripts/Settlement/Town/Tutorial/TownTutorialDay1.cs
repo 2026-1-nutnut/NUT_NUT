@@ -90,7 +90,9 @@ public class TownTutorialDay1 : MonoBehaviour
     [SerializeField] private Transform nestCamPoint;
     [SerializeField] private Transform nestPlayerPoint;
     [SerializeField] private Transform nestLandlordPoint;
-    [Tooltip("다람쥐·청설모가 바라볼 대상(둥지 입구 InteractPoint_Nest 등).")]
+    [Tooltip("켜면 둥지 소개에서 다람쥐와 청설모가 서로 마주 본다(둥지 안 대화). 끄면 둘 다 nestLookTarget을 본다.")]
+    [SerializeField] private bool nestFaceEachOther = true;
+    [Tooltip("nestFaceEachOther가 꺼져 있을 때 다람쥐·청설모가 바라볼 대상(둥지 입구 InteractPoint_Nest 등).")]
     [SerializeField] private Transform nestLookTarget;
     [Tooltip("대사 camPoint 키와 카메라 지점. Main은 비워 두면 nestCamPoint를 쓴다. 지점이 비어 있으면 카메라를 옮기지 않는다.")]
     [SerializeField] private CameraKey[] cameraKeys =
@@ -390,8 +392,10 @@ public class TownTutorialDay1 : MonoBehaviour
         yield return FadeOverlay(0f, 1f, nestFadeSeconds);
         SetCameraTarget(nestCamPoint, 0f);
         SaveLandlordPose();
-        PlaceFacing(nestPlayerPoint, player != null ? player.transform : null, true);
-        PlaceFacing(nestLandlordPoint, landlordModel, false);
+        Transform playerLook = nestFaceEachOther ? nestLandlordPoint : nestLookTarget;
+        Transform landlordLook = nestFaceEachOther ? nestPlayerPoint : nestLookTarget;
+        PlaceFacing(nestPlayerPoint, player != null ? player.transform : null, true, playerLook);
+        PlaceFacing(nestLandlordPoint, landlordModel, false, landlordLook);
         yield return new WaitForSecondsRealtime(nestBlackHoldSeconds);
         yield return FadeOverlay(1f, 0f, nestFadeSeconds);
 
@@ -611,8 +615,8 @@ public class TownTutorialDay1 : MonoBehaviour
         landlordModel.gameObject.SetActive(landlordOriginalActive);
     }
 
-    // 지점(바닥)에 세우고 nestLookTarget을 바라보게 한다. 플레이어는 Teleport(서는 높이 포함), 그 밖은 위치를 그대로 옮긴다.
-    private void PlaceFacing(Transform point, Transform target, bool isPlayer)
+    // 지점(바닥)에 세우고 look을 바라보게 한다. 플레이어는 Teleport(서는 높이 포함), 그 밖은 위치를 그대로 옮긴다.
+    private void PlaceFacing(Transform point, Transform target, bool isPlayer, Transform look)
     {
         if (point == null || target == null)
         {
@@ -620,9 +624,9 @@ public class TownTutorialDay1 : MonoBehaviour
         }
 
         Quaternion rotation = point.rotation;
-        if (nestLookTarget != null)
+        if (look != null)
         {
-            Vector3 toward = nestLookTarget.position - point.position;
+            Vector3 toward = look.position - point.position;
             toward.y = 0f;
             if (toward.sqrMagnitude > 0.0001f)
             {
