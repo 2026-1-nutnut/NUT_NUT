@@ -25468,8 +25468,6 @@ GameObject:
   - component: {fileID: 1255901257}
   - component: {fileID: 1255901256}
   - component: {fileID: 1255901255}
-  - component: {fileID: 1255901254}
-  - component: {fileID: 1255901253}
   m_Layer: 0
   m_Name: Garage Shutter
   m_TagString: Untagged
@@ -25492,43 +25490,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1689376393}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1255901253
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1255901251}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1c3a8c8770d545e428aaa09eba71bfba, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::RaidDoor
-  positiveHandle: {x: -0.818, y: 1.048, z: 0.098}
-  negativeHandle: {x: 0, y: 0.9, z: -0.055}
-  hasPositiveHandle: 0
-  openAngle: -90
-  liftHeight: 2.15
-  openDuration: 0.82
-  allowClimbingWhenOpen: 0
---- !u!114 &1255901254
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1255901251}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7dd36b1c22ae6b0468faa410540e51fe, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ClimbableSurface
-  boxCollder: {fileID: 1255901255}
-  climbSpeed: 2
-  lateralSpeedRatio: 0.5
-  mantleDuration: 0.35
-  jumpOffSpeed: 4
-  topAnchor: {fileID: 0}
 --- !u!65 &1255901255
 BoxCollider:
   m_ObjectHideFlags: 0
