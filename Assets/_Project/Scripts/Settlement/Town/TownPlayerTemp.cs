@@ -104,7 +104,7 @@ public class TownPlayerTemp : MonoBehaviour
         bool canJump = grounded || (coyoteAvailable && Time.time - lastGroundedTime <= coyoteTime);
         if (jumpBufferTimer > 0f && canJump)
         {
-            verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
+            verticalVelocity = Mathf.Sqrt(jumpHeight * CarriedWeightEffects.JumpHeight * -2f * gravity);
             if (verticalVelocity > 0f)
             {
                 jumpAwaitingLanding = true;
@@ -159,6 +159,7 @@ public class TownPlayerTemp : MonoBehaviour
         ItemEquipment activeEquipment = equipment != null && equipment.isActiveAndEnabled ? equipment : null;
         if (activeEquipment != null)
             velocity *= activeEquipment.SpeedMultiplier;
+        velocity *= CarriedWeightEffects.Speed;
         velocity.y = verticalVelocity;
         Vector3 before = transform.position;
         controller.Move(velocity * dt);

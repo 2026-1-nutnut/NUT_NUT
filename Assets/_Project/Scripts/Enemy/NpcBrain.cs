@@ -71,6 +71,8 @@ public sealed partial class NpcBrain : MonoBehaviour
     public string AnimationKey { get; private set; } = "Idle";
     public NpcPosture Posture { get; private set; } = NpcPosture.Stand;
     public float Speed { get; private set; }
+    private float acornStunRemaining;
+    internal bool IsAcornStunned => acornStunRemaining > 0f;
     public float SimTime => simTime;
     public string StateName => Machine?.CurrentStateName ?? "";
 
@@ -133,9 +135,23 @@ public sealed partial class NpcBrain : MonoBehaviour
 
     private void Update() => Tick(Time.deltaTime);
 
+    internal bool TryStunWithAcorn(float duration)
+    {
+        if (!isActiveAndEnabled || Machine?.Current == null || IsHolding) return false;
+        acornStunRemaining = Mathf.Max(acornStunRemaining, duration);
+        Speed = 0f;
+        return true;
+    }
+
     public void Tick(float dt)
     {
-        if (dt <= 0f || Machine == null || House == null || !House.IsBuilt) return;
+        if (dt <= 0f || Machine == null) return;
+        if (IsAcornStunned)
+        {
+            acornStunRemaining = Mathf.Max(0f, acornStunRemaining - dt);
+            return;
+        }
+        if (House == null || !House.IsBuilt) return;
         simTime += dt;
         needs.Decay(dt);
         Speed = 0f;
@@ -1003,6 +1019,7 @@ public sealed partial class NpcBrain : MonoBehaviour
 
     private void OnDisable()
     {
+        acornStunRemaining = 0f;
         EndActivityPresentation(Target, false);
         OnDisableHearing();
         if (Target != null) Target.Occupied = false;

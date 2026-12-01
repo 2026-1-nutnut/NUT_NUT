@@ -10,10 +10,11 @@ public class PlayerPusher : MonoBehaviour
 
     private void Awake() => character = GetComponent<CharacterController>();
 
-    internal bool TrySelectTarget(Vector3 facing, out Pushable target, out Vector3 direction)
+    internal bool TrySelectTarget(Vector3 facing, out Pushable target, out Vector3 direction, out Vector3 contact)
     {
         target = null;
         direction = Vector3.zero;
+        contact = Vector3.zero;
         if (!TryGetFrontHit(facing, out var hit) || Mathf.Abs(hit.normal.y) > 0.25f)
             return false;
 
@@ -24,6 +25,7 @@ public class PlayerPusher : MonoBehaviour
 
         target = candidate;
         direction = inward;
+        contact = hit.point;
         return true;
     }
 
