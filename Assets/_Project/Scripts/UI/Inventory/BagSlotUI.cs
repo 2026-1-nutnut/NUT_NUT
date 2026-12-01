@@ -118,6 +118,8 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
     {
         if (pointer.button == PointerEventData.InputButton.Right && owner != null)
             owner.OpenEquipmentMenu(PlacementId, pointer);
+        else if (pointer.button == PointerEventData.InputButton.Left && pointer.clickCount == 2)
+            owner?.EquipStoredItem(PlacementId);
     }
 
     public void OnBeginDrag(PointerEventData eventData)
@@ -153,8 +155,6 @@ public sealed class BagSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, 
         if (itemIcon != null)
         {
             itemIcon.sprite = item != null ? item.icon : null;
-            if (designBagIcon != null && item != null && item.id == "bag_ordinary")
-                itemIcon.sprite = designBagIcon;
             itemIcon.enabled = itemIcon.sprite != null;
         }
         if (footprintLabel != null)

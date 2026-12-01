@@ -6,7 +6,6 @@ using UnityEngine;
 public sealed class ItemEquipment : MonoBehaviour
 {
     [SerializeField] private ItemEquipmentProfile[] profiles;
-    [SerializeField] private Transform footwearAnchor;
     [SerializeField] private AudioClip defaultFootstepClip;
     [SerializeField, Min(0.1f)] private float stepDistance = 0.8f;
     private IInventory inventory;
@@ -14,12 +13,12 @@ public sealed class ItemEquipment : MonoBehaviour
     private AudioClip[] tileSteps;
     private AudioClip[] grassSteps;
     private int nextTileStep;
-    private GameObject footwear;
+    private ItemEquipmentProfile localProfile;
     private float travelled;
 
     private PlayerInventory PlayerBag => inventory as PlayerInventory;
 
-    public ItemEquipmentProfile Equipped { get; private set; }
+    public ItemEquipmentProfile Equipped => PlayerBag != null ? PlayerBag.EquippedFootwearProfile : localProfile;
     public IReadOnlyList<ItemEquipmentProfile> Profiles => profiles ?? Array.Empty<ItemEquipmentProfile>();
     public float SpeedMultiplier => Equipped != null ? Equipped.speedMultiplier : 1f;
     public float NoiseMultiplier => Equipped != null ? Equipped.movementNoiseMultiplier : 1f;
@@ -59,7 +58,7 @@ public sealed class ItemEquipment : MonoBehaviour
     {
         var previousSession = PlayerBag;
         if (previousSession != null)
-            previousSession.OnFootwearChanged -= RefreshSessionFootwear;
+            previousSession.OnFootwearChanged -= NotifyEquipmentChanged;
         else if (inventory != null)
             inventory.OnInventoryChanged -= ValidateEquipment;
 
@@ -67,20 +66,15 @@ public sealed class ItemEquipment : MonoBehaviour
         var session = PlayerBag;
         if (session != null)
         {
-            session.OnFootwearChanged += RefreshSessionFootwear;
-            RefreshSessionFootwear();
+            localProfile = null;
+            session.OnFootwearChanged += NotifyEquipmentChanged;
+            NotifyEquipmentChanged();
             return;
         }
 
         if (inventory != null) inventory.OnInventoryChanged += ValidateEquipment;
-        if (previousSession != null) SetEquipment(null);
+        if (previousSession != null) NotifyEquipmentChanged();
         else ValidateEquipment();
-    }
-
-    private void RefreshSessionFootwear()
-    {
-        TrySelectProfile(PlayerBag?.EquippedFootwear, out ItemEquipmentProfile profile);
-        if (Equipped != profile) SetEquipment(profile);
     }
 
     private bool Owns(ItemData item)
@@ -122,10 +116,13 @@ public sealed class ItemEquipment : MonoBehaviour
     public bool TryEquip(ItemData item, long? placementId = null)
     {
         if (!TrySelectProfile(item, out ItemEquipmentProfile selected)) return false;
-        if (PlayerBag != null) return PlayerBag.TryChangeFootwear(item, placementId);
+        if (PlayerBag != null) return PlayerBag.TryChangeFootwear(selected, placementId);
         if (!Owns(item)) return false;
         if (Equipped != selected)
-            SetEquipment(selected);
+        {
+            localProfile = selected;
+            NotifyEquipmentChanged();
+        }
         return true;
     }
 
@@ -134,35 +131,17 @@ public sealed class ItemEquipment : MonoBehaviour
         var session = PlayerBag;
         if (session != null)
             session.TryChangeFootwear(null, null);
-        else if (Equipped != null || footwear != null)
-            SetEquipment(null);
+        else if (localProfile != null)
+        {
+            localProfile = null;
+            NotifyEquipmentChanged();
+        }
     }
 
-    private void SetEquipment(ItemEquipmentProfile profile)
+    private void NotifyEquipmentChanged()
     {
-        GameObject nextFootwear = null;
-        if (profile != null && profile.worldPrefab != null && footwearAnchor != null)
-        {
-            var model = profile.worldPrefab.transform.Find("Model_TEMP");
-            if (model != null)
-            {
-                nextFootwear = Instantiate(model.gameObject, footwearAnchor);
-                nextFootwear.SetActive(false);
-                nextFootwear.transform.localPosition = Vector3.zero;
-                nextFootwear.transform.localRotation = Quaternion.identity;
-                nextFootwear.transform.localScale = Vector3.one * 0.6f;
-            }
-        }
-        if (footwear != null)
-        {
-            footwear.SetActive(false);
-            Destroy(footwear);
-        }
-        footwear = nextFootwear;
-        Equipped = profile;
         travelled = 0f;
         LastNoise = 0f;
-        if (footwear != null) footwear.SetActive(true);
         OnEquipmentChanged?.Invoke();
     }
 

@@ -51,6 +51,8 @@ public sealed class PouchSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler
     {
         if (pointer.button == PointerEventData.InputButton.Right && owner != null)
             owner.OpenPouchEquipmentMenu(pointer);
+        else if (pointer.button == PointerEventData.InputButton.Left && pointer.clickCount == 2)
+            owner?.EquipPouchItem();
     }
 
     public void OnBeginDrag(PointerEventData pointer)

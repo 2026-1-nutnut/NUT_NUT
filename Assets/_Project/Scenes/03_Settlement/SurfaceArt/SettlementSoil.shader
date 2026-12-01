@@ -5,6 +5,7 @@ Shader "NutNut/Settlement/Painted Soil"
         _BaseMap("Ground colour in world metres", 2D) = "white" {}
         _BaseColor("Soil tint", Color) = (1,1,1,1)
         _MeadowField("Meadow pigment and growth", 2D) = "black" {}
+        [NoScaleOffset] _RiverbankMask("Dry bank / submerged soil", 2D) = "black" {}
         [NoScaleOffset] _SoilGrain("Fine soil grain", 2D) = "gray" {}
         [HideInInspector] _Cull("Cull", Float) = 2
     }
@@ -19,7 +20,7 @@ Shader "NutNut/Settlement/Painted Soil"
             #pragma target 3.5
             #pragma vertex SoilVertex
             #pragma fragment SoilFragment
-            #pragma shader_feature_local_fragment _MEADOW_FIELD
+            #pragma shader_feature_local_fragment _ _MEADOW_FIELD _RIVERBANK_ONLY
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
@@ -34,6 +35,8 @@ Shader "NutNut/Settlement/Painted Soil"
             SAMPLER(sampler_SoilGrain);
             TEXTURE2D(_MeadowField);
             SAMPLER(sampler_MeadowField);
+            TEXTURE2D(_RiverbankMask);
+            SAMPLER(sampler_RiverbankMask);
             #include "../Meadow/MeadowWind.hlsl"
 
             Varyings SoilVertex(Attributes vertex)
@@ -49,13 +52,22 @@ Shader "NutNut/Settlement/Painted Soil"
                 half grain = SAMPLE_TEXTURE2D(_SoilGrain, sampler_SoilGrain, input.positionWS.xz * 0.62).r;
                 SurfaceData soil = (SurfaceData)0;
                 soil.albedo = paint * _BaseColor.rgb * (0.5h + grain);
-                #ifdef _MEADOW_FIELD
+                #if defined(_MEADOW_FIELD) || defined(_RIVERBANK_ONLY)
                     // The field atlas uses the same UV rectangle as the painted soil.
                     half4 field = SAMPLE_TEXTURE2D(_MeadowField, sampler_MeadowField, input.uv);
                     half growth = smoothstep(.08h, .66h, field.a);
+                    #ifdef _RIVERBANK_ONLY
+                        growth = 0; // Retain the original cut-bank material on slopes away from water.
+                    #endif
                     half crest = MeadowGust(input.positionWS.xz, _Time.y);
                     half3 turf = field.rgb * (.70h + .23h * grain + .085h * crest);
-                    soil.albedo = lerp(soil.albedo, turf, growth * .86h);
+                    // The lower half encodes the dry bank's blend into the meadow.
+                    // Only texels covered by water above the visible ground reach one.
+                    half bank = SAMPLE_TEXTURE2D(_RiverbankMask, sampler_RiverbankMask, input.uv).r;
+                    half submerged = smoothstep(.52h, .97h, bank);
+                    soil.albedo = lerp(soil.albedo, turf, max(growth, saturate(bank * 2.0h)) * .86h);
+                    half3 bed = half3(.1878h, .2049h, .2234h) * (.50h + grain);
+                    soil.albedo = lerp(soil.albedo, bed, submerged);
                 #endif
                 soil.normalTS = half3(0, 0, 1);
                 soil.occlusion = 1;

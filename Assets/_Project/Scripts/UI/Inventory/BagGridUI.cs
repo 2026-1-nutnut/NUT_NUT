@@ -91,6 +91,12 @@ public sealed class BagGridUI : MonoBehaviour
         if (itemPopup != null) itemPopup.Close(source);
     }
 
+    internal void EquipPouchItem()
+    {
+        if (inventory?.PouchPlacement is InventoryPlacement placement)
+            EquipStoredItem(placement.Id);
+    }
+
     internal void OpenPouchEquipmentMenu(PointerEventData pointer)
     {
         if (inventory?.PouchPlacement is InventoryPlacement placement)
@@ -158,9 +164,16 @@ public sealed class BagGridUI : MonoBehaviour
 
     private void EquipFromMenu()
     {
-        long id = equipmentMenuPlacementId;
+        EquipStoredItem(equipmentMenuPlacementId);
+    }
+
+    internal void EquipStoredItem(long id)
+    {
         CloseEquipmentMenu();
-        if (inventory == null || !inventory.TryGetPlacement(id, out var placement)) return;
+        if (IsDragging || inventory == null || !inventory.TryGetPlacement(id, out var placement) ||
+            (bagEquipment?.IsBag(placement.Item) != true && footwearEquipment?.IsFootwear(placement.Item) != true))
+            return;
+        if (itemPopup != null) itemPopup.Close();
         if (!Equip(placement) && interactionLabel != null)
             interactionLabel.text = "지금은 이 아이템을 착용할 수 없어요.";
     }
