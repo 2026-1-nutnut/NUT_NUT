@@ -420,6 +420,8 @@ public class TownIntroCutscene : MonoBehaviour
         RectTransform photo = CreateImage("Picture", pictureFrame, Color.white);
         photo.anchorMin = photo.anchorMax = photo.pivot = new Vector2(0.5f, 0.5f);
         photo.sizeDelta = size;
+        // 양피지만 기울이고 그림은 화면에 똑바로 둔다.
+        photo.localRotation = Quaternion.Euler(0f, 0f, -frameTilt);
         Image photoImage = photo.GetComponent<Image>();
         photoImage.sprite = picture;
         photoImage.preserveAspect = true;
@@ -496,12 +498,11 @@ public class TownIntroCutscene : MonoBehaviour
 
     private void BuildNoticeCard(GamePanelStyle style)
     {
-        // 화면 가운데 종이 카드(전단지).
+        // 화면 가운데 종이 카드(전단지). 기울이지 않는다.
         RectTransform shadow = CreateImage("NoticeShadow", canvasObject.transform, new Color(0f, 0f, 0f, 0.35f));
         shadow.anchorMin = shadow.anchorMax = shadow.pivot = new Vector2(0.5f, 0.5f);
         shadow.sizeDelta = new Vector2(820f, 620f);
         shadow.anchoredPosition = new Vector2(10f, -12f);
-        shadow.localRotation = Quaternion.Euler(0f, 0f, -2f);
         if (style != null)
         {
             style.Paint(shadow.GetComponent<Image>(), new Color(0f, 0f, 0f, 0.35f));
