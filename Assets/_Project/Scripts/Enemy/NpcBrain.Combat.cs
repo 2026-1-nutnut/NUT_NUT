@@ -482,12 +482,19 @@ public sealed partial class NpcBrain
         private bool hasPlan;
         private bool bypassing;
         private int bypassAttempts;
+        private RaidUtilityHideBox pursuedBox;
         public ChaseState(NpcBrain owner) : base(owner) { }
         public override string Name => "Chase";
         public override void Enter(State<NpcBrain> previous)
         {
             Owner.ReleaseActivity(); // also covers a chase that started mid-door (target was kept until then)
             Owner.SetAnimation("Run", NpcPosture.Stand);
+            pursuedBox = null;
+            ResetPursuitPlan();
+        }
+
+        private void ResetPursuitPlan()
+        {
             repath = 0f;
             reachTimer = 0f;
             blockedTime = 0f;
@@ -504,6 +511,23 @@ public sealed partial class NpcBrain
                 return;
             }
             if (o.simTime - o.lastSeenAt >= o.lostSightDelay) { o.BeginSearch(); return; }
+            var box = o.OccupiedUtilityBox;
+            if (box != null && (box.IsOpenForGrab || !box.WasSeenEnteringBy(o))) box = null;
+            // A box that runs out of uses can be destroyed at exit. Compare identity so
+            // even that transition discards the old goal, pending grab and detour.
+            if (!ReferenceEquals(pursuedBox, box))
+            {
+                pursuedBox = box;
+                ResetPursuitPlan();
+                o.corners.Clear();
+                o.cornerIndex = 0;
+            }
+            if (box != null && box.CanOpenFrom(o))
+            {
+                o.FacePoint(box.transform.position, dt);
+                o.SetAnimation("Idle", NpcPosture.Stand);
+                return;
+            }
             if (reachTimer > 0f)
             {
                 o.FacePoint(o.SquirrelPosition, dt);
