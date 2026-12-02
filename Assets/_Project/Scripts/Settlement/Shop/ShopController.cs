@@ -14,6 +14,8 @@ public class ShopController : MonoBehaviour
     [Tooltip("상점 상호작용 지점(InteractPoint_Shop). E 상호작용으로 연다.")]
     [SerializeField] private TownInteractable shopPoint;
     [SerializeField] private CapsuleCollider shopkeeper;
+    [Tooltip("상점을 열 때 카메라가 지금 시점에서 비버 쪽으로 부드럽게 이동하는 시간(초). 다 이동한 뒤 상점 UI가 뜬다. 0이면 바로 바뀐다.")]
+    [SerializeField, Min(0f)] private float cameraMoveSeconds = 1.2f;
     private readonly ShopkeeperCameraShot cameraShot = new ShopkeeperCameraShot();
 
     [Header("시스템 메시지 (가방 가득 전용)")]
@@ -34,6 +36,8 @@ public class ShopController : MonoBehaviour
     private AudioClip beaverSound;
     private IInventory subscribedInventory;
     private bool isOpen;
+    // 카메라가 다 이동해 상점 UI를 띄웠는지. isOpen이어도 카메라 이동 중에는 false다.
+    private bool viewShown;
     private bool holdsLock;
     private ShopCategory category = ShopCategory.Buy;
     private ShopTab buyTab = ShopTab.Gear;
@@ -67,7 +71,18 @@ public class ShopController : MonoBehaviour
         category = ShopCategory.Buy;
         buyTab = ShopTab.Gear;
         ClearSelection();
-        cameraShot.Begin(Camera.main, shopkeeper);
+        viewShown = false;
+        // 카메라가 비버 쪽으로 다 이동한 뒤 LateUpdate에서 상점 UI를 띄운다.
+        cameraShot.Begin(Camera.main, shopkeeper, cameraMoveSeconds);
+        if (cameraShot.IsSettled)
+        {
+            ShowView();
+        }
+    }
+
+    private void ShowView()
+    {
+        viewShown = true;
         shopView.SetOpen(true);
         Say(ShopSituation.Opening, null);
         RefreshAll();
@@ -81,6 +96,7 @@ public class ShopController : MonoBehaviour
         }
 
         isOpen = false;
+        viewShown = false;
         cameraShot.End();
         ClearSelection();
         if (shopView != null)
@@ -197,7 +213,10 @@ public class ShopController : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (isOpen) cameraShot.Frame();
+        if (!isOpen) return;
+        cameraShot.Advance(Time.unscaledDeltaTime);
+        cameraShot.Frame();
+        if (!viewShown && cameraShot.IsSettled) ShowView();
     }
 
     private bool EnsureReady()

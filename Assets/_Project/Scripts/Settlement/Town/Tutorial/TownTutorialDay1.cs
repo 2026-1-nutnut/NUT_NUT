@@ -4,16 +4,19 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
-// 첫날 튜토리얼 1단계: 비버에게 길 묻기 → 청설모 계약 대화.
+// 첫날 튜토리얼: 비버에게 길 묻기 → 청설모 계약 대화 → 둥지 소개(업그레이드·집세) → 청설모 퇴장 → 목표 표시 → 둥지 안 아침.
 // 시작: TownIntroCutscene.Finished 직후(Skip해도 같음). 같은 실행 중 끝냈으면 다시 시작하지 않는다.
-// 진행 중:
+// 진행 중(끝까지 유지):
 //   - 마을 조명은 약탈 후 귀환 때의 밤(TownLighting.Apply(EveningSort))으로 둔다. GameManager 단계는 바꾸지 않는다.
 //   - 둥지·표지판·상점 상호작용(프롬프트 포함)과 청설모의 RentTalk_TEMP를 끈다.
-//   - 1단계(직접 조작): 비버 튜토리얼 지점에서 한 줄 대사 → 청설모 머리 위 느낌표. 청설모는 처음부터 말을 걸 수 있다.
-//   - 2단계(카메라 고정): 플레이어를 PlayerTalkPoint로 옮겨 청설모를 보게 하고, 카메라를 LandlordCamPoint에 고정한 채
-//     대화(앞 대사 → 선택지 → 뒤 대사). Skip이면 남은 대사를 건너뛰고 계약 완료로 끝낸다.
-// 끝: RestoreTownInteractions()로 막아 둔 것·조명·입력·카메라를 되돌리고 LandlordContractFinished를 알린다.
-//     다음 단계(#3-2 집 소개 등)를 붙일 때는 RestoreTownInteractions 호출 시점을 그 끝으로 옮긴다.
+//   - 1단계(직접 조작): 비버 튜토리얼 지점에서 대사 → 청설모 머리 위 느낌표. 청설모는 처음부터 말을 걸 수 있다.
+//   - 계약 대화(카메라 고정): 다람쥐가 PlayerTalkPoint로 걸어가고 카메라가 LandlordCamPoint로 이동한 뒤
+//     앞 대사 → 선택지 → 뒤 대사. Skip이면 남은 대사를 건너뛰고 계약 완료(LandlordContractFinished)로 둥지 소개로 간다.
+//   - 둥지 소개(카메라 고정): 짧은 암전 뒤 NestCamPoint. 다람쥐·청설모를 둥지 앞에 세우고, 줄마다 camPoint 키로
+//     카메라를 옮긴다(Main/Roof/Bed). "{rent}"는 rentAmount로 바꾼다. action "LandlordExit"이면 청설모가 퇴장한다.
+//     Skip이면 남은 대사를 건너뛴다.
+// 끝: 목표 카드(TownObjectiveHud_TEMP) → 암전 → 다람쥐를 둥지 안(NestRoomController.EnterNest)으로 옮기고
+//     RestoreTownInteractions()로 막아 둔 것·청설모·조명(실제 단계)·입력·카메라를 되돌림 → 밝아짐 → TutorialFinished.
 // 카메라 고정은 TownInputLock을 잡아 ThirdPersonCamera를 멈추게 한 뒤(TownThirdPersonCameraLink_TEMP) 카메라 위치를 덮어쓴다.
 // ThirdPersonCamera의 LateUpdate보다 늦게 돌도록 실행 순서를 늦춘다.
 [DefaultExecutionOrder(1000)]
@@ -70,6 +73,60 @@ public class TownTutorialDay1 : MonoBehaviour
     [SerializeField] private float standHeight = 1.05f;
     [Tooltip("카메라 전환 때 짧게 어두워지는 시간(초, 나갈 때·들어올 때 각각). 0이면 바로 바뀐다.")]
     [SerializeField, Min(0f)] private float cutFadeSeconds = 0.15f;
+    [Tooltip("대화를 시작할 때 카메라가 현재 시점에서 LandlordCamPoint까지 부드럽게 이동하는 시간(초).")]
+    [SerializeField, Min(0f)] private float cameraMoveSeconds = 1.2f;
+    [Tooltip("켜면 대화를 시작할 때 다람쥐가 PlayerTalkPoint까지 걸어가서 청설모 쪽으로 돈다. 끄면 말을 건 자리에 그대로 둔다.")]
+    [SerializeField] private bool movePlayerIntoTalk = true;
+    [Tooltip("대화 위치까지 걸어가는 속도(m/s). 걷기 애니메이션 발걸음에 맞춰 조절한다.")]
+    [SerializeField, Min(0.1f)] private float playerWalkSpeed = 3f;
+    [Tooltip("도착한 뒤 청설모 쪽으로 도는 시간(초).")]
+    [SerializeField, Min(0f)] private float playerTurnSeconds = 0.3f;
+    [Tooltip("다람쥐 모델의 Animator(파라미터 IsMoving). 비어 있으면 player 아래에서 찾는다.")]
+    [SerializeField] private Animator playerAnimator;
+
+    [Header("둥지 소개")]
+    [SerializeField] private TutorialDialogueSet nestDialogue;
+    [Tooltip("둥지 소개의 기본 카메라(camPoint 키 Main).")]
+    [SerializeField] private Transform nestCamPoint;
+    [SerializeField] private Transform nestPlayerPoint;
+    [SerializeField] private Transform nestLandlordPoint;
+    [Tooltip("켜면 둥지 소개에서 다람쥐와 청설모가 서로 마주 본다(둥지 안 대화). 끄면 둘 다 nestLookTarget을 본다.")]
+    [SerializeField] private bool nestFaceEachOther = true;
+    [Tooltip("nestFaceEachOther가 꺼져 있을 때 다람쥐·청설모가 바라볼 대상(둥지 입구 InteractPoint_Nest 등).")]
+    [SerializeField] private Transform nestLookTarget;
+    [Tooltip("대사 camPoint 키와 카메라 지점. Main은 비워 두면 nestCamPoint를 쓴다. 지점이 비어 있으면 카메라를 옮기지 않는다.")]
+    [SerializeField] private CameraKey[] cameraKeys =
+    {
+        new CameraKey { key = "Main" },
+        new CameraKey { key = "Roof" },
+        new CameraKey { key = "Bed" }
+    };
+    [Tooltip("camPoint로 카메라가 천천히 이동하는 시간(초).")]
+    [SerializeField, Min(0f)] private float cameraGlideSeconds = 1.6f;
+    [Tooltip("이 거리(m)보다 멀리 옮길 때는 날아가지 않고 짧은 암전으로 바꾼다(둥지 안처럼 먼 곳).")]
+    [SerializeField, Min(0f)] private float cameraCutDistance = 25f;
+    [Tooltip("대사의 {rent} 자리에 들어갈 집세(도토리 개수).")]
+    [SerializeField, Min(0)] private int rentAmount = 700;
+    [Tooltip("청설모 모델(RedSquirrel/RedSquirrel_Model). 둥지 앞으로 옮겼다가 끝나면 원래 자리로 되돌린다. 비어 있으면 markAnchor.")]
+    [SerializeField] private Transform landlordModel;
+    [Tooltip("청설모 퇴장(action LandlordExit) 때 페이드 아웃·페이드 인 시간(초, 각각).")]
+    [SerializeField, Min(0f)] private float landlordExitFadeSeconds = 0.5f;
+    [Tooltip("그 사이 검은 화면을 유지하는 시간(초).")]
+    [SerializeField, Min(0f)] private float landlordExitHoldSeconds = 0.3f;
+    [Tooltip("계약 대화 뒤 둥지 앞으로 순간이동할 때 페이드 아웃·페이드 인 시간(초, 각각).")]
+    [SerializeField, Min(0f)] private float nestFadeSeconds = 0.5f;
+    [Tooltip("그 사이 검은 화면을 유지하는 시간(초).")]
+    [SerializeField, Min(0f)] private float nestBlackHoldSeconds = 0.2f;
+
+    [Header("목표·마무리")]
+    [SerializeField] private TownObjectiveHud_TEMP objectiveHud;
+    [SerializeField] private string objectiveTitle = "목표";
+    [SerializeField, TextArea(1, 3)] private string objectiveText = "인간의 집에서 물건을 모아 7일 안에 집세 내기";
+    [SerializeField, Min(0f)] private float objectiveCardSeconds = 2f;
+    [Tooltip("마지막 암전(어두워질 때·밝아질 때 각각, 초).")]
+    [SerializeField, Min(0f)] private float endFadeSeconds = 0.8f;
+    [Tooltip("끝날 때 다람쥐를 둥지 안으로 옮긴다. 비어 있으면 씬에서 찾는다.")]
+    [SerializeField] private NestRoomController nestRoom;
 
     [Header("조명·UI")]
     [Tooltip("비어 있으면 씬에서 찾는다.")]
@@ -79,10 +136,25 @@ public class TownTutorialDay1 : MonoBehaviour
     [Tooltip("끝난 뒤 점프를 막는 시간(초).")]
     [SerializeField, Min(0f)] private float jumpBlockAfterTalk = 0.5f;
 
-    // 청설모 계약 대화가 끝났을 때(Skip 포함) 한 번 발생한다. 다음 튜토리얼 단계(#3-2)가 여기에 붙는다.
+    [Serializable]
+    private struct CameraKey
+    {
+        public string key;
+        public Transform point;
+    }
+
+    // 청설모 계약 대화가 끝났을 때(Skip 포함) 한 번 발생한다. 이어서 둥지 소개가 시작된다.
     public event Action LandlordContractFinished;
 
+    // 튜토리얼이 모두 끝나 둥지 안 아침에서 직접 조작이 시작될 때 한 번 발생한다.
+    public event Action TutorialFinished;
+
     public bool IsRunning { get; private set; }
+
+    // 같은 실행 중 튜토리얼을 끝냈는지와 그때의 목표 문구. 나중에 세이브와 연결하기 쉽게 노출해 둔다.
+    internal static bool Completed => completedThisRun;
+    internal static string ObjectiveTitle { get; private set; } = string.Empty;
+    internal static string ObjectiveText { get; private set; } = string.Empty;
 
     private static bool completedThisRun;
 
@@ -95,6 +167,16 @@ public class TownTutorialDay1 : MonoBehaviour
     private bool cameraFixed;
     private bool skipRequested;
     private bool talkFinished;
+    private static readonly int IsMovingHash = Animator.StringToHash("IsMoving");
+    private static readonly int AirPhaseHash = Animator.StringToHash("AirPhase");
+    private bool forceWalkAnimation;
+    private Transform cameraTarget;
+    private Coroutine cameraCut;
+    private float cameraMoveDuration;
+    private float cameraMoveElapsed;
+    private float cameraBlend = 1f;
+    private Vector3 cameraFromPosition;
+    private Quaternion cameraFromRotation = Quaternion.identity;
     private GameManager subscribedManager;
 
     private GameObject canvasObject;
@@ -108,6 +190,8 @@ public class TownTutorialDay1 : MonoBehaviour
     private static void ResetStaticState()
     {
         completedThisRun = false;
+        ObjectiveTitle = string.Empty;
+        ObjectiveText = string.Empty;
     }
 
     private void Awake()
@@ -121,6 +205,16 @@ public class TownTutorialDay1 : MonoBehaviour
         if (townLighting == null)
         {
             townLighting = FindFirstObjectByType<TownLighting>();
+        }
+
+        if (nestRoom == null)
+        {
+            nestRoom = FindFirstObjectByType<NestRoomController>();
+        }
+
+        if (landlordModel == null)
+        {
+            landlordModel = markAnchor;
         }
     }
 
@@ -262,11 +356,8 @@ public class TownTutorialDay1 : MonoBehaviour
         AcquireLock();
         SetMarkVisible(false);
 
-        yield return FadeOverlay(0f, 1f, cutFadeSeconds);
-        PlacePlayerForTalk();
-        cameraFixed = true;
-        ApplyFixedCamera();
-        yield return FadeOverlay(1f, 0f, cutFadeSeconds);
+        // 암전 없이 카메라를 대화 시점까지 부드럽게 옮기고, 그동안 다람쥐도 대화 위치로 옮기며 청설모 쪽으로 돌린다.
+        yield return MoveIntoTalk();
 
         skipRequested = false;
         box.SkipVisible = true;
@@ -288,15 +379,248 @@ public class TownTutorialDay1 : MonoBehaviour
         box.HideAll();
         box.SkipVisible = false;
 
-        yield return FadeOverlay(0f, 1f, cutFadeSeconds);
-        completedThisRun = true;
-        RestoreTownInteractions();
-        IsRunning = false;
-        yield return FadeOverlay(1f, 0f, cutFadeSeconds);
-
-        busy = false;
+        // 복구하지 않고(입력 잠금·밤 조명·상호작용 잠금 유지) 바로 둥지 소개로 넘어간다.
         Debug.Log("[TownTutorialDay1] 청설모 계약 완료" + (skipRequested ? " (Skip)" : string.Empty), this);
         LandlordContractFinished?.Invoke();
+        yield return NestRoutine();
+    }
+
+    // ---------- 둥지 소개 ----------
+
+    private IEnumerator NestRoutine()
+    {
+        // 페이드 아웃 → 둥지 앞으로 순간이동(카메라·다람쥐·청설모) → 페이드 인.
+        yield return FadeOverlay(0f, 1f, nestFadeSeconds);
+        SetCameraTarget(nestCamPoint, 0f);
+        SaveLandlordPose();
+        Transform playerLook = nestFaceEachOther ? nestLandlordPoint : nestLookTarget;
+        Transform landlordLook = nestFaceEachOther ? nestPlayerPoint : nestLookTarget;
+        PlaceFacing(nestPlayerPoint, player != null ? player.transform : null, true, playerLook);
+        PlaceFacing(nestLandlordPoint, landlordModel, false, landlordLook);
+        yield return new WaitForSecondsRealtime(nestBlackHoldSeconds);
+        yield return FadeOverlay(1f, 0f, nestFadeSeconds);
+
+        skipRequested = false;
+        box.SkipVisible = true;
+        box.SkipRequested += HandleSkipRequested;
+        talkFinished = false;
+        Coroutine talk = StartCoroutine(NestTalkRoutine());
+        while (!talkFinished && !skipRequested)
+        {
+            yield return null;
+        }
+
+        if (!talkFinished)
+        {
+            // Skip: 남은 대사를 건너뛴다. 청설모는 이미 떠난 것으로 둔다.
+            StopCoroutine(talk);
+            fadeImage.color = new Color(0f, 0f, 0f, 0f);
+            if (cameraCut != null)
+            {
+                StopCoroutine(cameraCut);
+                cameraCut = null;
+                fadeImage.color = new Color(0f, 0f, 0f, 0f);
+            }
+
+            HideLandlord();
+            SetCameraTarget(nestCamPoint, 0f);
+        }
+
+        box.SkipRequested -= HandleSkipRequested;
+        box.HideAll();
+        box.SkipVisible = false;
+        Debug.Log("[TownTutorialDay1] 둥지 소개 끝" + (skipRequested ? " (Skip)" : string.Empty), this);
+
+        // 목표 표시: 크게 보여 준 뒤 왼쪽 위로 줄어든다.
+        completedThisRun = true;
+        ObjectiveTitle = objectiveTitle;
+        ObjectiveText = objectiveText;
+        if (objectiveHud != null)
+        {
+            yield return objectiveHud.PlayCard(objectiveTitle, objectiveText, objectiveCardSeconds);
+        }
+
+        // 첫날 밤 → 1일차 아침: 암전 동안 둥지 안으로 옮기고 모두 되돌린다. GameManager 단계·날짜는 바꾸지 않는다.
+        yield return FadeOverlay(0f, 1f, endFadeSeconds);
+        if (nestRoom != null)
+        {
+            nestRoom.EnterNest();
+        }
+        else
+        {
+            Debug.LogWarning("[TownTutorialDay1] NestRoomController가 없어 둥지 안으로 옮기지 못했습니다.", this);
+        }
+
+        RestoreTownInteractions();
+        IsRunning = false;
+        yield return FadeOverlay(1f, 0f, endFadeSeconds);
+
+        busy = false;
+        Debug.Log("[TownTutorialDay1] 튜토리얼 끝: 둥지 안 아침", this);
+        TutorialFinished?.Invoke();
+    }
+
+    private IEnumerator NestTalkRoutine()
+    {
+        if (nestDialogue != null)
+        {
+            foreach (TutorialDialogueSet.Line line in nestDialogue.Before)
+            {
+                yield return NestLine(line);
+            }
+
+            foreach (TutorialDialogueSet.Line line in nestDialogue.After)
+            {
+                yield return NestLine(line);
+            }
+        }
+
+        talkFinished = true;
+    }
+
+    private IEnumerator NestLine(TutorialDialogueSet.Line line)
+    {
+        if (!string.IsNullOrEmpty(line.CamPoint))
+        {
+            MoveCameraToKey(line.CamPoint);
+        }
+
+        yield return box.Say(line.Speaker, line.Text.Replace("{rent}", rentAmount.ToString()));
+
+        if (line.Action == "LandlordExit")
+        {
+            box.HideAll();
+            yield return LandlordExit();
+        }
+    }
+
+    private void MoveCameraToKey(string key)
+    {
+        Transform point = null;
+        foreach (CameraKey entry in cameraKeys)
+        {
+            if (string.Equals(entry.key, key, StringComparison.OrdinalIgnoreCase))
+            {
+                point = entry.point;
+                break;
+            }
+        }
+
+        if (point == null && string.Equals(key, "Main", StringComparison.OrdinalIgnoreCase))
+        {
+            point = nestCamPoint;
+        }
+
+        if (point == null)
+        {
+            // 지점이 비어 있으면 카메라를 옮기지 않는다.
+            return;
+        }
+
+        Camera main = Camera.main;
+        bool far = main != null && Vector3.Distance(main.transform.position, point.position) > cameraCutDistance;
+        if (far)
+        {
+            if (cameraCut != null)
+            {
+                StopCoroutine(cameraCut);
+            }
+
+            cameraCut = StartCoroutine(CutCameraTo(point));
+        }
+        else
+        {
+            SetCameraTarget(point, cameraGlideSeconds);
+        }
+    }
+
+    private IEnumerator CutCameraTo(Transform point)
+    {
+        yield return FadeOverlay(0f, 1f, cutFadeSeconds);
+        SetCameraTarget(point, 0f);
+        yield return FadeOverlay(1f, 0f, cutFadeSeconds);
+        cameraCut = null;
+    }
+
+    // 청설모 퇴장: 화면이 어두워진 사이 청설모를 치우고 다시 밝아진다. 그 뒤 다음 대사(다람쥐)가 이어진다.
+    private IEnumerator LandlordExit()
+    {
+        yield return FadeOverlay(0f, 1f, landlordExitFadeSeconds);
+        HideLandlord();
+        yield return new WaitForSecondsRealtime(landlordExitHoldSeconds);
+        yield return FadeOverlay(1f, 0f, landlordExitFadeSeconds);
+    }
+
+    // ---------- 청설모 자리 저장·복구 ----------
+
+    private bool landlordPoseSaved;
+    private Vector3 landlordOriginalPosition;
+    private Quaternion landlordOriginalRotation;
+    private Vector3 landlordOriginalScale;
+    private bool landlordOriginalActive;
+
+    private void SaveLandlordPose()
+    {
+        if (landlordModel == null || landlordPoseSaved)
+        {
+            return;
+        }
+
+        landlordPoseSaved = true;
+        landlordOriginalPosition = landlordModel.position;
+        landlordOriginalRotation = landlordModel.rotation;
+        landlordOriginalScale = landlordModel.localScale;
+        landlordOriginalActive = landlordModel.gameObject.activeSelf;
+    }
+
+    private void HideLandlord()
+    {
+        if (landlordModel != null)
+        {
+            landlordModel.gameObject.SetActive(false);
+        }
+    }
+
+    private void RestoreLandlordPose()
+    {
+        if (landlordModel == null || !landlordPoseSaved)
+        {
+            return;
+        }
+
+        landlordPoseSaved = false;
+        landlordModel.SetPositionAndRotation(landlordOriginalPosition, landlordOriginalRotation);
+        landlordModel.localScale = landlordOriginalScale;
+        landlordModel.gameObject.SetActive(landlordOriginalActive);
+    }
+
+    // 지점(바닥)에 세우고 look을 바라보게 한다. 플레이어는 Teleport(서는 높이 포함), 그 밖은 위치를 그대로 옮긴다.
+    private void PlaceFacing(Transform point, Transform target, bool isPlayer, Transform look)
+    {
+        if (point == null || target == null)
+        {
+            return;
+        }
+
+        Quaternion rotation = point.rotation;
+        if (look != null)
+        {
+            Vector3 toward = look.position - point.position;
+            toward.y = 0f;
+            if (toward.sqrMagnitude > 0.0001f)
+            {
+                rotation = Quaternion.LookRotation(toward.normalized, Vector3.up);
+            }
+        }
+
+        if (isPlayer)
+        {
+            player.Teleport(point.position + Vector3.up * standHeight, rotation);
+        }
+        else
+        {
+            target.SetPositionAndRotation(point.position, rotation);
+        }
     }
 
     private IEnumerator TalkRoutine()
@@ -346,33 +670,135 @@ public class TownTutorialDay1 : MonoBehaviour
         skipRequested = true;
     }
 
-    private void PlacePlayerForTalk()
+    // 카메라를 point로 고정한다. seconds가 0보다 크면 지금 카메라 위치에서 부드럽게 이동한다.
+    private void SetCameraTarget(Transform point, float seconds)
     {
-        if (player == null || playerTalkPoint == null)
+        if (point == null)
         {
-            Debug.LogWarning("[TownTutorialDay1] player 또는 Tutorial_PlayerTalkPoint가 연결되지 않았습니다.", this);
             return;
         }
 
+        Camera main = Camera.main;
+        if (main != null)
+        {
+            cameraFromPosition = main.transform.position;
+            cameraFromRotation = main.transform.rotation;
+        }
+
+        cameraTarget = point;
+        cameraMoveDuration = seconds;
+        cameraMoveElapsed = 0f;
+        cameraBlend = seconds > 0f ? 0f : 1f;
+        cameraFixed = true;
+        ApplyFixedCamera();
+    }
+
+    private IEnumerator MoveIntoTalk()
+    {
+        SetCameraTarget(landlordCamPoint, cameraMoveSeconds);
+
+        bool movePlayer = movePlayerIntoTalk && player != null && playerTalkPoint != null;
+        if (movePlayerIntoTalk && !movePlayer)
+        {
+            Debug.LogWarning("[TownTutorialDay1] player 또는 Tutorial_PlayerTalkPoint가 연결되지 않았습니다.", this);
+        }
+
+        if (!movePlayer)
+        {
+            while (cameraBlend < 1f)
+            {
+                yield return null;
+            }
+
+            yield break;
+        }
+
+        // 다람쥐는 걷기 애니메이션으로 대화 위치까지 걸어간 뒤 청설모 쪽으로 돈다. 카메라는 그동안 같이 움직인다.
+        Vector3 from = player.transform.position;
+        Vector3 to = playerTalkPoint.position + Vector3.up * standHeight;
+        Quaternion startRotation = player.transform.rotation;
+        Quaternion faceLandlord = TalkFacing();
+        Vector3 flat = to - from;
+        flat.y = 0f;
+        float distance = flat.magnitude;
+        Quaternion walkRotation = distance > 0.01f ? Quaternion.LookRotation(flat / distance, Vector3.up) : startRotation;
+        float walkSeconds = distance / Mathf.Max(0.1f, playerWalkSpeed);
+        float total = Mathf.Max(cameraMoveSeconds, walkSeconds + playerTurnSeconds);
+
+        if (playerAnimator == null)
+        {
+            playerAnimator = player.GetComponentInChildren<Animator>();
+        }
+
+        for (float elapsed = 0f; elapsed < total; elapsed += Time.deltaTime)
+        {
+            if (elapsed < walkSeconds)
+            {
+                // 걷는 동안: 진행 방향으로 몸을 빠르게 돌리며 일정한 속도로 이동.
+                forceWalkAnimation = true;
+                float t = elapsed / walkSeconds;
+                Quaternion facing = Quaternion.Slerp(startRotation, walkRotation, Mathf.Clamp01(elapsed / 0.15f));
+                player.Teleport(Vector3.Lerp(from, to, t), facing);
+            }
+            else
+            {
+                // 도착 뒤: 멈춰 서서 청설모 쪽으로 돈다.
+                forceWalkAnimation = false;
+                float t = Ease(elapsed - walkSeconds, playerTurnSeconds);
+                player.Teleport(to, Quaternion.Slerp(walkRotation, faceLandlord, t));
+            }
+
+            yield return null;
+        }
+
+        forceWalkAnimation = false;
+        player.Teleport(to, faceLandlord);
+        while (cameraBlend < 1f)
+        {
+            yield return null;
+        }
+    }
+
+    private static float Ease(float elapsed, float duration)
+    {
+        return duration <= 0f ? 1f : Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / duration));
+    }
+
+    // 대화 위치에서 청설모를 바라보는 방향.
+    private Quaternion TalkFacing()
+    {
         Transform look = landlordLookTarget != null ? landlordLookTarget : markAnchor;
-        Quaternion rotation = playerTalkPoint.rotation;
         if (look != null)
         {
             Vector3 toward = look.position - playerTalkPoint.position;
             toward.y = 0f;
             if (toward.sqrMagnitude > 0.0001f)
             {
-                rotation = Quaternion.LookRotation(toward.normalized, Vector3.up);
+                return Quaternion.LookRotation(toward.normalized, Vector3.up);
             }
         }
 
-        player.Teleport(playerTalkPoint.position + Vector3.up * standHeight, rotation);
+        return playerTalkPoint.rotation;
     }
 
     private void LateUpdate()
     {
+        // 순간 이동으로 옮기면 속도가 0이라 TownPlayerControllerLink_TEMP가 IsMoving을 끈다. 걷는 동안은 그 뒤에 다시 켠다.
+        // 연출로 순간 이동시키는 동안 공중 판정(AirPhase)이 끼어들지 않게 눌러 둔다.
+        if (forceWalkAnimation && playerAnimator != null)
+        {
+            playerAnimator.SetBool(IsMovingHash, true);
+            playerAnimator.SetInteger(AirPhaseHash, 0);
+        }
+
         if (cameraFixed)
         {
+            if (cameraBlend < 1f)
+            {
+                cameraMoveElapsed += Time.deltaTime;
+                cameraBlend = Ease(cameraMoveElapsed, cameraMoveDuration);
+            }
+
             ApplyFixedCamera();
         }
 
@@ -382,9 +808,12 @@ public class TownTutorialDay1 : MonoBehaviour
     private void ApplyFixedCamera()
     {
         Camera main = Camera.main;
-        if (main != null && landlordCamPoint != null)
+        if (main != null && cameraTarget != null)
         {
-            main.transform.SetPositionAndRotation(landlordCamPoint.position, landlordCamPoint.rotation);
+            // cameraBlend 0 = 이동을 시작할 때의 카메라, 1 = 목표 지점.
+            main.transform.SetPositionAndRotation(
+                Vector3.Lerp(cameraFromPosition, cameraTarget.position, cameraBlend),
+                Quaternion.Slerp(cameraFromRotation, cameraTarget.rotation, cameraBlend));
         }
     }
 
@@ -419,8 +848,8 @@ public class TownTutorialDay1 : MonoBehaviour
         }
     }
 
-    // 튜토리얼 동안 막아 둔 것을 모두 되돌린다: 상호작용 지점·RentTalk, 비버 지점, 느낌표, 조명, 카메라, 입력 잠금.
-    // 다음 단계(#3-2 집 소개 등)를 붙이면 이 호출을 그 단계의 끝으로 옮긴다.
+    // 튜토리얼 동안 막아 둔 것을 모두 되돌린다: 상호작용 지점·RentTalk, 비버 지점, 느낌표, 청설모 자리, 조명, 카메라, 입력 잠금.
+    // 튜토리얼 마지막 암전 중에 부른다(중간에 꺼질 때는 OnDisable에서도 부른다).
     private void RestoreTownInteractions()
     {
         if (interactionsBlocked)
@@ -455,6 +884,8 @@ public class TownTutorialDay1 : MonoBehaviour
         }
 
         SetMarkVisible(false);
+        forceWalkAnimation = false;
+        RestoreLandlordPose();
         if (box != null)
         {
             box.HideAll();
@@ -472,6 +903,7 @@ public class TownTutorialDay1 : MonoBehaviour
         if (cameraFixed)
         {
             cameraFixed = false;
+            cameraTarget = null;
             Camera main = Camera.main;
             if (main != null && main.TryGetComponent(out TownThirdPersonCameraLink_TEMP link))
             {
