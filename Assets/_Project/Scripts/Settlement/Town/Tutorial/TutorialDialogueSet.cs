@@ -13,9 +13,15 @@ public class TutorialDialogueSet : ScriptableObject
         [Tooltip("이름표에 표시할 이름. 비우면 이름표를 숨긴다.")]
         [SerializeField] private string speaker;
         [SerializeField, TextArea(2, 6)] private string text;
+        [Tooltip("이 줄을 시작할 때 카메라를 옮길 지점 키(예: Main, Roof, Bed). 비우면 카메라를 그대로 둔다. 키와 지점의 연결은 TownTutorialDay1에 있다.")]
+        [SerializeField] private string camPoint;
+        [Tooltip("이 줄이 끝난 뒤 실행할 연출 키(예: LandlordExit). 비우면 없다.")]
+        [SerializeField] private string action;
 
         public string Speaker => speaker;
         public string Text => text ?? string.Empty;
+        public string CamPoint => camPoint ?? string.Empty;
+        public string Action => action ?? string.Empty;
     }
 
     [Serializable]
