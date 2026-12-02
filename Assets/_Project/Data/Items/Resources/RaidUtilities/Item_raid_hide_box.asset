@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 565c6aa4d35332d468189f2d998afe60, type: 3}
+  m_Name: Item_raid_hide_box
+  m_EditorClassIdentifier: Assembly-CSharp::RaidUtilityItemData
+  id: raid_hide_box
+  displayName: "\uC0C1\uC790"
+  description: "아이템 사용 키로 배치를 시작하고 놓을 위치를 선택하세요. 배치한 상자 앞에서 상호작용 키를 짧게 누르면 숨고, 길게 누르면 회수합니다. 숨은 상자는 90초 뒤에 다시 사용할 수 있습니다."
+  category: 5
+  baseValue: 45
+  weight: 0.3
+  openTime: 1
+  noiseOnPickup: 2
+  iconSize: {x: 2, y: 2}
+  icon: {fileID: 21300000, guid: 86c6b1b60e03d28418eed4dfddb2924b, type: 3}
+  kind: 2
+  pickup: {fileID: 4724391717447553418, guid: f07b0f15f9ab17a4d8711dbdc393fe9b, type: 3}
+  model: {fileID: 4363315091757077968, guid: 625640a0b579fe54897eed8cfebda38b, type: 3}
+  placementHalfSize: {x: 0.385, y: 0.35, z: 0.343}
+  reuseCooldown: 90
+  fuse: {fileID: 0}
+  report: {fileID: 0}
+  sparkMaterial: {fileID: 2100000, guid: 219b27b8979c9174384b44152fb4e859, type: 2}

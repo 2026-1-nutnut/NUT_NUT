@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f6389a3bc28575642994c5aa02acb2c1, type: 3}
+  m_Name: ShopDialogueSet_TEMP
+  m_EditorClassIdentifier: Assembly-CSharp::ShopDialogueSet
+  situations:
+  - situation: 0
+    lines:
+    - "좋은 물건 들어왔어! 한번 구경해봐아~"
+  - situation: 1
+    lines:
+    - "\uC798 \uBC1B\uC558\uC5B4"
+    - "\uB2E4\uB978 \uAC74 \uC5C6\uC5B4?"
+  - situation: 2
+    lines:
+    - "\uADF8\uB798 \uC774\uB7F0 \uBB3C\uAC74\uC744 \uB4E4\uACE0 \uC624\uB77C\uACE0"
+  - situation: 3
+    lines:
+    - "\uC774\uAC74 \uC880 \uD76C\uADC0\uD55C\uAC74\uB370.."
+  - situation: 4
+    lines:
+    - "\uBCF4\uB294 \uB208\uC774 \uC788\uB294\uAC78?"
+  - situation: 5
+    lines:
+    - "\uB108 \uB3C4\uD1A0\uB9AC\uAC00 \uBD80\uC871\uD55C \uAC83 \uAC19\uC740\uB370?"
+  - situation: 6
+    lines:
+    - "\uADF8 \uBB3C\uAC74\uC740 \uC7AC\uACE0\uAC00 \uB2E4 \uB5A8\uC5B4\uC84C\uC5B4"
+  - situation: 7
+    lines:
+    - "\uC774 \uBB3C\uAC74\uC740 \uBC1B\uC9C0 \uC54A\uC544"
+  - situation: 8
+    lines:
+    - "\uBB3C\uAC74 \uB4E4 \uACF5\uAC04\uC740 \uC788\uACE0?"
+  midSellThreshold: 300
+  highSellThreshold: 500
+  itemOverrides: []

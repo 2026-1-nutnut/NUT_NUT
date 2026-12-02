@@ -1,0 +1,72 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2ab93ed7317765940ae88e3f242efc06, type: 3}
+  m_Name: SettlementTerrainSettings
+  m_EditorClassIdentifier: Assembly-CSharp-Editor::SettlementTerrainSettings
+  terrainName: Settlement_Terrain
+  groundPlaneNames:
+  - Ground_TEMP
+  outputFolder: Assets/_Project/Scenes/03_Settlement
+  structurePrefabFolders:
+  - Assets/_Project/Prefabs/Environment/Town/
+  extraStructureRoots:
+  - RaidSignpost_TEMP
+  - RedSquirrel
+  spawnPointNames:
+  - PlazaSpawn
+  - BridgeSpawn
+  - PlayerSpawn
+  - NestReturnPoint
+  excludedRoots:
+  - Greybox_Parked_TEMP
+  - NestInterior_TEMP
+  villageMargin: 6
+  forestThickness: 30
+  baseDepth: 5
+  hillHeight: 12
+  slopeWidth: 15
+  cameraSideHeightRatio: 0.2
+  noiseAmplitude: 1.5
+  noiseScale: 0.05
+  heightmapResolution: 257
+  flatZones:
+  - rootName: NestInterior_TEMP
+    padding: 3
+    height: -0.25
+  villageFloorColor: {r: 0.4339623, g: 0.30279735, b: 0.19037023, a: 1}
+  hillColor: {r: 0.43529415, g: 0.3019608, b: 0.19215688, a: 1}
+  slopeColor: {r: 0.43529415, g: 0.3019608, b: 0.19215688, a: 1}
+  lowPolyMesh: 1
+  lowPolyCellSize: 0.8
+  lowPolyJitter: 0.3
+  slopeAngle: 28
+  treePrefabs:
+  - {fileID: 103367604812825304, guid: ff9650c0ccd530544a3bc405886698a8, type: 3}
+  - {fileID: 4331124126604706154, guid: 1674391e4e57db04d86da2b7a3305209, type: 3}
+  - {fileID: 4331124126604706154, guid: 1674391e4e57db04d86da2b7a3305209, type: 3}
+  - {fileID: 103367604812825304, guid: ff9650c0ccd530544a3bc405886698a8, type: 3}
+  - {fileID: 4276529416522658326, guid: 6c78cb75fe6cb88459f172266607f611, type: 3}
+  - {fileID: 6596498239935358703, guid: bcb838a58911c86408ca4bb945edb3c2, type: 3}
+  - {fileID: 6596498239935358703, guid: bcb838a58911c86408ca4bb945edb3c2, type: 3}
+  - {fileID: 4276529416522658326, guid: 6c78cb75fe6cb88459f172266607f611, type: 3}
+  - {fileID: 103367604812825304, guid: ff9650c0ccd530544a3bc405886698a8, type: 3}
+  - {fileID: 4276529416522658326, guid: 6c78cb75fe6cb88459f172266607f611, type: 3}
+  - {fileID: 4331124126604706154, guid: 1674391e4e57db04d86da2b7a3305209, type: 3}
+  - {fileID: 6596498239935358703, guid: bcb838a58911c86408ca4bb945edb3c2, type: 3}
+  treeDensity: 3
+  treeMinSpacing: 3.5
+  treeInnerGap: 3
+  structureClearance: 4
+  pointClearance: 6
+  treeScaleRange: {x: 3.36375, y: 4.9335}
+  treeColliders: 0
+  seed: 12345

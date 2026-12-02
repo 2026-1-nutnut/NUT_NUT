@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 20e3f8f91f46f044b87a7b2d57c5baff, type: 3}
+  m_Name: NestUpgrade_StorageExpand_TEMP
+  m_EditorClassIdentifier: Assembly-CSharp::NestUpgradeData
+  id: storage_expand
+  displayName: "\uCC3D\uACE0 \uD655\uC7A5"
+  description: "TEMP \uCD08\uAE30\uAC12. \uCC3D\uACE0\uC5D0 \uB2E8\uACC4\uB9C8\uB2E4
+    2\uD589\uC744 \uCD94\uAC00\uD55C\uB2E4."
+  icon: {fileID: 0}
+  maxLevel: 2
+  levels:
+  - acornCost: 300
+    materials:
+    - item: {fileID: 11400000, guid: dc79af4a4e924705bad7a25d4d8319a0, type: 2}
+      count: 3
+    - item: {fileID: 11400000, guid: 4e24b63637b14c29b69dd39c35f85f29, type: 2}
+      count: 5
+    effectValue: 2
+  - acornCost: 1000
+    materials:
+    - item: {fileID: 11400000, guid: dc79af4a4e924705bad7a25d4d8319a0, type: 2}
+      count: 5
+    - item: {fileID: 11400000, guid: 4e24b63637b14c29b69dd39c35f85f29, type: 2}
+      count: 8
+    effectValue: 4
