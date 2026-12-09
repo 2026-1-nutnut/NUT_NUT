@@ -31,18 +31,18 @@ public static class MansionDressing
     static void Kitchen(Props p)
     {
         p.Room("Butler’s pantry", 0);
-        var cabinet = p.Place("Kitchen_Base_12", -6.3f, -5.57f, 180, "Pantry Cabinet");
-        p.Place("Kitchen_SinkBase_01", -7.25f, -5.57f, 180, "Kitchen Basin");
+        var cabinet = p.Place("Kitchen_Base_12", -6.3f, -5.50f, 180, "Pantry Cabinet");
+        p.Place("Kitchen_SinkBase_01", -7.25f, -5.50f, 180, "Kitchen Basin");
         var pantry = p.Place("Storage_Shelving_02", -11, -5.54f, 180, "Pantry Shelf");
         p.Shelf(pantry, "Ware_Canister_02", .25f, .8f);
         p.Shelf(pantry, "Food_HoneyJar_01", -.22f, 1.4f);
         p.Top(cabinet, "Ware_Board_01", .25f, .04f, 9);
-        p.Place("Appl_Fridge_02", -5.25f, -5.5f, 180);
+        p.Place("Appl_Fridge_02", -5.25f, -5.45f, 180);
         var island = p.Place("Kitchen_Island_02", -6.45f, -1.4f, 4);
         p.Top(island, "Ware_BreadBin_01", -.32f, -.06f, -3);
         p.Top(island, "Food_Baguette_01", .3f, .06f, 52);
-        p.Place("Food_PotatoSack_01", -10.25f, -5.46f, 14);
-        p.Place("Decor_Basket_01", -9.97f, -5.61f, 8);
+        p.Place("Food_PotatoSack_01", -10.43f, -4.92f, 14);
+        p.Place("Decor_Basket_01", -10.77f, -5.05f, 8);
         p.Place("Text_RugRunner_02", -7.2f, -4.34f, 0, solid:false);
         // Built-in china above the sink and a separate pastry station against the inner wall.
         p.Place("Kitchen_Wall_03", -7.23f, -5.72f, 180, height:1.54f,
@@ -76,7 +76,7 @@ public static class MansionDressing
             size:new Vector3(1.17f,1.92f,.42f));
         p.Shelf(silver, "Ware_PlateStack_03", -.23f, 1.14f);
         p.Shelf(silver, "Ware_Jug_03", .26f, 1.14f);
-        p.Shelf(silver, "Decor_Basket_03", -.15f, .72f);
+        p.Shelf(silver, "Decor_Basket_03", -.15f, .72f, .49f);
         p.Place("Text_WallWoven_02", -5.69f, 5.82f, 0, height:1.22f, scale:1.1f, solid:false);
         p.Pendant("Light_Flush_01", -6.85f, 3.55f, 3.44f, Linen, 13f, 5.6f, true);
     }
@@ -133,40 +133,41 @@ public static class MansionDressing
     {
         p.Room("Fireside salon", 0);
         p.Place("Text_RugRect_03", 8.35f, 3.05f, 0, size:new Vector3(3.7f,0,2.55f), solid:false);
-        var hearth = p.Place("Fire_Surround_01", 11.38f, 3.16f, 90, "Marble chimneypiece", scale:1.36f);
-        p.Top(hearth, "Decor_MantelClock_01", -.14f, 0, 90);
-        p.Place("Fire_Grate_01", 10.98f, 3.16f, 90, solid:false);
-        p.Place("Fire_Logs_01", 10.99f, 3.19f, 85, height:.09f, solid:false);
-        p.Place("Fire_Embers_01", 10.98f, 3.16f, 90, height:.07f, solid:false);
-        p.Place("Fire_Flame_02", 10.98f, 3.16f, 90, height:.19f, solid:false);
-        p.Light("Hearth glow",10.88f, .43f,3.16f,new Color(1,.47f,.23f),1.45f,3.3f);
+        var hearth = p.Place("Fire_Surround_01", 11.32f, 3.16f, 90, "Marble chimneypiece", scale:1.36f);
+        p.Top(hearth, "Decor_MantelClock_01", .16f, 0, 90);
+        p.Place("Fire_Grate_01", 10.92f, 3.16f, 90, height:.096f, solid:false);
+        p.Place("Fire_Logs_01", 10.93f, 3.19f, 85, height:.186f, solid:false);
+        p.Place("Fire_Embers_01", 10.92f, 3.16f, 90, height:.166f, solid:false);
+        p.Place("Fire_Flame_02", 10.92f, 3.16f, 90, height:.286f, solid:false);
+        p.Light("Hearth glow",10.82f, .52f,3.16f,new Color(1,.47f,.23f),1.45f,3.3f);
         p.Place("Fire_LogBasket_01", 11.18f, 1.81f, 73);
         p.Place("Seat_Sofa_03", 6.75f, 3.08f, -90);
         p.Place("Seat_Armchair_02", 8.8f, 5.05f, 12);
         var table = p.Place("Table_Coffee_03", 8.45f, 3.07f, 90, "Salon Coffee Table");
         p.Top(table, "Decor_Magazine_02", .02f, .29f, 14);
-        p.Place("Plant_FiddleLeaf_01", 5.05f, 5.15f, -18, scale:1.3f);
+        p.Place("Plant_FiddleLeaf_01", 5.12f, 4.50f, -18, scale:1.3f);
         var side = p.Place("Table_Side_01", 7.66f, 5.06f, 0);
         p.TableLamp(side, "Light_Table_02", 2.2f, 4.0f);
         // The second seating group faces the hearth without closing the dog's central aisle.
         p.Place("Seat_Armchair_05", 10.15f, 5.15f, 32, "Window armchair");
-        var tea = p.Place("Table_Occasional_03", 10.97f, 5.02f, 0, "Tea table");
-        p.Top(tea, "Ware_CupSaucer_01", -.08f, -.04f, -23);
-        p.Top(tea, "Ware_Teapot_03", .11f, .08f, 14, .84f);
+        var tea = p.Place("Table_Occasional_03", 10.97f, 5.02f, 0, "Tea table",
+            size:new Vector3(.60f, .58f, .60f));
+        p.Top(tea, "Ware_CupSaucer_01", -.095f, -.025f, -23);
+        p.Top(tea, "Ware_Teapot_03", .10f, .04f, 14, .84f);
         p.Place("Text_Curtain_02", 8, 5.75f, 0, height:.52f,
             size:new Vector3(2.68f,2.54f,.17f), solid:false);
-        var cabinet = p.Place("Storage_Sideboard_06", 6.08f, 5.53f, 0, "Family photograph console");
+        var cabinet = p.Place("Storage_Sideboard_06", 5.85f, 5.32f, 0, "Family photograph console");
         p.Top(cabinet, "Decor_PhotoFrame_03", -.48f, .01f, -12, 1.4f);
         p.Top(cabinet, "Decor_PhotoFrame_01", -.12f, .03f, 7);
         p.Top(cabinet, "Decor_Vase_05", .46f, .02f, -4, 1.15f);
-        p.Place("Decor_Picture_05", 6.02f, 5.80f, 0, height:1.55f, scale:1.55f, solid:false);
+        p.Place("Decor_Picture_05", 5.85f, 5.80f, 0, height:1.55f, scale:1.55f, solid:false);
         p.Place("Decor_Picture_05", 11.80f, 3.16f, 90, "Landscape over the mantel", height:1.90f,
             size:new Vector3(2.22f,.98f,.09f), solid:false);
         foreach (float z in new[] { 1.02f, 5.18f })
         {
             var bookcase = p.Place("Storage_Bookcase_03", 11.61f, z, 90, "Fireside bookcase",
                 size:new Vector3(1.03f,2.08f,.39f));
-            p.Shelf(bookcase, "Decor_BookRow_03", 0, 1.62f);
+            p.Shelf(bookcase, "Decor_BookRow_03", 0, 1.62f, .80f);
             p.Shelf(bookcase, "Decor_BookRow_02", 0, 1.25f);
         }
         p.Pendant("Light_Chandelier_04", 8.4f, 3.1f, 3.44f, Amber, 13f, 6.2f,true);
@@ -256,7 +257,7 @@ public static class MansionDressing
             size:new Vector3(2.28f,.9f,.64f));
         p.Top(exhibit, "Kids_DollHouse_01", -.29f, .00f, -7, 1.23f);
         p.Top(exhibit, "Decor_Ornament_07", .69f, -.02f, 5, 1.48f);
-        p.Place("Text_WallQuilt_02", 10.55f, -.20f, 0, height:1.92f, scale:1.55f, solid:false);
+        p.Place("Text_WallQuilt_02", 10.55f, -.20f, 0, height:2.02f, scale:1.55f, solid:false);
         p.Place("Text_Curtain_03", 8, -5.76f, 180, height:.54f,
             size:new Vector3(2.12f,2.50f,.16f), solid:false);
         var ceramics = p.Place("Table_Console_02", 5.65f, -5.5f, 180, "Ceramic collection");
@@ -292,15 +293,15 @@ public static class MansionDressing
             var shelf = p.Place("Storage_Bookcase_02",11.53f,z,90,i==1?"Study Bookcase":"Library shelf");
             p.Shelf(shelf,"Decor_BookRow_01",0,.55f);
             p.Shelf(shelf,"Decor_BookRow_02",.04f,1.03f);
-            p.Shelf(shelf,"Office_BinderRow_01",-.06f,1.56f);
+            p.Shelf(shelf,"Office_BinderRow_01",-.06f,1.56f,.84f);
         }
         p.Place("Seat_Armchair_04",5.8f,1.05f,-140,"Reading chair");
         var chairSide = p.Place("Table_Nest_01",5.19f,1.92f,-30);
         p.Top(chairSide,"Decor_Book_01",0,0,21);
         // The north wall ends the view from the doorway. Leave the desk's south side clear for the stool.
-        var archive = p.Place("Office_Bureau_01", 9.16f, 5.58f, 0, "Correspondence bureau");
+        var archive = p.Place("Office_Bureau_01", 9.78f, 5.55f, 0, "Correspondence bureau");
         p.Top(archive, "Office_PenPot_01", -.27f, -.03f, -12);
-        p.Top(archive, "Office_DocumentTray_01", .20f, 0, 5, .78f);
+        p.Top(archive, "Office_DocumentTray_01", .20f, -.055f, 5, .69f);
         p.Place("Decor_Picture_11", 9.45f, 5.82f, 0, height:1.40f, scale:1.65f, solid:false);
         p.Place("Decor_Picture_02", 10.34f, 5.82f, 0, height:1.65f, scale:1.21f, solid:false);
         p.Place("Decor_Picture_09", 10.34f, 5.82f, 0, height:1.0f, scale:.93f, solid:false);
@@ -460,13 +461,13 @@ public static class MansionDressing
             return Place(model,x,z,yaw,height:surfaceY-floor,scale:scale);
         }
 
-        public void Shelf(Transform furniture,string model,float across,float aboveBase)
+        public void Shelf(Transform furniture,string model,float across,float aboveBase,float scale=1)
         {
             Physics.SyncTransforms();
             var collider=furniture.GetComponent<MeshCollider>();
             var origin=furniture.position+furniture.right*across+Vector3.up*aboveBase;
             if (!collider.Raycast(new Ray(origin,Vector3.down),out var hit,.7f)) return;
-            Place(model,hit.point.x,hit.point.z,furniture.eulerAngles.y,height:hit.point.y-floor,solid:false);
+            Place(model,hit.point.x,hit.point.z,furniture.eulerAngles.y,height:hit.point.y-floor,scale:scale,solid:false);
         }
 
         public void DisplayPlate(string model, Vector3 position, float diameter)

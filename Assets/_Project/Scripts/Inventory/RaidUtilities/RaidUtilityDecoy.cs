@@ -4,7 +4,7 @@ using UnityEngine;
 public sealed class RaidUtilityDecoy : MonoBehaviour
 {
     private const float TimerDelay = 20f;
-    private const float TimerDistractionDuration = 1f;
+    internal const string TimerAlarm = "TimerAlarm";
     private const float FireworkDuration = 3f;
     private const float FireworkPulseInterval = .4f;
     private const float FireworkLoudness = 26f;
@@ -26,8 +26,16 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
     private bool fired;
 
     internal bool HasFired => fired;
+    internal bool IsRingingTimer => isActiveAndEnabled && fired && !IsFirework;
     private bool IsFirework => data.kind == RaidUtilityItemData.UtilityKind.Firework;
-    private float DistractionDuration => IsFirework ? FireworkDuration : TimerDistractionDuration;
+
+    internal void SilenceTimer()
+    {
+        if (!IsRingingTimer) return;
+        sound.Stop();
+        sparks.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        enabled = false;
+    }
 
     internal void Initialize(RaidUtilityItemData item, Vector3 velocity, Transform originator, NpcBrain[] knownResidents)
     {
@@ -82,17 +90,13 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         }
 
         float sinceFire = Time.time - firedAt;
-        if (sinceFire >= DistractionDuration)
+        if (IsFirework && sinceFire >= FireworkDuration)
         {
-            ActiveBursts.Remove(this);
-            if (IsFirework)
-            {
-                sound.Stop();
-                sparks.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-                enabled = false;
-                Destroy(gameObject, .55f);
-                return;
-            }
+            sound.Stop();
+            sparks.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            enabled = false;
+            Destroy(gameObject, .55f);
+            return;
         }
 
         if (elapsed < nextPulse) return;
@@ -105,7 +109,7 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         }
         else
         {
-            Emit(AlarmLoudness, .5f, "TimerAlarm");
+            Emit(AlarmLoudness, .5f, TimerAlarm);
             nextPulse = elapsed + .55f;
         }
     }
@@ -198,10 +202,10 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         fired = true;
         firedAt = Time.time;
         burstPosition = transform.position;
-        ActiveBursts.Add(this);
         sound.Stop();
         if (IsFirework)
         {
+            ActiveBursts.Add(this);
             if (data.fuse != null)
             {
                 sound.clip = data.fuse;
@@ -232,7 +236,7 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         var alarmEmission = sparks.emission;
         alarmEmission.rateOverTime = 8f;
         sparks.Emit(18);
-        Emit(AlarmLoudness, .7f, "TimerAlarm");
+        Emit(AlarmLoudness, .7f, TimerAlarm);
         // Repeat after a simulation tick so a resident who just woke can investigate.
         nextPulse = elapsed + .18f;
     }
@@ -243,11 +247,11 @@ public sealed class RaidUtilityDecoy : MonoBehaviour
         float closest = float.PositiveInfinity;
         foreach (var decoy in ActiveBursts)
         {
-            if (decoy == null || Time.time - decoy.firedAt >= decoy.DistractionDuration ||
+            if (decoy == null || Time.time - decoy.firedAt >= FireworkDuration ||
                 System.Array.IndexOf(decoy.residents, resident) < 0) continue;
             float distance = (decoy.burstPosition - resident.transform.position).sqrMagnitude;
             if (distance >= closest || !resident.CanHearDistraction(decoy.burstPosition + Vector3.up * .16f,
-                    decoy.IsFirework ? FireworkLoudness : AlarmLoudness)) continue;
+                    FireworkLoudness)) continue;
             closest = distance;
             position = decoy.burstPosition;
         }

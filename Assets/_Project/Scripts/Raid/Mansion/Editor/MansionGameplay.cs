@@ -12,6 +12,7 @@ using Object = UnityEngine.Object;
 public static class MansionGameplay
 {
     private const float Upstairs = 3.6f;
+    private static readonly Vector3 PantryWindowSill = new(-9f, .48f, -6f);
 
     public static void Build(Transform root)
     {
@@ -54,7 +55,7 @@ public static class MansionGameplay
         Standing(furnishings, collection, "Collection Console", "LookDisplay", "Stand_LookWindow", Vector3.forward, NpcNeed.Fun);
         Standing(furnishings, study, "Study Desk", "Papers", "Stand_Papers", Vector3.back, NpcNeed.Chores);
 
-        player.transform.SetPositionAndRotation(new Vector3(-9,.06f,-4.7f), Quaternion.Euler(0,55,0));
+        player.transform.SetPositionAndRotation(PantryWindowSill + new Vector3(0,-.40f,-2.1f), Quaternion.identity);
         ConfigureDog(scene);
         ConfigureHiding(scene, furnishings);
         ConfigureExit(scene, root);
@@ -137,17 +138,25 @@ public static class MansionGameplay
 
     private static void ConfigureExit(Scene scene, Transform root)
     {
-        var hinge = Named(root, "Pantry Exit Hinge");
+        var hinge = Named(root, "Front Door Hinge");
         var door = hinge.gameObject.AddComponent<RaidDoor>();
         var serialized = new SerializedObject(door);
-        serialized.FindProperty("positiveHandle").vector3Value = new Vector3(1.15f,1,.10f);
-        serialized.FindProperty("negativeHandle").vector3Value = new Vector3(1.15f,1,-.10f);
+        serialized.FindProperty("positiveHandle").vector3Value = new Vector3(1.23f,1.28f,.093f);
+        serialized.FindProperty("negativeHandle").vector3Value = new Vector3(1.23f,1.28f,-.093f);
         serialized.ApplyModifiedPropertiesWithoutUndo();
         var exit = Find<RaidExtraction>(scene);
-        exit.transform.SetPositionAndRotation(new Vector3(-9,.01f,-6),Quaternion.Euler(0,180,0));
+        exit.transform.SetPositionAndRotation(new Vector3(0,.01f,-6),Quaternion.Euler(0,180,0));
+        var window = New("Open Pantry Window Crossing", exit.transform);
+        window.SetPositionAndRotation(PantryWindowSill, exit.transform.rotation);
+        var opening = window.gameObject.AddComponent<BoxCollider>();
+        opening.isTrigger = true;
+        opening.center = new Vector3(0,.77f,0);
+        opening.size = new Vector3(1.50f,1.78f,.44f);
         var props = new SerializedObject(exit);
+        props.FindProperty("promptFont").objectReferenceValue = Resources.Load<Font>("Paperlogy-5Medium");
         props.FindProperty("frontDoor").objectReferenceValue=door;
         props.FindProperty("crossingHalfWidth").floatValue=.68f;
+        props.FindProperty("openWindow").objectReferenceValue=opening;
         props.ApplyModifiedPropertiesWithoutUndo();
         var movie = new SerializedObject(exit.GetComponent<RaidExitCutscene>());
         movie.FindProperty("frontDoor").objectReferenceValue=door;
@@ -309,8 +318,10 @@ public static class MansionGameplay
                        NavMesh.CalculatePath(start.position, end.position, NavMesh.AllAreas, path) &&
                        path.status == NavMeshPathStatus.PathComplete;
             }
+            // The entry stairs are squirrel-sized. Resident routes begin on the pantry floor.
+            Vector3 pantryFloor = PantryWindowSill + new Vector3(0,-.48f,1.55f);
             foreach (var spot in nav.Spots)
-                if (!Reachable(player.transform.position, spot.transform.position))
+                if (!Reachable(pantryFloor, spot.transform.position))
                     issues.Add("activity " + spot.ActivityId + " in " + spot.Room.RoomId);
             var routeMethod = typeof(HouseNavigation).GetMethod("TryGetStairRoute", BindingFlags.Instance | BindingFlags.NonPublic);
             int stairTrips = 0;

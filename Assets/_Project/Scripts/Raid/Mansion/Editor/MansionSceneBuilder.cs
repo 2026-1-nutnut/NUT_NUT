@@ -90,6 +90,19 @@ public static class MansionSceneBuilder
         garden.name = "Mansion Garden Approach";
         garden.rotation = Quaternion.Euler(0f, 90f, 0f);
         garden.position = new Vector3(-9f, 0f, -6f) - garden.rotation * new Vector3(7.09f, 0f, 0f);
+        // The original tree line runs straight through the mansion's new front-door approach.
+        // Keep its trees in the garden and open a sight line down the drive for the exit shot.
+        foreach (Transform tree in forest)
+        {
+            var position = tree.position;
+            if (Mathf.Abs(position.x) > 1.5f || position.z < -19f || position.z > -6f) continue;
+            if (position.z > -10f) position.x = 6.8f;
+            else if (position.z > -14f) position.x = 3.9f;
+            else if (position.z > -16f) position.x = 7.5f;
+            position.z -= 3.6f;
+            tree.position = position;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(tree);
+        }
         var topiary = AssetDatabase.LoadAssetAtPath<GameObject>(
             "Assets/LowPolyInteriors/Prefabs/15_Plants/SM_LPI_Plant_Topiary_01.prefab");
         for (int row = 0; row < 3; row++)

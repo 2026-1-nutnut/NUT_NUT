@@ -42,12 +42,16 @@ public static class MansionArchitecture
         {
             float y = i * Storey;
             Transform walls = Group(shell, i == 0 ? "Ground envelope" : "Upper envelope");
-            // The entry is a separate hinged leaf. All other exterior bays enclose the house.
             if (i == 0)
             {
-                Outside(walls, new Vector3(-12,y,-6), new Vector3(-9.78f,y,-6), 0);
-                Outside(walls, new Vector3(-8.22f,y,-6), new Vector3(12,y,-6), 0);
-                Passage(walls, new Vector3(-9,y,-6), 1.56f, 0, false);
+                Outside(walls, new Vector3(-12,y,-6), new Vector3(-9.90f,y,-6), 0);
+                Outside(walls, new Vector3(-8.10f,y,-6), new Vector3(-.88f,y,-6), 0);
+                Outside(walls, new Vector3(.88f,y,-6), new Vector3(12,y,-6), 0);
+                Passage(walls, new Vector3(0,y,-6), 1.76f, 0, false);
+                foreach (int side in new[] {-1, 1})
+                    Box(walls, "Front door jamb", new Vector3(side * .785f,1.25f,-6), new Vector3(.19f,2.50f,.19f));
+                Box(walls, "Front door head rail", new Vector3(0,2.575f,-6), new Vector3(1.76f,.15f,.19f));
+                OpenPantryWindow(walls);
             }
             else Outside(walls, new Vector3(-12,y,-6), new Vector3(12,y,-6), 0);
             Outside(walls, new Vector3(-12,y,6), new Vector3(12,y,6), 180);
@@ -86,12 +90,25 @@ public static class MansionArchitecture
             CrossWall(walls, 4, 12, y, 8);
         }
 
-        var hinged = Group(shell, "Pantry Exit Hinge");
-        hinged.localPosition = new Vector3(-9.67f,0,-6);
-        Model(hinged, Doors + "DoorLeaf_03", new Vector3(.67f,1.15f,0), new Vector3(1.34f,2.3f,.14f), isStatic:false);
+        var hinged = Group(shell, "Front Door Hinge");
+        hinged.localPosition = new Vector3(-.69f,0,-6);
+        Vector3 leafCenter = new Vector3(.69f,1.25f,0);
+        // DoorLeaf_10 has its handle on local -X. Put it opposite the west hinge.
+        Model(hinged, Doors + "DoorLeaf_10", leafCenter, new Vector3(1.38f,2.50f,.19f), 180, isStatic:false);
         var leaf = hinged.gameObject.AddComponent<BoxCollider>();
-        leaf.center = new Vector3(.67f,1.15f,0);
-        leaf.size = new Vector3(1.34f,2.3f,.12f);
+        leaf.center = leafCenter;
+        leaf.size = new Vector3(1.38f,2.50f,.10f);
+
+        // The garden ground and gravel path are flush with the house floor. A shallow
+        // timber veranda joins the path at the pantry to the working front door.
+        var porch = Group(floors, "Garden veranda");
+        const float porchHeight = .065f;
+        for (int bay = 0; bay < 6; bay++)
+            Model(porch, Timber + "FloorLarge_03", new Vector3(-9.45f + 2f * bay,porchHeight * .5f,-6.76f),
+                new Vector3(2f,porchHeight,1.52f));
+        Box(porch, "Veranda floor", new Vector3(-4.45f,porchHeight * .5f,-6.76f), new Vector3(12f,porchHeight,1.52f));
+        Model(porch, Stairs + "Step_01", new Vector3(0,.02f,-7.9f), new Vector3(2.25f,.04f,.76f));
+        Box(porch, "Front doorstep", new Vector3(0,.02f,-7.9f), new Vector3(2.25f,.04f,.76f));
 
         var stair = Group(shell,"Stair");
         Flight(stair, 0, 2.6f, true);
@@ -105,15 +122,71 @@ public static class MansionArchitecture
 
         var hall = Group(shell, "Great hall joinery");
         DressGreatHall(hall);
-        // In the double-height entrance a paired set of formal doors is a landmark visible from both floors.
-        foreach(int side in new[]{-1,1})
-            Model(hall,Doors+"DoorLeaf_10",new Vector3(side*.68f,1.27f,-5.79f),new Vector3(1.33f,2.54f,.16f),side<0?0:180);
-
         var ceilings = Group(shell, "Ceilings");
         Model(ceilings,Timber+"Ceiling_04",new Vector3(0,2*Storey+.09f,0),new Vector3(24,.18f,12));
         Box(ceilings,"Roof",new Vector3(0,2*Storey+.12f,0),new Vector3(24,.2f,12));
         for (int i=-2;i<=2;i++)
             Model(ceilings,Timber+"Beam_03",new Vector3(i*4.2f,2*Storey-.04f,0),new Vector3(12,.19f,.23f),90);
+    }
+
+    static void OpenPantryWindow(Transform walls)
+    {
+        var window = Group(walls, "Open Pantry Window");
+        window.localPosition = new Vector3(-9,0,-6);
+        const float width = 1.8f, sill = .48f, head = 2.05f;
+        var apron = new Vector3(width,sill - .085f,.19f);
+        Model(window, Timber + "Panel_02", Vector3.up * (apron.y / 2), apron);
+        Box(window, "Wall below window", Vector3.up * (apron.y / 2), apron);
+        Model(window, Doors + "Sill_01", Vector3.up * (sill - .045f), new Vector3(width + .10f,.09f,.52f));
+        Box(window, "Window sill", Vector3.up * (sill - .045f), new Vector3(width,.09f,.52f));
+
+        var header = new Vector3(width,Storey - head,.19f);
+        Vector3 headerCenter = Vector3.up * (head + header.y * .5f);
+        Model(window, Timber + "Wall_02", headerCenter, header);
+        Box(window, "Wall above window", headerCenter, header);
+        Model(window, Timber + "Beam_01", Vector3.up * (head + .04f), new Vector3(width,.08f,.235f));
+        Cornice(window, Vector3.zero, width, 0);
+
+        foreach (int side in new[] {-1, 1})
+        {
+            float middle = (sill + head) * .5f;
+            Vector3 jamb = new Vector3(side * .863f,middle,0);
+            Model(window, Timber + "Column_01", jamb, new Vector3(.074f,head - sill,.20f));
+            Box(window, "Casement jamb", jamb, new Vector3(.074f,head - sill,.20f));
+            var casement = Group(window, side < 0 ? "Open left casement" : "Open right casement");
+            casement.localPosition = new Vector3(side * .83f,middle,-.11f);
+            casement.localRotation = Quaternion.Euler(0,-side * 105f,0);
+            var sashSize = new Vector3(.823f,head - sill - .025f,.08f);
+            var sashCenter = Vector3.right * (-side * sashSize.x * .5f);
+            Model(casement, Doors + "Window_01", sashCenter, sashSize);
+            Box(casement, "Casement sash", sashCenter, sashSize);
+        }
+
+        // Both approaches meet the same sill. Stepped joinery sits on a continuous
+        // walkable slope so traversal does not depend on a jump or collider step offset.
+        WindowSteps(window, 1, 0f, sill);
+        WindowSteps(window, -1, .065f, sill);
+    }
+
+    static void WindowSteps(Transform window, int side, float ground, float sill)
+    {
+        var steps = Group(window, side > 0 ? "Pantry library steps" : "Garden window steps");
+        const float run = 1.08f, landing = .26f, width = 1.22f;
+        float rise = sill - ground;
+        for (int i = 0; i < 4; i++)
+        {
+            float height = rise * (1f - (i + .5f) / 4f);
+            float z = side * (landing + run * (i + .5f) / 4f);
+            Model(steps, Stairs + "Step_01", new Vector3(0,ground + height * .5f,z),
+                new Vector3(width,height,run / 4f));
+        }
+
+        var ramp = Group(steps, "Window stair walk surface");
+        ramp.localPosition = new Vector3(0,(sill + ground) * .5f,side * (landing + run * .5f));
+        ramp.localRotation = Quaternion.Euler(side * Mathf.Atan2(rise,run) * Mathf.Rad2Deg,0,0);
+        var surface = ramp.gameObject.AddComponent<BoxCollider>();
+        surface.size = new Vector3(width,.08f,Mathf.Sqrt(run * run + rise * rise));
+        surface.center = Vector3.down * .04f;
     }
 
     static void DressGreatHall(Transform hall)
@@ -135,7 +208,7 @@ public static class MansionArchitecture
             float wallYaw = side * 90f;
             Model(hall, Lights + "Sconce_01", new Vector3(side * 3.72f, 2.05f, .72f),
                 new Vector3(.40f, .39f, .38f), wallYaw, bodyFinish: brass);
-            Model(art, Textiles + "WallBanner_02", new Vector3(side * 3.86f, 5.28f, 2.1f),
+            Model(art, Textiles + "WallBanner_02", new Vector3(side * 3.81f, 5.28f, 2.1f),
                 new Vector3(.74f, 1.93f, .09f), wallYaw);
             Model(art, Decor + (side < 0 ? "PictureSet_03" : "PictureSet_05"),
                 new Vector3(side * 3.86f, 5.45f, .32f), new Vector3(1.36f, 1.10f, .09f), wallYaw);
@@ -150,8 +223,8 @@ public static class MansionArchitecture
 
         Picture(art, "Mansion_Portrait", new Vector3(-3.85f, 1.96f, -.56f), -90, 1.49f);
         Picture(art, "Mansion_Silver", new Vector3(3.85f, 2.02f, -.56f), 90, 1.48f);
-        Picture(art, "Mansion_Estate", new Vector3(-2.66f, 5.36f, 5.83f), 0, 1.95f);
-        Picture(art, "Mansion_Heron", new Vector3(2.66f, 5.36f, 5.83f), 0, 1.95f);
+        Picture(art, "Mansion_Estate", new Vector3(-2.66f, 5.36f, 5.81f), 0, 1.95f);
+        Picture(art, "Mansion_Heron", new Vector3(2.66f, 5.36f, 5.81f), 0, 1.95f);
 
         var canopy = Group(hall, "Two-tier candle chandelier");
         canopy.localPosition = new Vector3(0, 0, -.70f);

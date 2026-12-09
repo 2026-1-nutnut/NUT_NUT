@@ -33,6 +33,7 @@ public sealed partial class NpcBrain
     private bool preciseNoise;
     private bool queuedRaidDecoy;
     private bool queuedAlarm;
+    private RaidUtilityDecoy ringingTimer;
     private float queuedNoiseAt;
     private float weakNoiseAt = float.NegativeInfinity;
     private float weakNoiseLoudness;
@@ -63,7 +64,8 @@ public sealed partial class NpcBrain
         if (Machine?.Current == null || e.Source == gameObject) return;
         bool scoreOnly = e.Kind == NoiseBus.PickupComplete;
         bool bark = e.Kind == NoiseBus.DogBark;
-        bool raidDecoy = e.Source != null && e.Source.TryGetComponent<RaidUtilityDecoy>(out _);
+        var decoy = e.Source != null ? e.Source.GetComponent<RaidUtilityDecoy>() : null;
+        bool raidDecoy = decoy != null;
         if (raidDecoy && SquirrelTakesPriority(e.Position)) return;
         if (!scoreOnly)
         {
@@ -74,9 +76,10 @@ public sealed partial class NpcBrain
                 noiseVisibleUntil = Time.unscaledTime + e.Duration;
             }
         }
-        if (bark || e.Kind == "FireworkBurst")
+        bool timer = e.Kind == RaidUtilityDecoy.TimerAlarm && raidDecoy && decoy.IsRingingTimer;
+        if (bark || timer || e.Kind == "FireworkBurst")
         {
-            HearAlarm(e, bark, raidDecoy);
+            HearAlarm(e, bark, raidDecoy, timer ? decoy : null);
             return;
         }
         if (followingDistraction || queuedAlarm)
@@ -158,7 +161,7 @@ public sealed partial class NpcBrain
         QueueNoise(e.Position, perceived, perceived >= runThreshold, raidDecoy: raidDecoy);
     }
 
-    private void HearAlarm(NoiseEvent noise, bool bark, bool raidDecoy)
+    private void HearAlarm(NoiseEvent noise, bool bark, bool raidDecoy, RaidUtilityDecoy timer)
     {
         if (Machine.Current is HoldState or RecoverState || noise.Loudness <= 0f) return;
 
@@ -181,7 +184,9 @@ public sealed partial class NpcBrain
         float perceived = loudness * transmission;
         LastPerceived = perceived;
         if (perceived < hearingThreshold) return;
-        if (queuedAlarm && (noise.Position - noisePosition).sqrMagnitude < 0.25f)
+        // Finish one ringing device before responding to another one's identical repeating pulse.
+        if (timer != null && ringingTimer != null && ringingTimer.IsRingingTimer && timer != ringingTimer) return;
+        if (queuedAlarm && ringingTimer == timer && (noise.Position - noisePosition).sqrMagnitude < 0.25f)
         {
             queuedNoiseAt = simTime;
             heard = Mathf.Max(heard, perceived);
@@ -193,7 +198,7 @@ public sealed partial class NpcBrain
         followingDistraction = false;
         phaseSearchPending = false;
         QueueNoise(noise.Position, perceived, perceived >= runThreshold, precise: true,
-            raidDecoy: raidDecoy, alarm: true);
+            raidDecoy: raidDecoy, alarm: true, timer: timer);
         if (!IsSleeping) return;
 
         if (bark) AccumulatedPickupNoise = Mathf.Max(AccumulatedPickupNoise, AwakeThreshold);
@@ -202,7 +207,7 @@ public sealed partial class NpcBrain
     }
 
     private void QueueNoise(Vector3 position, float perceived, bool run, bool precise = false,
-        bool raidDecoy = false, bool alarm = false)
+        bool raidDecoy = false, bool alarm = false, RaidUtilityDecoy timer = null)
     {
         heard = perceived;
         runToNoise = run;
@@ -210,6 +215,7 @@ public sealed partial class NpcBrain
         preciseNoise = precise;
         queuedRaidDecoy = raidDecoy;
         queuedAlarm = alarm;
+        ringingTimer = timer;
         hasNoise = true;
         newNoise = true;
         queuedNoiseAt = simTime;
@@ -221,6 +227,7 @@ public sealed partial class NpcBrain
         hasNoise = false;
         queuedRaidDecoy = false;
         queuedAlarm = false;
+        ringingTimer = null;
         runToNoise = false;
         newNoise = false;
         weakNoiseAt = float.NegativeInfinity;
@@ -363,7 +370,15 @@ public sealed partial class NpcBrain
 
     private bool TickDistraction(float dt)
     {
-        if (queuedAlarm || Machine.Current is HoldState or RecoverState) return false;
+        if (Machine.Current is HoldState or RecoverState) return false;
+        if (ringingTimer != null && !SquirrelTakesPriority(noisePosition))
+        {
+            if (Machine.Current is DoorState) doorResume = 3;
+            else if (!IsInvestigating) BeginInvestigate();
+            Machine.Tick(dt);
+            return true;
+        }
+        if (queuedAlarm) return false;
         if (TryGetDistraction(out var position) && !SquirrelTakesPriority(position))
         {
             if (!followingDistraction || distractionGoal != position)
@@ -414,14 +429,15 @@ public sealed partial class NpcBrain
         var room = House.RoomAt(position);
         if (TryAlarmGoal(position, AlarmGoalRadius, position, room)) return true;
 
-        // An explosion may be beside a wall or furniture, beyond the edge of the walkable surface.
+        // A clock on furniture can be more than one metre above the floor beside its support.
+        float sampleRange = ringingTimer != null ? grabMaxHeight : 0.8f;
         for (float radius = 0.75f; radius < AlarmGoalRadius; radius += 0.75f)
         {
             for (int side = 0; side < 12; side++)
             {
                 float angle = side * Mathf.PI / 6f;
                 var probe = position + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius;
-                if (TryAlarmGoal(probe, 0.8f, position, room)) return true;
+                if (TryAlarmGoal(probe, sampleRange, position, room)) return true;
             }
         }
         return false;
@@ -431,8 +447,10 @@ public sealed partial class NpcBrain
     {
         return NavMesh.SamplePosition(probe, out var hit, sampleRange, NavMesh.AllAreas) &&
             (hit.position - source).sqrMagnitude <= AlarmGoalRadius * AlarmGoalRadius &&
-            Mathf.Abs(hit.position.y - source.y) <= 1.2f &&
-            (room == null || House.RoomAt(hit.position) == room) && BuildPath(hit.position);
+            (ringingTimer != null
+                ? CanReachGrab(hit.position, source)
+                : Mathf.Abs(hit.position.y - source.y) <= 1.2f && (room == null || House.RoomAt(hit.position) == room)) &&
+            BuildPath(hit.position);
     }
 
     private sealed class InvestigateState : NpcState
@@ -459,6 +477,22 @@ public sealed partial class NpcBrain
         public override void Tick(float dt)
         {
             var o = Owner;
+            if (o.ringingTimer != null)
+            {
+                if (!o.ringingTimer.IsRingingTimer)
+                {
+                    o.ResumeDailyLife(keepAwareness: true);
+                    return;
+                }
+                if (o.CanReachGrab(o.transform.position, o.noisePosition))
+                {
+                    o.FacePoint(o.noisePosition, dt);
+                    o.ringingTimer.SilenceTimer();
+                    o.Note("switched off the timer");
+                    o.ResumeDailyLife(keepAwareness: true);
+                    return;
+                }
+            }
             if (o.newNoise || replanAfterDoor)
             {
                 if (o.newNoise)
