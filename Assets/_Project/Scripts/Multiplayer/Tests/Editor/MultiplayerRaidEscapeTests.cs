@@ -1,3 +1,4 @@
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -25,8 +26,27 @@ namespace NutNut.Multiplayer.Tests
             Object.DestroyImmediate(art);
         }
 
-        private RaidParticipant Pawn(ulong id, byte skin) =>
-            new RaidParticipant(id, skin, Vector3.zero, root.transform, false, art);
+        private RaidParticipant Pawn(ulong id, byte skin, string nickname = "테스트") =>
+            new RaidParticipant(id, skin, Vector3.zero, root.transform, false, art, nickname);
+
+        [Test]
+        public void ResultsShowEveryPlayerAndKeepScoresSeparateForMatchingNicknames()
+        {
+            var human = Pawn(23, 0, "집주인 별명");
+            var escaped = Pawn(45, 3, "밤톨");
+            var timedOut = Pawn(67, 1, "밤톨");
+            var left = Pawn(89, 2, "도토리");
+            escaped.Banked = 300;
+            escaped.SetFate(RaidFate.Escaped);
+            timedOut.Carried = 500;
+            timedOut.SetFate(RaidFate.TimedOut);
+            left.SetFate(RaidFate.Left);
+
+            var rows = RaidStandings.ResultPlayers(new[] { left, timedOut, human, escaped }).ToArray();
+            Assert.That(rows.Select(p => p.Id), Is.EqualTo(new[] { 45UL, 23UL, 67UL, 89UL }));
+            Assert.That(rows.Select(p => p.Nickname), Is.EqualTo(new[] { "밤톨", "집주인 별명", "밤톨", "도토리" }));
+            Assert.That(rows.Select(p => p.ExtractedValue), Is.EqualTo(new[] { 300, 0, 0, 0 }));
+        }
 
         [Test]
         public void TimeoutCountsOnlyTheLootCarriedOutside()

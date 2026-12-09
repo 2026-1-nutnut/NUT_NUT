@@ -8,6 +8,7 @@ namespace NutNut.Multiplayer
     internal sealed class RaidParticipant
     {
         public readonly ulong Id;
+        public readonly string Nickname;
         public readonly byte Skin; // 0 = human, 1/2/3 = original/plum/navy squirrel.
         public readonly GameObject Root;
         public readonly CharacterController Motor;
@@ -33,9 +34,10 @@ namespace NutNut.Multiplayer
         public bool ShowingExpulsion { get; private set; }
 
         public RaidParticipant(ulong id, byte skin, Vector3 position, Transform parent,
-            bool authoritative, MultiplayerRaidArt art)
+            bool authoritative, MultiplayerRaidArt art, string nickname)
         {
             Id = id;
+            Nickname = nickname;
             Skin = skin;
             Root = new GameObject(Human ? "집주인" : $"다람쥐 {skin}");
             Root.transform.SetParent(parent, false);

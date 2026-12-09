@@ -26,7 +26,7 @@ namespace NutNut.Multiplayer
         private Font font;
         private RectTransform card, entry, lobby;
         private Text heading, status, mapName, goalText, codeText, rosterText, leaveLabel;
-        private InputField codeInput;
+        private InputField nicknameInput, codeInput;
         private Button previousMap, nextMap, lowerGoal, raiseGoal, create, join, copy, start, leave;
 
         public static bool IsVisible => visible != null;
@@ -97,24 +97,17 @@ namespace NutNut.Multiplayer
             goalText = Label(card, "", 304, 166, 220, 42, 22, true);
             raiseGoal = MakeButton(card, "+100", 528, 166, 92, 42, () => ChangeGoal(100));
 
-            entry = Rect("Join or create", card, 40, 245, 580, 155);
-            create = MakeButton(entry, "방 만들기", 0, 0, 580, 54, () =>
-                Run(() => room.HostAsync(DraftSelection()), "방을 만드는 중…"));
-            var field = Rect("Session Code", entry, 0, 80, 384, 54);
-            var background = field.gameObject.AddComponent<Image>();
-            background.color = Color.white;
-            codeInput = field.gameObject.AddComponent<InputField>();
-            codeInput.targetGraphic = background;
-            codeInput.characterLimit = 32;
-            codeInput.textComponent = Label(field, "", 12, 0, 360, 54, 21);
-            var placeholder = Label(field, "참가 코드 입력", 12, 0, 360, 54, 21);
-            placeholder.color = new Color32(110, 107, 98, 255);
-            codeInput.placeholder = placeholder;
-            codeInput.onValueChanged.AddListener(_ => Refresh());
-            join = MakeButton(entry, "코드로 참가", 400, 80, 180, 54, () =>
-                Run(() => room.JoinAsync(codeInput.text.Trim()), "방에 참가하는 중…"));
+            entry = Rect("Join or create", card, 40, 232, 580, 176);
+            Label(entry, "닉네임", 0, 0, 155, 44, 20);
+            nicknameInput = MakeInput(entry, "Nickname", "닉네임 입력", 167, 0, 413, 44, MultiplayerNickname.MaxLength);
+            nicknameInput.SetTextWithoutNotify(MultiplayerNickname.Local);
+            create = MakeButton(entry, "방 만들기", 0, 58, 580, 50, () =>
+                Run(() => EnterRoomAsync(true), "방을 만드는 중…"));
+            codeInput = MakeInput(entry, "Session Code", "참가 코드 입력", 0, 122, 384, 50, 32);
+            join = MakeButton(entry, "코드로 참가", 400, 122, 180, 50, () =>
+                Run(() => EnterRoomAsync(false), "방에 참가하는 중…"));
 
-            lobby = Rect("Lobby", card, 40, 240, 580, 176);
+            lobby = Rect("Lobby", card, 40, 224, 580, 184);
             codeText = Label(lobby, "", 0, 0, 384, 42, 22);
             copy = MakeButton(lobby, "코드 복사", 400, 0, 180, 42, () =>
             {
@@ -122,11 +115,11 @@ namespace NutNut.Multiplayer
                 notice = "참가 코드를 복사했습니다.";
                 Refresh();
             });
-            rosterText = Label(lobby, "", 0, 49, 580, 52, 18);
+            rosterText = Label(lobby, "", 0, 46, 580, 78, 18);
             rosterText.resizeTextForBestFit = true;
             rosterText.resizeTextMinSize = 14;
             rosterText.resizeTextMaxSize = 18;
-            start = MakeButton(lobby, "게임 시작", 0, 102, 580, 54, () =>
+            start = MakeButton(lobby, "게임 시작", 0, 130, 580, 54, () =>
                 Run(StartRoundAsync, "선택한 맵으로 시작하는 중…"));
 
             status = Label(card, "", 40, 415, 580, 73, 18);
@@ -140,6 +133,19 @@ namespace NutNut.Multiplayer
             var map = maps[mapIndex];
             return new RoomSelection(map.Id, map.ContentVersion, draftGoal, 1);
         }
+
+        private Task EnterRoomAsync(bool host)
+        {
+            string nickname = MultiplayerNickname.Normalize(nicknameInput.text);
+            if (string.IsNullOrEmpty(nickname)) throw new InvalidOperationException(NicknameHint());
+            MultiplayerNickname.SaveLocal(nickname);
+            nicknameInput.SetTextWithoutNotify(nickname);
+            return host ? room.HostAsync(DraftSelection()) : room.JoinAsync(codeInput.text.Trim());
+        }
+
+        private string NicknameHint() => string.IsNullOrWhiteSpace(nicknameInput.text)
+            ? "닉네임을 입력하세요."
+            : $"닉네임은 {MultiplayerNickname.MaxLength}자 이내로 입력하세요. 꺾쇠(< >), 줄바꿈, 숨은 문자는 빼 주세요.";
 
         private void ChangeMap(int step)
         {
@@ -265,9 +271,11 @@ namespace NutNut.Multiplayer
             raiseGoal.interactable = MayConfigure && goal < 1000;
             entry.gameObject.SetActive(!open);
             lobby.gameObject.SetActive(open);
-            create.interactable = idle && room != null && compatible;
+            bool hasNickname = !string.IsNullOrEmpty(MultiplayerNickname.Normalize(nicknameInput.text));
+            nicknameInput.interactable = !open && idle && room != null;
+            create.interactable = idle && room != null && compatible && hasNickname;
             codeInput.interactable = idle && room != null;
-            join.interactable = idle && room != null && !string.IsNullOrWhiteSpace(codeInput.text);
+            join.interactable = idle && room != null && hasNickname && !string.IsNullOrWhiteSpace(codeInput.text);
             leave.interactable = idle;
             leaveLabel.text = open ? "방 나가기" : "뒤로";
 
@@ -276,14 +284,16 @@ namespace NutNut.Multiplayer
             {
                 codeText.text = "참가 코드   " + room.Code;
                 copy.interactable = idle && !string.IsNullOrEmpty(room.Code);
-                rosterText.text = $"참가 인원   {room.PlayerCount} / 4     ·     {(room.IsHost ? "방장" : "참가자")}";
+                string rosterSummary = $"참가 인원   {room.PlayerCount} / 4     ·     {(room.IsHost ? "방장" : "참가자")}";
                 var roster = room as IRoomRoster;
                 int ready = roster?.ReadyPlayerCount ?? room.PlayerCount;
                 if (room.IsHost && roster != null)
-                    rosterText.text += $"     ·     맵 확인 {ready}/{room.PlayerCount}";
+                    rosterSummary += $"     ·     맵 확인 {ready}/{room.PlayerCount}";
                 var labels = roster?.PlayerLabels;
-                if (labels != null && labels.Count > 0)
-                    rosterText.text += "\n" + string.Join("   ·   ", labels);
+                if (labels != null)
+                    for (int i = 0; i < labels.Count; i++)
+                        rosterSummary += (i % 2 == 0 ? "\n" : "   ·   ") + labels[i];
+                rosterText.text = rosterSummary;
                 start.gameObject.SetActive(room.IsHost);
                 start.interactable = idle && room.IsHost && !room.IsLocked && compatible &&
                     room.PlayerCount >= 2 && room.PlayerCount <= 4 && ready == room.PlayerCount &&
@@ -295,7 +305,8 @@ namespace NutNut.Multiplayer
                 else if (room.PlayerCount < 2) hint = "2명부터 시작할 수 있습니다.";
                 else if (ready != room.PlayerCount) hint = "참가자가 선택한 맵을 확인하고 있습니다.";
             }
-            status.text = string.IsNullOrEmpty(notice) ? hint : notice;
+            if (!open && room != null && !hasNickname) status.text = NicknameHint();
+            else status.text = string.IsNullOrEmpty(notice) ? hint : notice;
         }
 
         private void OnDestroy()
@@ -328,6 +339,23 @@ namespace NutNut.Multiplayer
             text.raycastTarget = false;
             text.supportRichText = false;
             return text;
+        }
+
+        private InputField MakeInput(Transform parent, string name, string prompt, float x, float y,
+            float width, float height, int limit)
+        {
+            var field = Rect(name, parent, x, y, width, height);
+            var background = field.gameObject.AddComponent<Image>();
+            background.color = Color.white;
+            var input = field.gameObject.AddComponent<InputField>();
+            input.targetGraphic = background;
+            input.characterLimit = limit;
+            input.textComponent = Label(field, "", 12, 0, width - 24, height, 21);
+            var placeholder = Label(field, prompt, 12, 0, width - 24, height, 21);
+            placeholder.color = new Color32(110, 107, 98, 255);
+            input.placeholder = placeholder;
+            input.onValueChanged.AddListener(_ => Refresh());
+            return input;
         }
 
         private Button MakeButton(Transform parent, string value, float x, float y, float w, float h, Action click)

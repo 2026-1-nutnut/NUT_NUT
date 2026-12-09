@@ -161,25 +161,7 @@ namespace NutNut.Multiplayer
             }
             if (outcome != Outcome.Playing)
             {
-                Cursor.lockState = CursorLockMode.None;
-                Cursor.visible = true;
-                GUILayout.BeginArea(new Rect((Screen.width - 320) / 2, (Screen.height - 260) / 2, 320, 260), GUI.skin.box);
-                string title = outcome == Outcome.SquirrelsWin ? "다람쥐 승리" : outcome == Outcome.HumanWins ? "집주인 승리" : "경기 무효";
-                GUILayout.Label(title);
-                GUILayout.Label($"탈출한 다람쥐의 총 반출액  {teamTotal} / {selection.Goal}");
-                foreach (var squirrel in pawns.Values.Where(p => !p.Human).OrderBy(p => p.Skin))
-                {
-                    string status = squirrel.Fate switch
-                    {
-                        RaidFate.Escaped => "탈출", RaidFate.Expelled => "추방", RaidFate.TimedOut => "시간 종료",
-                        RaidFate.Left => "연결 종료", _ => "경기 중단"
-                    };
-                    GUILayout.Label($"{Label(squirrel)}    {status}    반출 {squirrel.ExtractedValue}");
-                }
-                if (net.IsHost && GUILayout.Button(returning ? "돌아가는 중…" : "대기실로")) BackToRoom();
-                if (!net.IsHost) GUILayout.Label("방장이 대기실로 돌아가면 함께 이동합니다.");
-                if (!string.IsNullOrEmpty(returnError)) GUILayout.Label(returnError);
-                GUILayout.EndArea();
+                DrawResults();
                 return;
             }
             if (!pawns.TryGetValue(net.LocalClientId, out var local)) return;
@@ -209,6 +191,45 @@ namespace NutNut.Multiplayer
                 }
             }
             GUILayout.EndArea();
+        }
+
+        private void DrawResults()
+        {
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            float width = Mathf.Min(580f, Screen.width - 16f);
+            float height = Mathf.Min(280f, Screen.height - 16f);
+            GUILayout.BeginArea(new Rect((Screen.width - width) / 2, (Screen.height - height) / 2, width, height), GUI.skin.box);
+            string title = outcome == Outcome.SquirrelsWin ? "다람쥐 승리" : outcome == Outcome.HumanWins ? "집주인 승리" : "경기 무효";
+            GUILayout.Label(title);
+            GUILayout.Label($"팀 반출액  {teamTotal:N0} / {selection.Goal:N0}");
+            GUILayout.Space(6);
+            DrawResultRow("닉네임", "역할 · 결과", "반출 기여점수", width);
+            foreach (var player in RaidStandings.ResultPlayers(pawns.Values))
+            {
+                string name = player.Id == net.LocalClientId ? $"{player.Nickname} (나)" : player.Nickname;
+                string role = Label(player);
+                string status = player.Fate switch
+                {
+                    RaidFate.Escaped => "탈출", RaidFate.Expelled => "추방", RaidFate.TimedOut => "시간 종료",
+                    RaidFate.Left => "연결 종료", _ => null
+                };
+                DrawResultRow(name, status == null ? role : $"{role} · {status}", $"{player.ExtractedValue:N0}점", width);
+            }
+            GUILayout.Space(6);
+            if (net.IsHost && GUILayout.Button(returning ? "돌아가는 중…" : "대기실로")) BackToRoom();
+            if (!net.IsHost) GUILayout.Label("방장이 대기실로 돌아가면 함께 이동합니다.");
+            if (!string.IsNullOrEmpty(returnError)) GUILayout.Label(returnError);
+            GUILayout.EndArea();
+        }
+
+        private static void DrawResultRow(string name, string role, string score, float width)
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(name, GUILayout.Width(width * .46f));
+            GUILayout.Label(role, GUILayout.Width(width * .32f));
+            GUILayout.Label(score);
+            GUILayout.EndHorizontal();
         }
     }
 }

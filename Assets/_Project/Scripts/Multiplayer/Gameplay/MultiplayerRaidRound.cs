@@ -16,7 +16,7 @@ namespace NutNut.Multiplayer
             Applied = "NutNut.Raid.Applied";
         private enum Outcome : byte { Loading, Playing, SquirrelsWin, HumanWins, Cancelled }
         private readonly Dictionary<ulong, RaidParticipant> pawns = new();
-        private readonly HashSet<ulong> ready = new();
+        private readonly Dictionary<ulong, string> readyNames = new();
         private readonly HashSet<ulong> applied = new();
         private readonly HashSet<ulong> sentLayout = new();
         private readonly List<(ulong Sender, uint Epoch, uint Sequence, RaidAction Action)> actions = new();
@@ -74,7 +74,7 @@ namespace NutNut.Multiplayer
                 Messages.RegisterNamedMessageHandler(InputMessage, ReceiveInput);
                 Messages.RegisterNamedMessageHandler(ActionMessage, ReceiveAction);
                 roster = net.ConnectedClientsIds.ToArray();
-                if (net.IsHost) ready.Add(net.LocalClientId);
+                if (net.IsHost) readyNames.Add(net.LocalClientId, MultiplayerNickname.Local);
                 net.OnClientDisconnectCallback += Disconnected;
                 loadCompleted = MultiplayerRoomServices.PendingRoom == null;
                 MultiplayerRoomServices.RoundLoaded += ConfirmLoad;
@@ -143,7 +143,7 @@ namespace NutNut.Multiplayer
                 if (net.IsServer)
                 {
                     if (roster.Length < 2 || roster.Length > 4 || Now >= loadingDeadline) Finish(Outcome.Cancelled);
-                    else if (loadCompleted && pawns.Count == 0 && roster.All(ready.Contains)) PrepareMatch();
+                    else if (loadCompleted && pawns.Count == 0 && roster.All(readyNames.ContainsKey)) PrepareMatch();
                     else if (pawns.Count == roster.Length && roster.All(applied.Contains))
                     {
                         startAt = Now + 1;
@@ -154,8 +154,10 @@ namespace NutNut.Multiplayer
                 else if (Now >= nextReady)
                 {
                     nextReady = Now + .5;
-                    using var writer = new FastBufferWriter(8, Allocator.Temp);
+                    string nickname = MultiplayerNickname.Local;
+                    using var writer = new FastBufferWriter(sizeof(byte) + FastBufferWriter.GetWriteSize(nickname), Allocator.Temp);
                     writer.WriteValueSafe(loot != null);
+                    writer.WriteValueSafe(nickname);
                     Messages.SendNamedMessage(Ready, NetworkManager.ServerClientId, writer);
                 }
                 return;
@@ -233,7 +235,7 @@ namespace NutNut.Multiplayer
                     return;
                 }
                 var pawn = new RaidParticipant(players[i], i == 0 ? (byte)0 : skins[i - 1],
-                    feet, transform, true, art);
+                    feet, transform, true, art, readyNames[players[i]]);
                 if (!pawn.Human) pawn.Bag = MultiplayerRoomServices.CreateBag();
                 pawns.Add(pawn.Id, pawn);
             }
@@ -251,8 +253,18 @@ namespace NutNut.Multiplayer
             if (!net.IsServer || !roster.Contains(sender) || !reader.TryBeginRead(1)) return;
             reader.ReadValueSafe(out bool valid);
             if (outcome != Outcome.Loading) { SendState(sender); return; }
-            if (valid) ready.Add(sender);
-            else Finish(Outcome.Cancelled);
+            if (!valid) { Finish(Outcome.Cancelled); return; }
+            if (readyNames.ContainsKey(sender) || !reader.TryBeginRead(sizeof(uint))) return;
+            // NGO strings start with a UTF-16 code-unit count. Bound the peer's input
+            // before decoding it, and bind the first accepted name to the actual sender.
+            int start = reader.Position;
+            reader.ReadValueSafe(out uint length);
+            if (length == 0 || length > MultiplayerNickname.MaxLength ||
+                reader.Length - reader.Position != length * sizeof(char)) return;
+            reader.Seek(start);
+            reader.ReadValueSafe(out string rawName);
+            string name = MultiplayerNickname.Normalize(rawName);
+            if (name.Length != 0) readyNames.Add(sender, name);
         }
 
         private void ReceiveApplied(ulong sender, FastBufferReader data)

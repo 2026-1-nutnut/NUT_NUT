@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace NutNut.Multiplayer
 {
@@ -24,5 +25,8 @@ namespace NutNut.Multiplayer
             }
             return new RaidStandings(extractedValue, squirrelsInside);
         }
+
+        public static IEnumerable<RaidParticipant> ResultPlayers(IEnumerable<RaidParticipant> players) =>
+            players.OrderByDescending(player => player.ExtractedValue).ThenBy(player => player.Skin);
     }
 }

@@ -15,6 +15,7 @@ namespace NutNut.Multiplayer
     internal sealed partial class RelayRoomConnection : IRoomConnection, IRoomRoster
     {
         private const string SelectionKey = "nutnut.rules.v1";
+        private const string NicknameKey = "nutnut.nickname";
         private const string AcknowledgeMessage = "NutNut.MapReady.v1";
         private readonly Dictionary<ulong, RoomSelection> acknowledgements = new();
         private readonly IReadOnlyList<MultiplayerMapDefinition> maps = MultiplayerMapCatalog.Load();
@@ -55,8 +56,14 @@ namespace NutNut.Multiplayer
                 var ordered = session.Players.OrderByDescending(p => p.Id == session.Host)
                     .ThenBy(p => p.Id, StringComparer.Ordinal);
                 return ordered.Select((player, i) =>
-                    (player.Id == session.Host ? "방장" : $"참가자 {i + 1}") +
-                    (player.Id == session.CurrentPlayer.Id ? " (나)" : "")).ToArray();
+                {
+                    string nickname = player.Properties != null && player.Properties.TryGetValue(NicknameKey, out var property)
+                        ? MultiplayerNickname.Normalize(property?.Value) : null;
+                    if (string.IsNullOrEmpty(nickname)) nickname = $"참가자 {i + 1}";
+                    if (player.Id == session.Host) nickname += " (방장)";
+                    if (player.Id == session.CurrentPlayer.Id) nickname += " (나)";
+                    return nickname;
+                }).ToArray();
             }
         }
 
@@ -74,6 +81,7 @@ namespace NutNut.Multiplayer
                 throw new ArgumentException("시작할 수 없는 맵 또는 방 설정입니다.");
 
             var options = new SessionOptions { MaxPlayers = 4, IsPrivate = true };
+            AddLocalNickname(options);
             options.SessionProperties.Add(SelectionKey, ToProperty(initial));
             return OpenAsync(true, async () => await MultiplayerService.Instance.CreateSessionAsync(
                 options.WithRelayNetwork().WithNetworkOptions(Dtls())));
@@ -82,9 +90,14 @@ namespace NutNut.Multiplayer
         public Task JoinAsync(string code)
         {
             if (string.IsNullOrWhiteSpace(code)) throw new ArgumentException("참가 코드를 입력하세요.");
+            var options = new JoinSessionOptions();
+            AddLocalNickname(options);
             return OpenAsync(false, () => MultiplayerService.Instance.JoinSessionByCodeAsync(
-                code.Trim(), new JoinSessionOptions().WithNetworkOptions(Dtls())));
+                code.Trim(), options.WithNetworkOptions(Dtls())));
         }
+
+        private static void AddLocalNickname(BaseSessionOptions options) =>
+            options.PlayerProperties[NicknameKey] = new PlayerProperty(MultiplayerNickname.Local, VisibilityPropertyOptions.Member);
 
         private static NetworkOptions Dtls() => new NetworkOptions { RelayProtocol = RelayProtocol.DTLS };
 
@@ -110,7 +123,7 @@ namespace NutNut.Multiplayer
                 {
                     NetworkTransport = root.AddComponent<UnityTransport>(),
                     EnableSceneManagement = true,
-                    ProtocolVersion = 1,
+                    ProtocolVersion = 2,
                     ConnectionApproval = true,
                     TickRate = 30,
                     LoadSceneTimeOut = 45

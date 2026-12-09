@@ -38,6 +38,7 @@ namespace NutNut.Multiplayer
             foreach (var p in pawns.Values)
             {
                 data.WriteValueSafe(p.Id);
+                data.WriteValueSafe(p.Nickname);
                 data.WriteValueSafe(p.Skin);
                 data.WriteValueSafe((byte)p.Fate);
                 data.WriteValueSafe((byte)p.Lives);
@@ -75,6 +76,7 @@ namespace NutNut.Multiplayer
             for (int i = 0; i < count; i++)
             {
                 data.ReadValueSafe(out ulong id);
+                data.ReadValueSafe(out string nickname);
                 data.ReadValueSafe(out byte skin);
                 data.ReadValueSafe(out byte fate);
                 data.ReadValueSafe(out byte lives);
@@ -84,7 +86,7 @@ namespace NutNut.Multiplayer
                 data.ReadValueSafe(out Vector3 pos);
                 if (!pawns.TryGetValue(id, out var p))
                 {
-                    p = new RaidParticipant(id, skin, pos, transform, false, art);
+                    p = new RaidParticipant(id, skin, pos, transform, false, art, nickname);
                     pawns.Add(id, p);
                 }
                 p.Lives = lives;
