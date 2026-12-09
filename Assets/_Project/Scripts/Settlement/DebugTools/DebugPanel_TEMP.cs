@@ -295,6 +295,7 @@ public class DebugPanel_TEMP : MonoBehaviour
 
     private void Update()
     {
+        if (NutNut.Multiplayer.MultiplayerRoomServices.ActiveRound.HasValue) return;
         Keyboard keyboard = Keyboard.current;
         if (keyboard != null)
         {

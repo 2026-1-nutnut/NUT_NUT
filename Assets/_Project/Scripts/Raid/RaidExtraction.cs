@@ -25,6 +25,7 @@ public sealed class RaidExtraction : MonoBehaviour
     private GUIStyle promptStyle;
 
     internal bool HasFrontDoor => frontDoor != null;
+    internal bool FrontDoorPassable => frontDoor == null || frontDoor.IsOpened;
     internal Vector3 Outward => transform.forward;
     private bool CanOfferInteraction => isActiveAndEnabled && !transitionRequested &&
         !exitShotPlaying && !defeatShotPlaying && player != null &&

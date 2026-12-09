@@ -1,0 +1,17 @@
+{
+    "name": "NutNut.Multiplayer.Relay",
+    "rootNamespace": "NutNut.Multiplayer",
+    "references": [
+        "NutNut.Multiplayer.Runtime",
+        "Unity.Services.Multiplayer",
+        "Unity.Services.Core",
+        "Unity.Services.Authentication",
+        "Unity.Netcode.Runtime",
+        "Unity.Collections"
+    ],
+    "defineConstraints": ["NUTNUT_MPS", "NUTNUT_NGO"],
+    "versionDefines": [
+        { "name": "com.unity.services.multiplayer", "expression": "[2.1.3,3.0.0)", "define": "NUTNUT_MPS" },
+        { "name": "com.unity.netcode.gameobjects", "expression": "[2.7.0,3.0.0)", "define": "NUTNUT_NGO" }
+    ]
+}
