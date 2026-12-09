@@ -22,13 +22,16 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
     private CapsuleCollider ragdollShape;
     private bool thrown;
     private bool activeCapture;
-    private float releasedAt;
     private float immuneUntil;
     private bool animatorWasEnabled;
     private bool driverWasEnabled;
     private bool interactorWasEnabled;
-    private readonly Collider[] recoveryHits = new Collider[64];
+    private SquirrelThrowLanding landingSearch;
+    private Vector3 spawnFeet;
     private Vector3 priorPosition;
+    private Vector3 releaseFloor;
+    private Vector3? plannedLanding;
+    private float nextRecoveryCheck;
     private Vector3 caughtBodyOffset;
     private int capturesTaken;
     private RaidHealthHud healthHud;
@@ -52,6 +55,8 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
     {
         player = GetComponent<PlayerController>();
         character = GetComponent<CharacterController>();
+        landingSearch = new SquirrelThrowLanding(character);
+        spawnFeet = player.FeetPosition;
         interactor = GetComponent<PlayerInteractor>();
         if (animator == null) animator = GetComponentInChildren<Animator>();
         if (visualDriver == null) visualDriver = GetComponent("SandboxSquirrelAnimation") as Behaviour;
@@ -88,7 +93,9 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         Captor = npc;
         activeCapture = true;
         thrown = false;
-        priorPosition = transform.position;
+        priorPosition = player.FeetPosition;
+        releaseFloor = npc.transform.position;
+        plannedLanding = null;
         caughtBodyOffset = transform.position - character.bounds.center;
         animatorWasEnabled = animator != null && animator.enabled;
         driverWasEnabled = visualDriver != null && visualDriver.enabled;
@@ -125,18 +132,32 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
     internal void Throw(Vector3 forward)
     {
         if (!activeCapture || thrown || IsReturningToTown) return;
+        Physics.SyncTransforms();
+        Transform owner = Captor != null ? Captor.transform : null;
+        if (owner != null) releaseFloor = owner.position;
+        Vector3 hand = transform.TransformPoint(character.center);
         Captor = null;
         thrown = true;
-        releasedAt = Time.time;
-        ragdollShape.enabled = true;
-        body.useGravity = true;
-        body.isKinematic = false;
-        body.interpolation = RigidbodyInterpolation.Interpolate;
-        body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-        body.linearVelocity = Vector3.ProjectOnPlane(forward, Vector3.up).normalized * throwSpeed
-            + Vector3.down * 2f;
-        body.angularVelocity = transform.right * 10f + Vector3.up * 3.5f;
-        body.WakeUp();
+        nextRecoveryCheck = Time.time + stunDuration;
+        if (landingSearch.TryPlan(hand, releaseFloor, forward, throwSpeed, owner, out var feet, out var velocity))
+        {
+            plannedLanding = feet;
+            ragdollShape.enabled = true;
+            body.useGravity = true;
+            body.isKinematic = false;
+            body.interpolation = RigidbodyInterpolation.Interpolate;
+            body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            body.linearVelocity = velocity;
+            body.angularVelocity = transform.right * 10f + Vector3.up * 3.5f;
+            body.WakeUp();
+        }
+        else if (landingSearch.TrySetDownNear(priorPosition, out feet) ||
+                 landingSearch.TrySetDownNear(releaseFloor, out feet, owner))
+        {
+            // The hand can already be under furniture. Put the squirrel down instead of firing it into a wall.
+            plannedLanding = feet;
+            StandAt(feet);
+        }
         if (RemainingLives == 0) AllowRecovery();
     }
 
@@ -152,39 +173,38 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
                 Quaternion.LookRotation(facing, Vector3.up) * Quaternion.Euler(0, 0, 20));
             return;
         }
-        if (returningToTown) return;
-        bool settled = Time.time - releasedAt >= stunDuration &&
-            Physics.Raycast(body.worldCenterOfMass, Vector3.down, 0.35f,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-        if (!settled && Time.time - releasedAt < 5f) return;
+        if (returningToTown || Time.time < nextRecoveryCheck) return;
+        nextRecoveryCheck = Time.time + .20f;
         TryRecover();
     }
 
     private void TryRecover()
     {
-        Vector3 feet = body.position;
-        if (Physics.Raycast(body.worldCenterOfMass + Vector3.up * 0.15f, Vector3.down, out RaycastHit ground,
-            2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-            feet = ground.point + Vector3.up * 0.025f;
-        else if (Time.time - releasedAt >= 5f)
-            feet = priorPosition;
-        float radius = character.radius * Mathf.Abs(transform.lossyScale.x);
-        float height = character.height * Mathf.Abs(transform.lossyScale.y);
-        Vector3 low = feet + Vector3.up * radius;
-        Vector3 high = feet + Vector3.up * Mathf.Max(radius, height - radius);
-        int count = Physics.OverlapCapsuleNonAlloc(low, high, radius * 0.9f, recoveryHits,
-            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-        if (count == recoveryHits.Length) return;
-        for (int i = 0; i < count; i++)
-            if (!recoveryHits[i].transform.IsChildOf(transform)) return;
-        body.linearVelocity = Vector3.zero;
-        body.angularVelocity = Vector3.zero;
+        Physics.SyncTransforms();
+        Vector3 feet = default;
+        bool clear = false;
+        if (plannedLanding is Vector3 planned)
+        {
+            // The body can roll away from the aim point or a prop can move over it during the stun.
+            Vector3 actual = body.worldCenterOfMass;
+            actual.y = planned.y;
+            clear = (actual - planned).sqrMagnitude < 1f && landingSearch.TryLanding(actual, out feet);
+            if (!clear) clear = landingSearch.TryLanding(planned, out feet);
+        }
+        if (!clear && !landingSearch.TrySetDownNear(priorPosition, out feet) &&
+            !landingSearch.TrySetDownNear(releaseFloor, out feet) &&
+            !landingSearch.TryEmergencyLanding(priorPosition, spawnFeet, out feet)) return;
+        if (!body.isKinematic)
+        {
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+        }
         body.isKinematic = true;
         body.interpolation = RigidbodyInterpolation.None;
         body.useGravity = false;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
         ragdollShape.enabled = false;
-        transform.SetPositionAndRotation(feet, Quaternion.Euler(0, transform.eulerAngles.y, 0));
+        StandAt(feet);
         activeCapture = false;
         thrown = false;
         character.enabled = true;
@@ -193,6 +213,12 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         if (visualDriver != null) visualDriver.enabled = driverWasEnabled;
         if (interactor != null) interactor.enabled = interactorWasEnabled;
         player.EndCaptured();
+    }
+
+    private void StandAt(Vector3 feet)
+    {
+        Quaternion upright = Quaternion.Euler(0, transform.eulerAngles.y, 0);
+        transform.SetPositionAndRotation(landingSearch.RootAt(feet, upright), upright);
     }
 
     private void AllowRecovery()

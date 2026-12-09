@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.AI;
-using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 
@@ -23,10 +22,6 @@ public sealed class RaidUtilityItems : MonoBehaviour
     private string message;
     private float showMessageUntil;
     private int useFrame = -1;
-    private PlayerInventory fireworkInventory;
-    private InventoryPlacement fireworkPlacement;
-    private int fireworkAimFrame;
-    private int fireworkAimSlot;
     private Material trajectoryMaterial;
     private LineRenderer trajectory;
     private LineRenderer landingRing;
@@ -58,7 +53,7 @@ public sealed class RaidUtilityItems : MonoBehaviour
 #if UNITY_EDITOR
         isItemRoom = scene.path == GameManager.DebugItemRoomScenePath;
 #endif
-        if (scene.name != GameManager.DefaultRaidSceneName && !isPractice && !isItemRoom) return;
+        if (!GameManager.IsRaidScene(scene.name) && !isPractice && !isItemRoom) return;
         var root = new GameObject("Raid Utilities");
         SceneManager.MoveGameObjectToScene(root, scene);
         root.AddComponent<RaidUtilityItems>().practiceLayout = isPractice;
@@ -74,6 +69,9 @@ public sealed class RaidUtilityItems : MonoBehaviour
         inventoryToggle = FindFirstObjectByType<InventoryToggle>();
         raidCamera = Camera.main != null ? Camera.main.GetComponent<ThirdPersonCamera>() : null;
         residents = FindObjectsByType<NpcBrain>(FindObjectsSortMode.None);
+        // Practice and item rooms can have a different camera and do not install the raid sling.
+        if (!player.TryGetComponent<RaidAcornSling>(out _) && Camera.main != null)
+            player.gameObject.AddComponent<RaidAcornSling>().Initialize(player, body, raidCamera, Camera.main);
         if (practiceLayout)
         {
             PlaceAvailableSupplies();
@@ -84,7 +82,7 @@ public sealed class RaidUtilityItems : MonoBehaviour
     private void OnDisable()
     {
         if (Current == this) Current = null;
-        StopFireworkAim();
+        HideFireworkTrajectory();
     }
 
     private void OnDestroy()
@@ -111,8 +109,7 @@ public sealed class RaidUtilityItems : MonoBehaviour
         }
         if (item.model == null || !inventory.CanDiscardPlacement(placement.Id))
             return Fail("아이템을 사용할 수 없어요.");
-        if (item.kind == RaidUtilityItemData.UtilityKind.Firework)
-            return BeginFireworkAim(inventory, current);
+        if (IsFirework(item)) return Fail("퀵슬롯에서 폭죽을 선택하고 우클릭을 유지해 주세요.");
 
         Vector3 forward = GetDirection();
         Quaternion rotation = Quaternion.LookRotation(forward);
@@ -128,7 +125,7 @@ public sealed class RaidUtilityItems : MonoBehaviour
     private bool DeployDecoy(PlayerInventory inventory, InventoryPlacement placement, RaidUtilityItemData item,
         Vector3 position, Quaternion rotation, Vector3 velocity)
     {
-        if (!inventory.TryDiscardPlacement(placement.Id, out _))
+        if (!(placement.Count == 1 ? inventory.TryDiscardPlacement(placement.Id, out _) : inventory.Remove(item)))
             return Fail("아이템을 사용할 수 없어요.");
 
         GameObject device = Instantiate(item.model, position, rotation, transform);
@@ -139,10 +136,13 @@ public sealed class RaidUtilityItems : MonoBehaviour
         return true;
     }
 
-    private bool BeginFireworkAim(PlayerInventory inventory, InventoryPlacement placement)
+    internal static bool IsFirework(ItemData item) =>
+        item is RaidUtilityItemData { kind: RaidUtilityItemData.UtilityKind.Firework };
+
+    internal bool PrepareFireworkAim(RaidUtilityItemData item)
     {
-        if (fireworkInventory != null) return true;
-        if (!CanAimFirework()) return Fail("지금은 폭죽을 던질 수 없어요.");
+        if (player == null || body == null || item.model == null)
+            return Fail("지금은 폭죽을 던질 수 없어요.");
         if (trajectory == null)
         {
             var shader = Shader.Find("Sprites/Default");
@@ -154,12 +154,7 @@ public sealed class RaidUtilityItems : MonoBehaviour
             landingRing.positionCount = 24;
         }
 
-        fireworkInventory = inventory;
-        fireworkPlacement = placement;
-        fireworkAimSlot = inventory.SelectedQuickSlot;
-        fireworkAimFrame = useFrame = Time.frameCount;
         message = null;
-        if (inventoryToggle != null) inventoryToggle.Close();
         return true;
     }
 
@@ -177,35 +172,15 @@ public sealed class RaidUtilityItems : MonoBehaviour
         return line;
     }
 
-    private bool CanAimFirework() => CanInteractWithPlayer() && body.enabled && Time.timeScale > 0f &&
-        !TitleMenu_TEMP.IsVisible && !TownInputLock.IsLocked && !RaidAcornShotCamera.IsActive &&
-        GetOccupiedBox(player) == null;
-
-    private void StopFireworkAim()
+    internal void HideFireworkTrajectory()
     {
-        fireworkInventory = null;
-        fireworkPlacement = default;
         if (trajectory != null) trajectory.enabled = false;
         if (landingRing != null) landingRing.enabled = false;
     }
 
-    private void LateUpdate()
+    // The held-aim controller calls this after the camera moves. Preview and throw use the same launch.
+    internal bool AimFirework(PlayerInventory inventory, InventoryPlacement current, bool throwRequested)
     {
-        if (fireworkInventory == null) return;
-        var mouse = Mouse.current;
-        bool acceptInput = Time.frameCount != fireworkAimFrame;
-        if (!CanAimFirework() || mouse == null || (inventoryToggle != null && inventoryToggle.IsVisible) ||
-            Keyboard.current?.escapeKey.wasPressedThisFrame == true ||
-            (acceptInput && mouse.rightButton.wasPressedThisFrame) ||
-            !ReferenceEquals(fireworkInventory, InventoryProvider.Current) ||
-            fireworkInventory.SelectedQuickSlot != fireworkAimSlot ||
-            !fireworkInventory.TryGetPlacement(fireworkPlacement.Id, out var current) ||
-            !current.Equals(fireworkPlacement) || !fireworkInventory.CanDiscardPlacement(current.Id))
-        {
-            StopFireworkAim();
-            return;
-        }
-
         Vector3 forward = GetDirection();
         Camera view = Camera.main;
         float pitch = view != null ? view.transform.forward.y : 0f;
@@ -233,15 +208,9 @@ public sealed class RaidUtilityItems : MonoBehaviour
             }
         }
 
-        if (!acceptInput || !mouse.leftButton.wasPressedThisFrame) return;
-        if (!flight.HasLanded)
-        {
-            Fail("폭죽을 던질 바닥이 없어요.");
-            return;
-        }
-        var inventory = fireworkInventory;
-        StopFireworkAim();
-        DeployDecoy(inventory, current, (RaidUtilityItemData)current.Item, origin, Quaternion.LookRotation(forward), velocity);
+        if (!throwRequested) return false;
+        if (!flight.HasLanded) return Fail("폭죽을 던질 바닥이 없어요.");
+        return DeployDecoy(inventory, current, (RaidUtilityItemData)current.Item, origin, Quaternion.LookRotation(forward), velocity);
     }
 
     private bool Fail(string text)
@@ -432,8 +401,6 @@ public sealed class RaidUtilityItems : MonoBehaviour
     {
         if (Event.current.type != EventType.Repaint) return;
         string text = Time.unscaledTime < showMessageUntil ? message : null;
-        if (string.IsNullOrEmpty(text) && fireworkInventory != null)
-            text = "[좌클릭] 던지기  ·  [우클릭] 취소";
         if (string.IsNullOrEmpty(text) && CanInteract())
         {
             var occupied = GetOccupiedBox(player);

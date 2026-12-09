@@ -46,7 +46,7 @@ internal static class RaidDebugStart
     private static void PrepareScene(Scene scene, LoadSceneMode mode)
     {
         if (mode != LoadSceneMode.Single ||
-            scene.name is not (GameManager.DefaultSettlementSceneName or GameManager.DefaultRaidSceneName))
+            (scene.name != GameManager.DefaultSettlementSceneName && !GameManager.IsRaidScene(scene.name)))
             return;
 
         // Give each gameplay scene a temporary test inventory. The title still uses

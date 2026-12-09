@@ -76,7 +76,7 @@ internal sealed class SceneMusic : MonoBehaviour
                 manager.CurrentPhase == DayPhase.Sleep);
             resource = evening ? "NutNutMusic/Music_Nest" : "NutNutMusic/Music_Morning";
         }
-        else if (scene == GameManager.DefaultRaidSceneName)
+        else if (GameManager.IsRaidScene(scene))
         {
             if (!raidActive)
             {

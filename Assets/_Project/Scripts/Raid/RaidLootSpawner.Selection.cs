@@ -56,6 +56,7 @@ public sealed partial class RaidLootSpawner
 
             bool onFurniture = !surface.floorSampleY.HasValue && !RaidLootStepRoute.IsFloor(surface.collider);
             float spacing = useFixedItemCounts && onFurniture ? FurnitureSampleSpacing : SampleSpacing;
+            if (mansionAssortment && !onFurniture) spacing = 1.2f;
             int columns = Mathf.Clamp(Mathf.CeilToInt((max.x - min.x) / spacing), 2, 15);
             int rows = Mathf.Clamp(Mathf.CeilToInt((max.z - min.z) / spacing), 2, 15);
             int layers = surface.includeLowerShelves
@@ -63,6 +64,7 @@ public sealed partial class RaidLootSpawner
 
             foreach (var model in options)
             {
+                if (mansionAssortment && !FitsMansionRoom(surface.room.RoomId, model.Item)) continue;
                 if (!useFixedItemCounts && model.Value > Mathf.Max(1, Mathf.Max(minimumLootValue, maximumLootValue)))
                     continue;
                 for (int column = 0; column < columns; column++)
@@ -137,10 +139,11 @@ public sealed partial class RaidLootSpawner
 
     private bool PlanLoot(System.Random random, List<LootCandidate> candidates, List<LootCandidate> placed)
     {
+        if (mansionAssortment) return PlanMansionLoot(random, candidates, placed);
         if (useFixedItemCounts) return PlanHouseRaidLoot(random, candidates, placed);
 
         var starterAcorns = new List<LootCandidate>(2);
-        if (gameObject.scene.name == GameManager.DefaultRaidSceneName && playerBody != null)
+        if (GameManager.IsRaidScene(gameObject.scene.name) && playerBody != null)
             SelectStarterAcorns(candidates, starterAcorns);
 
         if (PlanLoot(random, candidates, placed, starterAcorns)) return true;
