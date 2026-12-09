@@ -58,7 +58,7 @@ public sealed class DogBrain : MonoBehaviour, IThreatSource
         if (player != null) playerBody = player.GetComponent<CharacterController>();
         path = new NavMeshPath();
         idleDirection = transform.forward;
-        if (gameObject.scene.name == GameManager.DefaultRaidSceneName)
+        if (GameManager.IsRaidScene(gameObject.scene.name))
         {
             // The dog has no solid collider; only acorn queries use this body volume.
             var hitbox = gameObject.AddComponent<CapsuleCollider>();

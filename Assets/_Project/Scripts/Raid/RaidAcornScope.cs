@@ -10,7 +10,6 @@ internal sealed class RaidAcornScope : MaskableGraphic
     private static readonly Color32 Ink = new Color32(28, 18, 13, 235);
     private const int Segments = 96;
     private CanvasGroup visibility;
-    private GameObject controlsHint;
     private float hitUntil;
     private float hitOpacity;
     private bool letterbox;
@@ -41,18 +40,6 @@ internal sealed class RaidAcornScope : MaskableGraphic
         scope.visibility.interactable = false;
         scope.visibility.alpha = 0f;
 
-        scope.controlsHint = new GameObject("Aim Controls", typeof(RectTransform), typeof(Text));
-        scope.controlsHint.transform.SetParent(root.transform, false);
-        var hint = scope.controlsHint.GetComponent<Text>();
-        hint.text = "좌클릭  발사     ·     우클릭  유지";
-        hint.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        hint.fontSize = 16;
-        hint.alignment = TextAnchor.MiddleCenter;
-        hint.color = Amber;
-        hint.raycastTarget = false;
-        hint.rectTransform.anchorMin = hint.rectTransform.anchorMax = new Vector2(0.5f, 0f);
-        hint.rectTransform.anchoredPosition = new Vector2(0f, 14f);
-        hint.rectTransform.sizeDelta = new Vector2(360f, 24f);
         overlay.SetActive(false);
         return scope;
     }
@@ -64,7 +51,6 @@ internal sealed class RaidAcornScope : MaskableGraphic
         if (letterbox != cinematic)
         {
             letterbox = cinematic;
-            controlsHint.SetActive(!cinematic);
             SetVerticesDirty();
         }
         bool shown = cinematic || opacity > 0.01f;

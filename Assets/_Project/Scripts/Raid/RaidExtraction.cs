@@ -12,6 +12,8 @@ public sealed class RaidExtraction : MonoBehaviour
     [SerializeField, Min(0.1f)] private float radius = 1.5f;
     [SerializeField] private RaidDoor frontDoor;
     [SerializeField, Min(0.1f)] private float crossingHalfWidth = 0.48f;
+    [SerializeField, Tooltip("Optional open window. Its local +Z points out of the house.")]
+    private BoxCollider openWindow;
     [SerializeField, Tooltip("Optional front-door cutscenes for extraction and defeat.")]
     private RaidExitCutscene exitCutscene;
 
@@ -25,12 +27,14 @@ public sealed class RaidExtraction : MonoBehaviour
     internal bool HasFrontDoor => frontDoor != null;
     internal bool FrontDoorPassable => frontDoor == null || frontDoor.IsOpened;
     internal Vector3 Outward => transform.forward;
-    private bool CanUseExitPoint => isActiveAndEnabled && !HasFrontDoor && !transitionRequested && player != null &&
-        (player.position - transform.position).sqrMagnitude <= radius * radius &&
+    private bool CanOfferInteraction => isActiveAndEnabled && !transitionRequested &&
+        !exitShotPlaying && !defeatShotPlaying && player != null &&
         GameManager.Instance != null && GameManager.Instance.CurrentPhase == DayPhase.NightRaid &&
         playerController?.Machine?.Current is not PlayerCapturedState &&
         !TownInputLock.IsLocked && !SettingsController.IsOpen && !DebugPanel_TEMP.BlocksEscape &&
         (inventoryToggle == null || !inventoryToggle.IsVisible);
+    private bool CanUseExitPoint => !HasFrontDoor && CanOfferInteraction &&
+        (player.position - transform.position).sqrMagnitude <= radius * radius;
 
     private void Awake()
     {
@@ -45,7 +49,7 @@ public sealed class RaidExtraction : MonoBehaviour
     internal bool CanReachClosedFrontDoor(Vector3 feet)
     {
         Vector3 local = transform.InverseTransformPoint(feet);
-        return HasFrontDoor && !frontDoor.IsOpenOrOpening && Mathf.Abs(local.x) <= 0.58f &&
+        return HasFrontDoor && !frontDoor.IsOpenOrOpening && Mathf.Abs(local.x) <= crossingHalfWidth + .1f &&
             Mathf.Abs(local.z) <= 0.8f && Mathf.Abs(local.y) <= 0.45f;
     }
 
@@ -54,7 +58,9 @@ public sealed class RaidExtraction : MonoBehaviour
 
     private void OnGUI()
     {
-        if (Event.current.type != EventType.Repaint || !CanUseExitPoint) return;
+        if (Event.current.type != EventType.Repaint || !CanOfferInteraction) return;
+        bool atDoor = HasFrontDoor && CanReachClosedFrontDoor(player.position);
+        if (!atDoor && !CanUseExitPoint) return;
 
         if (promptStyle == null)
         {
@@ -75,27 +81,29 @@ public sealed class RaidExtraction : MonoBehaviour
         GUI.color = new Color32(32, 41, 32, 238);
         GUI.DrawTexture(rect, Texture2D.whiteTexture);
         GUI.color = Color.white;
-        string key = KeyboardBindings.Current.ShortLabel(KeyboardAction.UseItem);
-        GUI.Label(rect, promptFont != null ? $"[{key}] 마을로 돌아가기" : $"[{key}] Return to town", promptStyle);
+        string key = KeyboardBindings.Current.ShortLabel(atDoor ? KeyboardAction.Interact : KeyboardAction.UseItem);
+        string action = atDoor ? (promptFont != null ? "현관문 열기" : "Open front door")
+                               : (promptFont != null ? "마을로 돌아가기" : "Return to town");
+        GUI.Label(rect, $"[{key}] {action}", promptStyle);
         GUI.color = previousColor;
     }
 
     private void LateUpdate()
     {
-        if (player == null || !HasFrontDoor) return;
+        if (player == null) return;
         Vector3 currentPosition = player.position;
-        Vector3 inside = transform.InverseTransformPoint(previousPosition);
-        Vector3 outside = transform.InverseTransformPoint(currentPosition);
+        Vector3 previous = previousPosition;
         previousPosition = currentPosition;
 
-        const float outsidePlane = 0.22f;
-        if (transitionRequested || exitShotPlaying || defeatShotPlaying || !frontDoor.IsOpenOrOpening ||
-            inside.z > outsidePlane || outside.z <= outsidePlane) return;
-        Vector3 crossing = Vector3.Lerp(inside, outside,
-            (outsidePlane - inside.z) / (outside.z - inside.z));
-        if (Mathf.Abs(crossing.x) > crossingHalfWidth || crossing.y < -0.2f || crossing.y > 1.9f) return;
+        if (transitionRequested || exitShotPlaying || defeatShotPlaying) return;
+        bool throughWindow = openWindow != null && CrossedOutward(openWindow.transform,
+            new Bounds(openWindow.center, openWindow.size), previous, currentPosition);
+        bool throughDoor = HasFrontDoor && frontDoor.IsOpenOrOpening && CrossedOutward(transform,
+            new Bounds(new Vector3(0, .85f, 0), new Vector3(crossingHalfWidth * 2, 2.1f, .44f)),
+            previous, currentPosition);
+        if (!throughWindow && !throughDoor) return;
         if (player.GetComponent<PlayerCaptureResponse>()?.IsCaptured == true) return;
-        if (exitCutscene != null && CanStartTransition())
+        if (!throughWindow && exitCutscene != null && CanStartTransition())
         {
             exitShotPlaying = exitCutscene.TryPlay(() =>
             {
@@ -106,6 +114,17 @@ public sealed class RaidExtraction : MonoBehaviour
             if (exitShotPlaying) return;
         }
         TryReturnToTown(RaidEndReason.Extracted);
+    }
+
+    private static bool CrossedOutward(Transform frame, Bounds opening, Vector3 from, Vector3 to)
+    {
+        Vector3 a = frame.InverseTransformPoint(from);
+        Vector3 b = frame.InverseTransformPoint(to);
+        float plane = opening.max.z;
+        if (a.z > plane || b.z <= plane) return false;
+        Vector3 crossing = Vector3.Lerp(a, b, (plane - a.z) / (b.z - a.z));
+        return crossing.x >= opening.min.x && crossing.x <= opening.max.x &&
+               crossing.y >= opening.min.y && crossing.y <= opening.max.y;
     }
 
     private void RecoverExitShot()

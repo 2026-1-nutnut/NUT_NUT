@@ -25,6 +25,8 @@ public sealed class HouseNavigation : MonoBehaviour
     private readonly List<DoorPassage> doors = new List<DoorPassage>();
     private readonly List<ActivitySpot> spots = new List<ActivitySpot>();
     private readonly List<BoxCollider> stairs = new List<BoxCollider>();
+    private NavMeshPath stairApproachPath;
+    private readonly Vector3[] stairApproachCorners = new Vector3[32];
     private readonly List<TrackedProp> movableProps = new List<TrackedProp>();
     private NavMeshData builtData;
     private float nextPropCheck;
@@ -371,14 +373,17 @@ public sealed class HouseNavigation : MonoBehaviour
     internal bool TryGetStairRoute(Vector3 from, Vector3 to, out Vector3 entry, out Vector3 exit)
     {
         entry = exit = default;
+        float bestDistance = float.PositiveInfinity;
+        float rise = Mathf.Abs(from.y - to.y);
+        bool selectedOccupiedFlight = false;
         foreach (var ramp in stairs)
         {
             if (ramp == null || !ramp.enabled || !ramp.gameObject.activeInHierarchy) continue;
             bool fromOn = OnStairs(ramp, from);
             bool toOn = OnStairs(ramp, to);
-            float rise = Mathf.Abs(from.y - to.y);
             if (fromOn && toOn) return false;
-            if (rise < ((fromOn || toOn) ? 0.4f : 1.3f)) return false;
+            bool occupiedFlight = fromOn || toOn;
+            if (rise < (occupiedFlight ? 0.4f : 1.3f) || selectedOccupiedFlight && !occupiedFlight) continue;
             var half = ramp.size * 0.5f;
             var lower = ramp.transform.TransformPoint(ramp.center + new Vector3(0, half.y, -half.z));
             var upper = ramp.transform.TransformPoint(ramp.center + new Vector3(0, half.y, half.z));
@@ -388,13 +393,44 @@ public sealed class HouseNavigation : MonoBehaviour
             if (!NavMesh.SamplePosition(lower, out var a, 0.4f, NavMesh.AllAreas) ||
                 !NavMesh.SamplePosition(upper, out var b, 0.4f, NavMesh.AllAreas)) continue;
             bool ascending = from.y < to.y;
-            entry = fromOn ? from : (ascending ? a.position : b.position);
+            var candidateEntry = fromOn ? from : (ascending ? a.position : b.position);
             // Already at the landing: start from here instead of returning to the point just crossed.
-            if (!fromOn && Flat(entry - from) < 1f && Mathf.Abs(entry.y - from.y) < 0.4f) entry = from;
-            exit = toOn ? to : (ascending ? b.position : a.position);
-            return true;
+            if (!fromOn && Flat(candidateEntry - from) < 1f && Mathf.Abs(candidateEntry.y - from.y) < 0.4f)
+                candidateEntry = from;
+            var candidateExit = toOn ? to : (ascending ? b.position : a.position);
+            if (stairs.Count == 1)
+            {
+                entry = candidateEntry;
+                exit = candidateExit;
+                return true;
+            }
+
+            // A nearby service stair can be behind a wall. Compare walkable approaches to both
+            // landings, and stay on the occupied flight when replanning a chase mid-climb.
+            float distance = StairApproachLength(from, candidateEntry) +
+                             Vector3.Distance(candidateEntry, candidateExit) +
+                             StairApproachLength(candidateExit, to);
+            if (float.IsInfinity(distance) || occupiedFlight == selectedOccupiedFlight && distance >= bestDistance) continue;
+            entry = candidateEntry;
+            exit = candidateExit;
+            bestDistance = distance;
+            selectedOccupiedFlight = occupiedFlight;
         }
-        return false;
+        return !float.IsInfinity(bestDistance);
+    }
+
+    private float StairApproachLength(Vector3 from, Vector3 to)
+    {
+        if ((from - to).sqrMagnitude < 0.0001f) return 0f;
+        stairApproachPath ??= new NavMeshPath();
+        if (!NavMesh.CalculatePath(from, to, NavMesh.AllAreas, stairApproachPath) ||
+            stairApproachPath.status != NavMeshPathStatus.PathComplete) return float.PositiveInfinity;
+        int count = stairApproachPath.GetCornersNonAlloc(stairApproachCorners);
+        var corners = count < stairApproachCorners.Length ? stairApproachCorners : stairApproachPath.corners;
+        if (count == stairApproachCorners.Length) count = corners.Length;
+        float length = 0f;
+        for (int i = 1; i < count; i++) length += Vector3.Distance(corners[i - 1], corners[i]);
+        return length;
     }
 
     private static bool OnStairs(BoxCollider ramp, Vector3 point)

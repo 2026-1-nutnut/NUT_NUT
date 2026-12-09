@@ -47,7 +47,7 @@ internal static class RaidDebugStart
     {
         if (NutNut.Multiplayer.MultiplayerRoomServices.ActiveRound.HasValue) return;
         if (mode != LoadSceneMode.Single ||
-            scene.name is not (GameManager.DefaultSettlementSceneName or GameManager.DefaultRaidSceneName))
+            (scene.name != GameManager.DefaultSettlementSceneName && !GameManager.IsRaidScene(scene.name)))
             return;
 
         // Give each gameplay scene a temporary test inventory. The title still uses
