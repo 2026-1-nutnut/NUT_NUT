@@ -1,0 +1,86 @@
+﻿using System;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using Object = UnityEngine.Object;
+
+public static class MansionSceneBuilder
+{
+    private const string Source = "Assets/_Project/Scenes/02_HouseRaid.unity";
+    public const string Destination = "Assets/_Project/Scenes/04_MansionRaid.unity";
+
+    [MenuItem("NutNut/Raid/Rebuild Collector Mansion")]
+    private static void RebuildFromMenu()
+    {
+        if (EditorUtility.DisplayDialog("저택 씬 재생성", "현재 저택 씬을 원본 프리팹과 저택 배치 설정으로 다시 만들까요?", "재생성", "취소"))
+            Build();
+    }
+
+    public static void Build()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode || SceneManager.sceneCount != 1 ||
+            SceneManager.GetActiveScene().isDirty || string.IsNullOrEmpty(SceneManager.GetActiveScene().path))
+            throw new InvalidOperationException("Build from a single saved scene in Edit mode.");
+
+        string previous = SceneManager.GetActiveScene().path;
+        // Edit a transient instance of the reference house. Save only to the mansion path.
+        Scene scene = EditorSceneManager.OpenScene(Source);
+        try
+        {
+            var grounds = scene.GetRootGameObjects().Single(g => g.name == "Raid Forest Exterior");
+            PrepareGarden(grounds.transform);
+            string[] oldLayout = { "FlatFamily", "FlatOpenplan", "SM_LPI_Kitchen_SinkBase_03", "Furniture Clearance",
+                "Raid Practical Lighting", "HidingSpots", "Dog Patrol" };
+            foreach (var obj in scene.GetRootGameObjects())
+                if (oldLayout.Contains(obj.name) || obj.name.StartsWith("TEMP_JumpBox_", StringComparison.Ordinal))
+                    Object.DestroyImmediate(obj);
+            var house = new GameObject("Collector Mansion").transform;
+            MansionArchitecture.Build(house);
+            MansionDressing.Build(house);
+            MansionGameplay.Build(house);
+            MansionDressing.BindRoomLighting(house);
+            if (!EditorSceneManager.SaveScene(scene, Destination, true))
+                throw new InvalidOperationException("Could not save the authored mansion scene.");
+            var mansion = EditorSceneManager.OpenScene(Destination);
+            StaticOcclusionCulling.Clear();
+            if (!EditorSceneManager.SaveScene(mansion))
+                throw new InvalidOperationException("Could not clear the reference house's baked visibility.");
+        }
+        finally
+        {
+            // Discard all transient edits to the reference house, even if authoring failed.
+            EditorSceneManager.OpenScene(previous);
+        }
+    }
+
+    private static void PrepareGarden(Transform garden)
+    {
+        // Keep the gravel path and its wooded view for the extraction camera.
+        // Remove the original facade and forest sections that overlap the new wings.
+        Object.DestroyImmediate(garden.Find("House front").gameObject);
+        var ground = garden.Find("Terrain and footpath");
+        foreach (Transform piece in ground.Cast<Transform>().ToArray())
+            if (piece.name.EndsWith("woodland", StringComparison.OrdinalIgnoreCase))
+                Object.DestroyImmediate(piece.gameObject);
+        var forest = garden.Find("Forest perimeter");
+        foreach (Transform tree in forest.Cast<Transform>().ToArray())
+            if (tree.position.x < 9f) Object.DestroyImmediate(tree.gameObject);
+
+        garden.name = "Mansion Garden Approach";
+        garden.rotation = Quaternion.Euler(0f, 90f, 0f);
+        garden.position = new Vector3(-9f, 0f, -6f) - garden.rotation * new Vector3(7.09f, 0f, 0f);
+        var topiary = AssetDatabase.LoadAssetAtPath<GameObject>(
+            "Assets/LowPolyInteriors/Prefabs/15_Plants/SM_LPI_Plant_Topiary_01.prefab");
+        for (int row = 0; row < 3; row++)
+        {
+            foreach (int side in new[] { -1, 1 })
+            {
+                var pot = ((GameObject)PrefabUtility.InstantiatePrefab(topiary, garden)).transform;
+                pot.position = new Vector3(-9f + side * 1.65f, .015f, -7.6f - row * 3f);
+                PrefabUtility.RecordPrefabInstancePropertyModifications(pot);
+            }
+        }
+    }
+}

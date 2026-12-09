@@ -170,7 +170,7 @@ public sealed class ItemPickupFeedback : MonoBehaviour
 
     private void BuildHud()
     {
-        compactPickup = gameObject.scene.name == GameManager.DefaultRaidSceneName;
+        compactPickup = GameManager.IsRaidScene(gameObject.scene.name);
         var style = Resources.Load<PickupFeedbackStyle>("NutNutPickupFeedbackStyle");
         font = compactPickup ? GamePanelStyle.Current.Body : style != null ? style.Font : null;
         if (font == null)

@@ -58,7 +58,7 @@ public sealed class RaidUtilityItems : MonoBehaviour
 #if UNITY_EDITOR
         isItemRoom = scene.path == GameManager.DebugItemRoomScenePath;
 #endif
-        if (scene.name != GameManager.DefaultRaidSceneName && !isPractice && !isItemRoom) return;
+        if (!GameManager.IsRaidScene(scene.name) && !isPractice && !isItemRoom) return;
         var root = new GameObject("Raid Utilities");
         SceneManager.MoveGameObjectToScene(root, scene);
         root.AddComponent<RaidUtilityItems>().practiceLayout = isPractice;

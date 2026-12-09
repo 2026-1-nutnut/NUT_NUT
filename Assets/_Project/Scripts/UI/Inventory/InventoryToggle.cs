@@ -187,7 +187,7 @@ public sealed class InventoryToggle : MonoBehaviour
                     caption += $"  ·  [{keys.Label(KeyboardAction.Interact)}] 배치";
                 if (canUse)
                     caption += $"  ·  [우클릭] {utility.InventoryActionLabel}";
-                if (isAcorn && gameObject.scene.name == GameManager.DefaultRaidSceneName)
+                if (isAcorn && GameManager.IsRaidScene(gameObject.scene.name))
                     caption += "  ·  [우클릭] 조준";
             }
         }

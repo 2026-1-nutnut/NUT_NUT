@@ -166,7 +166,7 @@ public partial class PlayerController : MonoBehaviour
         playerPusher = GetComponent<PlayerPusher>();
         playerClimber = GetComponent<PlayerClimber>();
         interactor = GetComponent<PlayerInteractor>();
-        if (gameObject.scene.name == GameManager.DefaultRaidSceneName && movementReference != null)
+        if (GameManager.IsRaidScene(gameObject.scene.name) && movementReference != null)
         {
             raidLook = movementReference.GetComponent<ThirdPersonCamera>();
             raidView = movementReference.GetComponent<Camera>();

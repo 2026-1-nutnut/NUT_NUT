@@ -18,7 +18,7 @@ public sealed class WorldItem : MonoBehaviour
         set
         {
             isPlacedHideBox = value;
-            if (value && gameObject.scene.name == GameManager.DefaultRaidSceneName &&
+            if (value && GameManager.IsRaidScene(gameObject.scene.name) &&
                 TryGetComponent<ItemWorldLabel_TEMP>(out var label))
                 label.enabled = false;
         }

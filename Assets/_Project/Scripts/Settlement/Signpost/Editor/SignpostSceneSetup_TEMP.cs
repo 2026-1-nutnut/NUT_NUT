@@ -35,7 +35,7 @@ public static class SignpostSceneSetup_TEMP
             EnsureZone("RaidZone_House", "house_01", "가정집", RaidDifficulty.Easy, RaidProfit.Low, true),
             EnsureZone("RaidZone_Shop", "shop_01", "상점", RaidDifficulty.Normal, RaidProfit.Normal, false),
             EnsureZone("RaidZone_Antique", "antique_01", "골동품 상점", RaidDifficulty.Hard, RaidProfit.High, false),
-            EnsureZone("RaidZone_Mansion", "mansion_01", "화려한 집", RaidDifficulty.Hard, RaidProfit.High, false),
+            EnsureZone("RaidZone_Mansion", "mansion_01", "화려한 집", RaidDifficulty.Hard, RaidProfit.High, true),
         };
         AssetDatabase.SaveAssets();
 

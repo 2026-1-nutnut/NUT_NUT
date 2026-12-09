@@ -115,7 +115,7 @@ public sealed class NestInteriorPlacement : MonoBehaviour
 
     private static void CreateForTown(Scene scene, LoadSceneMode mode)
     {
-        bool raid = scene.name == GameManager.DefaultRaidSceneName ||
+        bool raid = GameManager.IsRaidScene(scene.name) ||
             (Application.isEditor && scene.path == RaidUtilityItems.PracticeScenePath);
         if (!raid && scene.name != GameManager.DefaultSettlementSceneName) return;
         var root = new GameObject("Nest Interior Placement");

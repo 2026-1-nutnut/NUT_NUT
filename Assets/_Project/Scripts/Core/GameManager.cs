@@ -10,6 +10,10 @@ using UnityEngine.SceneManagement;
 public class GameManager : MonoBehaviour
 {
     public const string DefaultRaidSceneName = "02_HouseRaid";
+    internal const string MansionSceneName = "04_MansionRaid";
+    internal const string MansionZoneId = "mansion_01";
+    internal static bool IsRaidScene(string sceneName) => sceneName is DefaultRaidSceneName or MansionSceneName;
+
     public const string DefaultSettlementSceneName = "03_Settlement";
     public const string BootstrapSceneName = "00_Bootstrap";
     public const string DebugRaidZoneId = "debug";
@@ -100,7 +104,7 @@ public class GameManager : MonoBehaviour
 
         // 직접 재생한 씬은 SceneLoader가 유지한다.
         DayPhase initialPhase = startPhase;
-        if (activeSceneName == raidSceneName) initialPhase = DayPhase.NightRaid;
+        if (activeSceneName == raidSceneName || activeSceneName == MansionSceneName) initialPhase = DayPhase.NightRaid;
         else if (activeSceneName == settlementSceneName) initialPhase = DayPhase.MorningNest;
         Begin(initialPhase, activeSceneName);
     }
@@ -181,9 +185,9 @@ public class GameManager : MonoBehaviour
         switch (phase)
         {
             case DayPhase.NightRaid:
-                currentRaidZoneId = DebugRaidZoneId;
+                currentRaidZoneId = activeSceneName == MansionSceneName ? MansionZoneId : DebugRaidZoneId;
                 OnRaidStarted?.Invoke(currentRaidZoneId);
-                RequestSceneTransition(raidSceneName);
+                RequestSceneTransition(currentRaidZoneId == MansionZoneId ? MansionSceneName : raidSceneName);
                 break;
             default:
                 RequestSceneTransition(settlementSceneName);
@@ -191,7 +195,6 @@ public class GameManager : MonoBehaviour
         }
     }
 
-    // MorningNest에서만. zoneId는 기록만 하고, 구역별 씬 분기는 아직 없다(약탈 씬은 하나).
     public bool StartRaid(string zoneId)
     {
         if (!CheckPhase(DayPhase.MorningNest, nameof(StartRaid)))
@@ -209,7 +212,7 @@ public class GameManager : MonoBehaviour
         Debug.Log($"[GameManager] Raid started: zone '{zoneId}', Day {currentDay}", this);
         OnPhaseChanged?.Invoke(phase);
         OnRaidStarted?.Invoke(zoneId);
-        RequestSceneTransition(raidSceneName);
+        RequestSceneTransition(currentRaidZoneId == MansionZoneId ? MansionSceneName : raidSceneName);
         return true;
     }
 

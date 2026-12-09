@@ -93,7 +93,7 @@ public sealed class RaidCountdownHud : MonoBehaviour
             clock.color = remaining <= WarningSeconds ? WarningColor : Color.white;
         }
 
-        if (remaining != 0 || gameObject.scene.name != GameManager.DefaultRaidSceneName) return;
+        if (remaining != 0 || !GameManager.IsRaidScene(gameObject.scene.name)) return;
 
         if (extraction == null) extraction = FindFirstObjectByType<RaidExtraction>();
         if (extraction != null) extraction.TryReturnToTown(RaidEndReason.Fainted);

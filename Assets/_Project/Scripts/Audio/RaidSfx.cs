@@ -30,7 +30,7 @@ internal sealed class RaidSfx : MonoBehaviour
 
     private static void CreateFor(Scene scene)
     {
-        if (scene.name != "02_HouseRaid" || current != null) return;
+        if (!GameManager.IsRaidScene(scene.name) || current != null) return;
         new GameObject("Raid SFX").AddComponent<RaidSfx>();
     }
 

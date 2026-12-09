@@ -27,7 +27,7 @@ namespace NutNut.Editor
             CreateSceneIfMissing("03_Settlement", SetupSettlement);
 
             var buildScenes = new List<EditorBuildSettingsScene>();
-            foreach (var name in new[] { "00_Bootstrap", "01_Nest", "02_HouseRaid", "03_Settlement" })
+            foreach (var name in new[] { "00_Bootstrap", "01_Nest", "02_HouseRaid", "03_Settlement", "04_MansionRaid" })
             {
                 buildScenes.Add(new EditorBuildSettingsScene(SceneFolder + "/" + name + ".unity", true));
             }
