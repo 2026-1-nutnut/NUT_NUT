@@ -119,7 +119,12 @@ public sealed partial class NpcBrain : MonoBehaviour
     private void Start()
     {
         ThreatHud.Register(this, gameObject);
+#if UNITY_EDITOR
+        startingBed = RaidDebugStart.Enabled && gameObject.scene.name == GameManager.DefaultRaidSceneName
+            ? null : FindStartingBed();
+#else
         startingBed = FindStartingBed();
+#endif
         if (startingBed != null)
         {
             SetAlertLevel(NpcAlertLevel.Quiet);

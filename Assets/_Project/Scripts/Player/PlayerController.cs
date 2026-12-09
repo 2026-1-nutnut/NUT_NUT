@@ -4,12 +4,14 @@ using UnityEngine.InputSystem;
 [RequireComponent(typeof(CharacterController), typeof(PlayerInputReader))]
 public partial class PlayerController : MonoBehaviour
 {
+    private const float BaseMoveSpeedMultiplier = 1.5f;
     private const float RaidRunThreshold = 0.65f;
     private const float RaidRunTurnBraking = 0.22f;
     private const float RaidRunAirSteering = 0.65f;
     private const float RaidRunAirBraking = 0.2f;
 
-    [SerializeField, Min(0f)] private float moveSpeed = 5.5f;
+    [SerializeField, Min(0f), Tooltip("Run speed before the shared movement multiplier.")]
+    private float moveSpeed = 5.5f;
     [SerializeField, Min(0f)] private float sneakSpeed = 3f;
     [SerializeField, Min(0f)] private float jumpHeight = 1.1f;
     [SerializeField] private float gravity = -26f;
@@ -75,17 +77,18 @@ public partial class PlayerController : MonoBehaviour
     internal bool IsPlayingAcornShot => raidLook != null && raidLook.IsPlayingAcornShot;
     internal Camera RaidInteractionCamera => UseRaidLocomotion && SupportsRaidLocomotion &&
         raidLook.isActiveAndEnabled && !raidLook.IsFirstPerson && !raidLook.IsPlayingAcornShot ? raidView : null;
-    private bool IsRunning => moveSpeed > 0f && !CurrentInput.SneakHeld &&
-        HorizontalVelocity.magnitude >= moveSpeed * RaidRunThreshold;
+    private float RunSpeed => moveSpeed * BaseMoveSpeedMultiplier;
+    private bool IsRunning => RunSpeed > 0f && !CurrentInput.SneakHeld &&
+        HorizontalVelocity.magnitude >= RunSpeed * RaidRunThreshold;
     internal bool CanGrabClimb { get; private set; }
     public bool IsQuiet => Machine?.Current is PlayerGroundedState && CurrentInput.SneakHeld;
     public bool IsGrounded => character.isGrounded || HasGroundContact();
-    public float GroundedSpeed => (CurrentInput.SneakHeld ? sneakSpeed : moveSpeed) * (IsAcornAiming ? 0.5f : 1f);
+    public float GroundedSpeed => (CurrentInput.SneakHeld ? sneakSpeed : RunSpeed) * (IsAcornAiming ? 0.5f : 1f);
     public float GroundStickVelocity => groundStickVelocity;
     internal float JumpHeight => jumpHeight;
     private float JumpGravity => gravity * gravityScale;
     internal float JumpHorizontalRange(float rise)
-        => moveSpeed * JumpFlightTime(rise);
+        => RunSpeed * JumpFlightTime(rise);
 
     internal float JumpFlightTime(float rise)
     {
@@ -172,7 +175,7 @@ public partial class PlayerController : MonoBehaviour
             gameObject.AddComponent<PlayerDoorGripFeedback>();
         equipment = GetComponent<ItemEquipment>();
         noiseEmitter = GetComponent<PlayerNoiseEmitter>();
-        AirborneSpeed = moveSpeed;
+        AirborneSpeed = RunSpeed;
         Machine = new StateMachine<PlayerController>();
         Machine.Register(new PlayerGroundedState(this));
         Machine.Register(new PlayerAirborneState(this));
@@ -276,11 +279,12 @@ public partial class PlayerController : MonoBehaviour
     {
         // Scenes set different top speeds. Scale the run-up by the active gait so
         // a slower scene still traverses the reference curve over the same time.
-        bool freeRun = !CurrentInput.SneakHeld && !IsAcornAiming && moveSpeed > 0f;
+        float runSpeed = RunSpeed;
+        bool freeRun = !CurrentInput.SneakHeld && !IsAcornAiming && runSpeed > 0f;
         float acceleration = freeRun && runUpTime > 0f
-            ? Mathf.Min(groundAcceleration, moveSpeed / runUpTime) : groundAcceleration;
+            ? Mathf.Min(groundAcceleration, runSpeed / runUpTime) : groundAcceleration;
         float braking = freeRun && runStopTime > 0f
-            ? Mathf.Min(groundDeceleration, moveSpeed / runStopTime) : groundDeceleration;
+            ? Mathf.Min(groundDeceleration, runSpeed / runStopTime) : groundDeceleration;
         float inputAmount = input.magnitude;
         if (inputAmount < 0.001f)
         {
@@ -295,7 +299,7 @@ public partial class PlayerController : MonoBehaviour
         float turnBraking = braking;
         if (RaidInteractionCamera != null && IsRunning)
         {
-            float running = Mathf.InverseLerp(moveSpeed * RaidRunThreshold, moveSpeed, HorizontalVelocity.magnitude);
+            float running = Mathf.InverseLerp(runSpeed * RaidRunThreshold, runSpeed, HorizontalVelocity.magnitude);
             turnBraking *= Mathf.Lerp(1f, RaidRunTurnBraking, running);
         }
         var sideways = HorizontalVelocity - along * direction;
