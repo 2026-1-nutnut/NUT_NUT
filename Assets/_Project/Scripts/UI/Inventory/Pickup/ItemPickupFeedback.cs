@@ -137,7 +137,7 @@ public sealed class ItemPickupFeedback : MonoBehaviour
         {
             progressText.text = key;
             progressText.fontSize = key.Length > 2 ? 12 : 22;
-            instruction.text = $"{keys.Label(KeyboardAction.Interact)} 길게 눌러 줍기";
+            instruction.text = picking ? "줍는 중" : $"{keys.Label(KeyboardAction.Interact)} 길게 눌러 줍기";
             return;
         }
         progressText.text = picking ? $"{Mathf.FloorToInt(progress * 100f)}%" : hasStatus && !statusFailed ? "✓" : key;
@@ -226,7 +226,9 @@ public sealed class ItemPickupFeedback : MonoBehaviour
         {
             disc.color = GamePanelStyle.Leather;
             Place(disc.rectTransform, new Vector2(42f, 40f), new Vector2(52f, 52f));
-            track.enabled = progressRing.enabled = itemDetails.enabled = false;
+            Center(track.rectTransform, new Vector2(46f, 46f));
+            Center(progressRing.rectTransform, track.rectTransform.sizeDelta);
+            itemDetails.enabled = false;
             itemName.font = GamePanelStyle.Current.Heading;
             itemName.fontStyle = FontStyle.Normal;
             itemName.color = GamePanelStyle.Ink;

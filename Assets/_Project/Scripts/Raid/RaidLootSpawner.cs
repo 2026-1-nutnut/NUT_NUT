@@ -246,9 +246,10 @@ public sealed partial class RaidLootSpawner : MonoBehaviour
         public readonly int Value;
         public readonly string RoomId;
         public readonly int Floor;
+        public readonly string ItemId;
 
         public SpawnPreviewPatch(Vector3 center, Vector2 size, Quaternion rotation, bool requiresPush,
-            int seed, int value, string roomId, int floor)
+            int seed, int value, string roomId, int floor, string itemId = null)
         {
             Center = center;
             Size = size;
@@ -258,6 +259,7 @@ public sealed partial class RaidLootSpawner : MonoBehaviour
             Value = value;
             RoomId = roomId;
             Floor = floor;
+            ItemId = itemId;
         }
     }
 
@@ -282,7 +284,8 @@ public sealed partial class RaidLootSpawner : MonoBehaviour
                 var bounds = item.Model.Bounds;
                 var center = item.Center - Vector3.up * (bounds.extents.y + GroundClearance);
                 output.Add(new SpawnPreviewPatch(center, new Vector2(bounds.size.x, bounds.size.z),
-                    item.Rotation, item.RequiresPush, seed, item.Model.Value, item.Room.RoomId, item.Room.Floor));
+                      item.Rotation, item.RequiresPush, seed, item.Model.Value, item.Room.RoomId, item.Room.Floor,
+                      item.Model.Item.id));
             }
         }
         return layouts;

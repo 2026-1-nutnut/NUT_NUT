@@ -352,13 +352,18 @@ public static class MansionGameplay
             }
             var plan = new List<RaidLootSpawner.SpawnPreviewPatch>();
             int layouts = Find<RaidLootSpawner>(scene).CollectSpawnPreview(30,plan);
-            int prizes = plan.Where(p=>p.Value==120 && p.RoomId is "2F_Collection" or "2F_Dressing")
+            int prizes = plan.Where(p=>p.ItemId=="gold_watch" && p.RoomId is "2F_Collection" or "2F_Dressing")
                 .Select(p=>p.Seed).Distinct().Count();
-            int pantry = plan.Where(p=>p.RoomId=="1F_Pantry" && p.Value is 10 or 20)
+            int pantry = plan.Where(p=>p.RoomId=="1F_Pantry" && p.ItemId is "chestnut" or "mixed_nuts")
                 .Select(p=>p.Seed).Distinct().Count();
-            int deskPrizes = plan.Where(p => p.RoomId == "2F_Study" && p.RequiresPush)
+            int deskPrizes = plan.Where(p => p.RoomId == "2F_Study" && p.RequiresPush &&
+                    p.ItemId is "leather_notebook" or "game_console")
                 .Select(p => p.Seed).Distinct().Count();
-            if (layouts != 30 || prizes != layouts || pantry != layouts || deskPrizes != layouts)
+            int varied = plan.GroupBy(p => p.Seed).Count(layout =>
+                layout.Count() >= 24 && layout.Select(p => p.ItemId).Distinct().Count() >= 18 &&
+                layout.Where(p => p.Value >= 90).Select(p => p.ItemId).Distinct().Count() >= 5 &&
+                layout.Select(p => p.RoomId).Distinct().Count() == 8);
+            if (layouts != 30 || prizes != layouts || pantry != layouts || deskPrizes != layouts || varied != layouts)
                 issues.Add("incomplete seeded loot coverage");
             var routes = scene.GetRootGameObjects().SelectMany(g=>g.GetComponentsInChildren<RaidLootStepRoute>()).ToArray();
             var body = player.GetComponent<CharacterController>();
@@ -369,7 +374,7 @@ public static class MansionGameplay
                 if (!route.Validate(body,out string reason))
                     issues.Add("footstool: " + reason);
             return $"Navigation {nav.BuildReport}; activities {nav.Spots.Count}; stair trips {stairTrips}/4; dog legs {patrol.arraySize}; " +
-                $"covers {cover.Length}; layouts {layouts}/30; heirlooms {prizes}/30; pantry food {pantry}/30; desk prizes {deskPrizes}/30; " +
+                $"covers {cover.Length}; layouts {layouts}/30; assorted layouts {varied}/30; heirlooms {prizes}/30; pantry food {pantry}/30; desk prizes {deskPrizes}/30; " +
                 "issues: " + (issues.Count==0 ? "none" : string.Join(", ",issues));
         }
         finally { nav.Clear(); }
