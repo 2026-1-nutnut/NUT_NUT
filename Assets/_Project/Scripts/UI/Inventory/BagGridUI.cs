@@ -81,8 +81,10 @@ public sealed class BagGridUI : MonoBehaviour
             !(canUse && utility.kind == RaidUtilityItemData.UtilityKind.HideBox);
         var keys = KeyboardBindings.Current;
         string placeHint = canPlace ? $"[{keys.Label(KeyboardAction.Interact)}] 배치" : null;
-        string useHint = canUse && itemViews.Contains(source)
-            ? $"[{keys.Label(KeyboardAction.UseItem)}] {utility.InventoryActionLabel}" : null;
+        string controls = InventoryToggle.RangedControls(item, gameObject.scene.name);
+        string useHint = null;
+        if (controls != null) useHint = $"퀵슬롯 선택 · {controls}";
+        else if (canUse && itemViews.Contains(source)) useHint = $"[{keys.Label(KeyboardAction.UseItem)}] {utility.InventoryActionLabel}";
         string hint = canPlace && canUse ? $"{placeHint}  ·  {useHint}" : placeHint ?? useHint;
         itemPopup.Open(source, hint);
     }
@@ -222,7 +224,7 @@ public sealed class BagGridUI : MonoBehaviour
         }
 
         var raid = RaidUtilityItems.Current;
-        if (raid != null && placement.Item is RaidUtilityItemData utility &&
+        if (raid != null && placement.Item is RaidUtilityItemData utility && !RaidUtilityItems.IsFirework(utility) &&
             !raid.TryUse(inventory, placement, utility) && itemPopup != null)
             itemPopup.ShowFeedback(source, raid.LastUseFailure);
     }

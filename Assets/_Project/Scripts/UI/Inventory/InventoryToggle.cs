@@ -13,7 +13,7 @@ public sealed class InventoryToggle : MonoBehaviour
     internal static readonly Color QuickParchment = new Color32(0xDA, 0xBD, 0xA1, 255);
     private const float QuickHudScale = .7f;
     private const float QuickPitch = 70f;
-    private const double AcornHintSeconds = 10.0;
+    private const double RangedHintSeconds = 10.0;
     [SerializeField] private GameObject inventoryPanel;
     public bool IsVisible => IsInventoryPanelVisible || IsWorkshopPlacementBlockingInput;
     internal bool IsInventoryPanelVisible => inventoryPanel != null && inventoryPanel.activeSelf;
@@ -26,11 +26,12 @@ public sealed class InventoryToggle : MonoBehaviour
     private GameObject quickBar;
     private Canvas quickBarCanvas;
     private Text quickCaption;
-    private GameObject acornHint;
-    private double acornHintUntil;
-    private bool IsAcornHintVisible => Time.unscaledTimeAsDouble < acornHintUntil;
+    private Text rangedHint;
+    private string rangedHintMessage;
+    private double rangedHintUntil;
+    private bool IsRangedHintVisible => Time.unscaledTimeAsDouble < rangedHintUntil;
     internal float QuickBarClearance => quickBarCanvas != null && quickBar != null && quickBar.activeInHierarchy
-        ? (IsAcornHintVisible ? 150f : 125f) * QuickHudScale * quickBarCanvas.scaleFactor : 0f;
+        ? (IsRangedHintVisible ? 150f : 125f) * QuickHudScale * quickBarCanvas.scaleFactor : 0f;
     private readonly Image[] quickFrames = new Image[PlayerInventory.QuickSlotCount];
     private readonly Image[] quickIcons = new Image[PlayerInventory.QuickSlotCount];
     private readonly Text[] quickLabels = new Text[PlayerInventory.QuickSlotCount];
@@ -102,11 +103,27 @@ public sealed class InventoryToggle : MonoBehaviour
             return;
         }
         if (Mouse.current?.rightButton.wasPressedThisFrame == true && !RaidAcornShotCamera.IsActive &&
-            inventory.TryGetQuickItem(out var selected) && selected.Item is RaidUtilityItemData utility)
+            inventory.TryGetQuickItem(out var selected) && selected.Item is RaidUtilityItemData utility &&
+            !RaidUtilityItems.IsFirework(utility))
             raid.TryUse(inventory, selected, utility);
     }
 
-    internal void ShowAcornControlsHint() => acornHintUntil = Time.unscaledTimeAsDouble + AcornHintSeconds;
+    internal static string RangedControls(ItemData item, string sceneName)
+    {
+        if (RaidUtilityItems.IsFirework(item) && RaidUtilityItems.Current != null)
+            return "우클릭 유지로 조준 · 좌클릭 던지기";
+        if (RaidAcornSling.IsAcorn(item) && GameManager.IsRaidScene(sceneName))
+            return "우클릭 유지로 조준 · 좌클릭 발사";
+        return null;
+    }
+
+    internal void ShowRangedControlsHint(ItemData item)
+    {
+        string controls = RangedControls(item, gameObject.scene.name);
+        if (controls == null) return;
+        rangedHintMessage = $"{BagSlotUI.ItemName(item)} 슬롯 선택 · {controls}";
+        rangedHintUntil = Time.unscaledTimeAsDouble + RangedHintSeconds;
+    }
 
     public void Toggle()
     {
@@ -173,8 +190,8 @@ public sealed class InventoryToggle : MonoBehaviour
             quickLabels[i].text = item != null && icon == null ? BagSlotUI.ItemName(item) : string.Empty;
             SetQuickKey(quickKeyLabels[i], keys.QuickLabel(i));
             int count = item != null ? inventory.CountQuickSlotItems(item) : 0;
-            bool isAcorn = RaidAcornSling.IsAcorn(item);
-            quickCounts[i].text = count > 1 || isAcorn ? count.ToString() : string.Empty;
+            quickCounts[i].text = count > 1 || RaidAcornSling.IsAcorn(item) || RaidUtilityItems.IsFirework(item)
+                ? count.ToString() : string.Empty;
             quickRemainingUses[i] = BagSlotUI.UpdateUsesBadge(quickRemainingUses[i], quickFrames[i].transform,
                 quickLabels[i].font, item != null ? placement.RemainingUses : -1);
             if (active && item != null)
@@ -185,16 +202,18 @@ public sealed class InventoryToggle : MonoBehaviour
                 if (item.category == ItemCategory.Interior && NestInteriorPlacement.CanStartHere &&
                     !(canUse && utility.kind == RaidUtilityItemData.UtilityKind.HideBox))
                     caption += $"  ·  [{keys.Label(KeyboardAction.Interact)}] 배치";
-                if (canUse)
+                string controls = RangedControls(item, gameObject.scene.name);
+                if (controls != null)
+                    caption += $"  ·  {controls}";
+                else if (canUse)
                     caption += $"  ·  [우클릭] {utility.InventoryActionLabel}";
-                if (isAcorn && GameManager.IsRaidScene(gameObject.scene.name))
-                    caption += "  ·  [우클릭] 조준";
             }
         }
 
         quickCaption.text = caption;
         quickCaption.transform.parent.gameObject.SetActive(caption.Length > 0);
-        acornHint.SetActive(IsAcornHintVisible);
+        rangedHint.text = rangedHintMessage;
+        rangedHint.transform.parent.gameObject.SetActive(IsRangedHintVisible);
     }
 
     private static Vector2 QuickPosition(int index, float lift) =>
@@ -226,10 +245,8 @@ public sealed class InventoryToggle : MonoBehaviour
         var fillColor = cell != null && cell.color.a > 0f ? cell.color : InventoryTheme.Card;
 
         quickCaption = AddQuickBanner("Selected Item", content, font, shape, 244f, 102f);
-        var hintText = AddQuickBanner("Acorn Controls Hint", content, font, shape, 370f, 132f);
-        hintText.text = "도토리 슬롯 선택  ·  우클릭 조준  ·  좌클릭 발사";
-        acornHint = hintText.transform.parent.gameObject;
-        acornHint.SetActive(false);
+        rangedHint = AddQuickBanner("Ranged Controls Hint", content, font, shape, 390f, 132f);
+        rangedHint.transform.parent.gameObject.SetActive(false);
 
         for (int i = 0; i < quickFrames.Length; i++)
         {
