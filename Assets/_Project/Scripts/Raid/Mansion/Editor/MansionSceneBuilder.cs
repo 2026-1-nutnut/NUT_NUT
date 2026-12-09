@@ -81,7 +81,7 @@ public static class MansionSceneBuilder
         Object.DestroyImmediate(garden.Find("House front").gameObject);
         var ground = garden.Find("Terrain and footpath");
         foreach (Transform piece in ground.Cast<Transform>().ToArray())
-            if (piece.name.EndsWith("woodland", StringComparison.OrdinalIgnoreCase))
+            if (piece.name == "Door sill" || piece.name.EndsWith("woodland", StringComparison.OrdinalIgnoreCase))
                 Object.DestroyImmediate(piece.gameObject);
         var forest = garden.Find("Forest perimeter");
         foreach (Transform tree in forest.Cast<Transform>().ToArray())
@@ -89,7 +89,16 @@ public static class MansionSceneBuilder
 
         garden.name = "Mansion Garden Approach";
         garden.rotation = Quaternion.Euler(0f, 90f, 0f);
-        garden.position = new Vector3(-9f, 0f, -6f) - garden.rotation * new Vector3(7.09f, 0f, 0f);
+        const float southFacadeZ = -6f;
+        garden.position = new Vector3(-9f, 0f, southFacadeZ) - garden.rotation * new Vector3(7.09f, 0f, 0f);
+        // End the garden at the south facade. The mansion veranda supplies its own threshold.
+        var clearing = ground.Find("Front clearing");
+        float overhang = clearing.GetComponent<Renderer>().bounds.max.z - southFacadeZ;
+        if (overhang > 0f)
+        {
+            clearing.position += Vector3.back * overhang;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(clearing);
+        }
         // The original tree line runs straight through the mansion's new front-door approach.
         // Keep its trees in the garden and open a sight line down the drive for the exit shot.
         foreach (Transform tree in forest)

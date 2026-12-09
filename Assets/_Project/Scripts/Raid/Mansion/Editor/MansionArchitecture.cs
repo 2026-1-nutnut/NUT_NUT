@@ -8,6 +8,8 @@ using UnityEngine;
 public static class MansionArchitecture
 {
     const float Storey = 3.6f;
+    // The joint belongs inside the 60 mm upper floor, below its recessed inlays.
+    const float StoreyJointDepth = .048f;
     const float StairFoot = -2.6f;
     const float StairHead = 3.8f;
     const string Library = "Assets/LowPolyInteriors/Prefabs/";
@@ -142,7 +144,7 @@ public static class MansionArchitecture
 
         var header = new Vector3(width,Storey - head,.19f);
         Vector3 headerCenter = Vector3.up * (head + header.y * .5f);
-        Model(window, Timber + "Wall_02", headerCenter, header);
+        WallFinish(window, "Wall_02", Vector3.zero, width, header.z, 0, head);
         Box(window, "Wall above window", headerCenter, header);
         Model(window, Timber + "Beam_01", Vector3.up * (head + .04f), new Vector3(width,.08f,.235f));
         Cornice(window, Vector3.zero, width, 0);
@@ -198,7 +200,7 @@ public static class MansionArchitecture
             float x = side * 3.76f;
             foreach (float z in new[] { -4.3f, 1.35f, 4.55f })
             {
-                Model(hall, Timber + "Column_03", new Vector3(x, Storey / 2, z), new Vector3(.41f, Storey, .41f));
+                WallFinish(hall, "Column_03", new Vector3(x, 0, z), .41f, .41f, 0);
                 Model(hall, Timber + "Rail_02", new Vector3(x, 3.29f, z), new Vector3(.43f, .045f, .43f),
                     bodyFinish: brass);
             }
@@ -295,7 +297,7 @@ public static class MansionArchitecture
             Vector3 foot=Vector3.Lerp(start,end,(i+.5f)/bays);
             // Window wall kits carry their own jambs, sills and glass.
             string asset=i%3==1 ? "Window_04" : "Panel_02";
-            Model(root,Timber+asset,foot+Vector3.up*(Storey/2),new Vector3(length/bays,Storey,.19f),yaw);
+            WallFinish(root,asset,foot,length/bays,.19f,yaw);
         }
         WallCollision(root,start,end,yaw);
         Dado(root,(start+end)/2,length,yaw,false);
@@ -307,8 +309,7 @@ public static class MansionArchitecture
         float width=Vector3.Distance(start,end);
         int bays=Mathf.Max(1,Mathf.RoundToInt(width/1.9f));
         for(int i=0;i<bays;i++)
-            Model(root,Timber+"Panel_02",Vector3.Lerp(start,end,(i+.5f)/bays)+Vector3.up*(Storey/2),
-                new Vector3(width/bays,Storey,.17f),yaw);
+            WallFinish(root,"Panel_02",Vector3.Lerp(start,end,(i+.5f)/bays),width/bays,.17f,yaw);
         WallCollision(root,start,end,yaw);
         Dado(root,(start+end)/2,width,yaw,true);
         Cornice(root,(start+end)/2,width,yaw);
@@ -319,9 +320,19 @@ public static class MansionArchitecture
         Box(root,"Wall",(start+end)/2+Vector3.up*(Storey/2),new Vector3(Vector3.Distance(start,end),Storey,.16f),yaw);
     }
 
+    static void WallFinish(Transform root,string asset,Vector3 foot,float width,float depth,float yaw,float sill=0f)
+    {
+        bool groundFloor = foot.y < Storey;
+        float bottom = groundFloor || sill > 0f ? sill : -StoreyJointDepth;
+        float top = groundFloor ? Storey - StoreyJointDepth : Storey;
+        Model(root, Timber + asset, foot + Vector3.up * ((bottom + top) * .5f),
+            new Vector3(width, top - bottom, depth), yaw);
+    }
+
     static void Cornice(Transform root,Vector3 foot,float width,float yaw)
     {
-        Model(root,Timber+"Cove_02",foot+Vector3.up*(Storey-.09f),new Vector3(width,.18f,.29f),yaw);
+        float top = foot.y < Storey ? Storey - StoreyJointDepth + .01f : Storey;
+        Model(root,Timber+"Cove_02",foot+Vector3.up*(top-.09f),new Vector3(width,.18f,.29f),yaw);
     }
 
     static void Dado(Transform root,Vector3 foot,float width,float yaw,bool bothSides)
@@ -344,7 +355,7 @@ public static class MansionArchitecture
             new Vector3(width,lintel,.23f),yaw);
         Vector3 center=foot+Vector3.up*((lintel+Storey)/2);
         var header=new Vector3(width,Storey-lintel,.17f);
-        Model(root,Timber+"Wall_02",center,header,yaw);
+        WallFinish(root,"Wall_02",foot,width,header.z,yaw,lintel);
         Box(root,"Lintel",center,header,yaw);
         Cornice(root,foot,width,yaw);
     }
@@ -356,11 +367,14 @@ public static class MansionArchitecture
         float middle=(StairFoot+StairHead)/2;
         string asset=Stairs+"Flight_01";
         float yaw=FlightYaw(asset);
+        // The landing variant omits the concealed faces inside the two stringer caps.
+        var flightMesh = AssetDatabase.LoadAssetAtPath<Mesh>(MansionArt + "Mansion_StairFlight.asset");
+        if (!flightMesh) throw new InvalidOperationException("Missing mansion stair flight mesh.");
         // Two consecutive 15-tread modules give a 12 cm rise, so the smooth collision
         // surface always stays within one short riser of the visible tread.
         foreach(float fraction in new[]{.25f,.75f})
             Model(flight,asset,new Vector3(x,Storey*fraction,StairFoot+fraction*run),
-                new Vector3(width,Storey*.5f,run*.5f),yaw);
+                new Vector3(width,Storey*.5f,run*.5f),yaw,meshOverride:flightMesh);
         if (formal) LayGrandStairRunner(flight);
         // Use one smooth surface under the treads. The NPC and the squirrel can share the ramp
         // regardless of character radius, voxel size or animation step height.
@@ -512,10 +526,10 @@ public static class MansionArchitecture
 
     // These architectural modules are single shared meshes. Referencing the vendor's original
     // mesh and materials avoids hundreds of mesh colliders; gameplay uses the clean shell above.
-    static void Model(Transform root,string asset,Vector3 center,Vector3 size,float yaw=0,bool isStatic=true,Material bodyFinish=null)
+    static void Model(Transform root,string asset,Vector3 center,Vector3 size,float yaw=0,bool isStatic=true,Material bodyFinish=null,Mesh meshOverride=null)
     {
         var prefab=Prefab(asset);
-        Mesh mesh=prefab.GetComponent<MeshFilter>().sharedMesh;
+        Mesh mesh=meshOverride ? meshOverride : prefab.GetComponent<MeshFilter>().sharedMesh;
         var t=Group(root,prefab.name);
         var b=mesh.bounds;
         Vector3 s=new Vector3(size.x/Mathf.Max(.001f,b.size.x),size.y/Mathf.Max(.001f,b.size.y),size.z/Mathf.Max(.001f,b.size.z));
