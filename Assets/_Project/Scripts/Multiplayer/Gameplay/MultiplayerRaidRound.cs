@@ -451,10 +451,10 @@ namespace NutNut.Multiplayer
 
         private void BankAndExit(RaidParticipant p)
         {
+            if (outcome != Outcome.Playing || !p.IsSquirrelInside) return;
             p.Banked = p.Bag.Value;
             p.Bag = null;
             p.Carried = p.PouchValue = 0;
-            teamTotal += p.Banked;
             p.SetFate(RaidFate.Escaped);
             AfterParticipantChange();
         }
@@ -478,7 +478,10 @@ namespace NutNut.Multiplayer
 
         private void AfterParticipantChange()
         {
-            if (!pawns.Values.Any(p => !p.Human && p.Fate == RaidFate.Playing)) FinishByScore();
+            var standings = RaidStandings.From(pawns.Values);
+            teamTotal = standings.ExtractedValue;
+            if (standings.SquirrelsInside == 0)
+                Finish(teamTotal >= selection.Goal ? Outcome.SquirrelsWin : Outcome.HumanWins);
             else PublishState();
         }
 
@@ -498,19 +501,17 @@ namespace NutNut.Multiplayer
             AfterParticipantChange();
         }
 
-        private void FinishByScore() => Finish(teamTotal >= selection.Goal ? Outcome.SquirrelsWin : Outcome.HumanWins);
-
         private void TimeOutRound()
         {
             foreach (var pawn in pawns.Values)
             {
-                if (pawn.Human || pawn.Fate != RaidFate.Playing) continue;
+                if (!pawn.IsSquirrelInside) continue;
                 ReleaseHideBox(pawn.Id);
                 pawn.Carried = pawn.PouchValue = 0;
                 pawn.Bag = null;
                 pawn.SetFate(RaidFate.TimedOut);
             }
-            FinishByScore();
+            AfterParticipantChange();
         }
         private void Finish(Outcome result)
         {

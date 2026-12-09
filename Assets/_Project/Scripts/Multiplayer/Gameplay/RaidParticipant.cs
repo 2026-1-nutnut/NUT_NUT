@@ -12,6 +12,8 @@ namespace NutNut.Multiplayer
         public readonly GameObject Root;
         public readonly CharacterController Motor;
         public bool Human => Skin == 0;
+        public bool IsSquirrelInside => !Human && Fate == RaidFate.Playing;
+        public int ExtractedValue => !Human && Fate == RaidFate.Escaped ? Banked : 0;
         public int Lives = 2, Carried, Banked, PouchValue;
         public IRoundBag Bag;
         public RaidFate Fate;

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Unity.Collections;
 using Unity.Netcode;
@@ -12,7 +13,7 @@ namespace NutNut.Multiplayer
         private double nextInput;
         private uint inputSequence, actionSequence;
         private float yaw, pitch = 18;
-        private ulong watched;
+        private ulong? watched;
         private Camera raidCamera;
         private GUISkin raidSkin;
         private bool returning;
@@ -86,8 +87,7 @@ namespace NutNut.Multiplayer
                 !pawns.TryGetValue(net.LocalClientId, out var p)) return;
             if (p.Fate != RaidFate.Playing && !p.ShowingExpulsion)
             {
-                if (!pawns.TryGetValue(watched, out p) || p.Fate != RaidFate.Playing)
-                    p = pawns.Values.FirstOrDefault(candidate => candidate.Fate == RaidFate.Playing);
+                p = PickSpectatorTarget(pawns.Values, watched);
                 if (p == null) return;
                 watched = p.Id;
             }
@@ -105,6 +105,18 @@ namespace NutNut.Multiplayer
             if (Physics.SphereCast(focus, .055f, back, out var hit, distance, ~0, QueryTriggerInteraction.Ignore) &&
                 hit.collider != p.Motor) distance = Mathf.Max(.12f, hit.distance - .05f);
             raidCamera.transform.SetPositionAndRotation(focus + back * distance, rotation);
+        }
+
+        internal static RaidParticipant PickSpectatorTarget(IEnumerable<RaidParticipant> players, ulong? preferred)
+        {
+            RaidParticipant fallback = null;
+            foreach (var player in players)
+            {
+                if (player.Fate != RaidFate.Playing) continue;
+                if (player.Id == preferred) return player;
+                if (fallback == null || (fallback.Human && player.IsSquirrelInside)) fallback = player;
+            }
+            return fallback;
         }
 
         private void NextTarget()
@@ -154,7 +166,7 @@ namespace NutNut.Multiplayer
                 GUILayout.BeginArea(new Rect((Screen.width - 320) / 2, (Screen.height - 260) / 2, 320, 260), GUI.skin.box);
                 string title = outcome == Outcome.SquirrelsWin ? "다람쥐 승리" : outcome == Outcome.HumanWins ? "집주인 승리" : "경기 무효";
                 GUILayout.Label(title);
-                GUILayout.Label($"팀 반출액  {teamTotal} / {selection.Goal}");
+                GUILayout.Label($"탈출한 다람쥐의 총 반출액  {teamTotal} / {selection.Goal}");
                 foreach (var squirrel in pawns.Values.Where(p => !p.Human).OrderBy(p => p.Skin))
                 {
                     string status = squirrel.Fate switch
@@ -162,7 +174,7 @@ namespace NutNut.Multiplayer
                         RaidFate.Escaped => "탈출", RaidFate.Expelled => "추방", RaidFate.TimedOut => "시간 종료",
                         RaidFate.Left => "연결 종료", _ => "경기 중단"
                     };
-                    GUILayout.Label($"{Label(squirrel)}    {status}    {squirrel.Banked}");
+                    GUILayout.Label($"{Label(squirrel)}    {status}    반출 {squirrel.ExtractedValue}");
                 }
                 if (net.IsHost && GUILayout.Button(returning ? "돌아가는 중…" : "대기실로")) BackToRoom();
                 if (!net.IsHost) GUILayout.Label("방장이 대기실로 돌아가면 함께 이동합니다.");
@@ -188,9 +200,13 @@ namespace NutNut.Multiplayer
             else
             {
                 GUILayout.Label(local.Fate == RaidFate.Escaped ? $"탈출 성공  +{local.Banked}" : "집 밖으로 추방되었습니다");
-                GUILayout.Label("관전할 플레이어");
+                int inside = RaidStandings.From(pawns.Values).SquirrelsInside;
+                GUILayout.Label($"집 안에 남은 다람쥐 {inside}마리    Tab  관전 전환");
                 foreach (var candidate in pawns.Values.Where(p => p.Fate == RaidFate.Playing))
-                    if (GUILayout.Button(Label(candidate))) watched = candidate.Id;
+                {
+                    var label = Label(candidate);
+                    if (GUILayout.Button(watched == candidate.Id ? $"{label} (관전 중)" : label)) watched = candidate.Id;
+                }
             }
             GUILayout.EndArea();
         }
