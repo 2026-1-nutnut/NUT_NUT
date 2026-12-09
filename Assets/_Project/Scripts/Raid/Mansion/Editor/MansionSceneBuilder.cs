@@ -41,6 +41,7 @@ public static class MansionSceneBuilder
             MansionDressing.Build(house);
             MansionGameplay.Build(house);
             MansionDressing.BindRoomLighting(house);
+            SetEveningLight(scene);
             if (!EditorSceneManager.SaveScene(scene, Destination, true))
                 throw new InvalidOperationException("Could not save the authored mansion scene.");
             var mansion = EditorSceneManager.OpenScene(Destination);
@@ -53,6 +54,24 @@ public static class MansionSceneBuilder
             // Discard all transient edits to the reference house, even if authoring failed.
             EditorSceneManager.OpenScene(previous);
         }
+    }
+
+    private static void SetEveningLight(Scene scene)
+    {
+        // Warm lamplight bounces from the ceiling. A cooler fill keeps the unlit
+        // sides of the furniture readable when the resident switches off a room.
+        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+        RenderSettings.ambientIntensity = 1f;
+        RenderSettings.ambientSkyColor = new Color(.72f, .67f, .58f);
+        RenderSettings.ambientEquatorColor = new Color(.52f, .51f, .50f);
+        RenderSettings.ambientGroundColor = new Color(.36f, .30f, .25f);
+
+        const string profilePath = "Assets/_Project/Scenes/04_MansionRaid/Mansion_Evening.asset";
+        var profile = AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.VolumeProfile>(profilePath);
+        if (profile == null) throw new InvalidOperationException("Missing mansion volume: " + profilePath);
+        var volume = scene.GetRootGameObjects().SelectMany(root =>
+            root.GetComponentsInChildren<UnityEngine.Rendering.Volume>(true)).Single(v => v.isGlobal);
+        volume.sharedProfile = profile;
     }
 
     private static void PrepareGarden(Transform garden)

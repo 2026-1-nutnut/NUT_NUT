@@ -14,6 +14,10 @@ public static class MansionArchitecture
     const string Timber = "01_Structure/SM_LPI_Struct_";
     const string Stairs = "03_Stairs/SM_LPI_Stair_";
     const string Doors = "02_Openings/SM_LPI_Open_";
+    const string MansionArt = "Assets/_Project/Scenes/04_MansionRaid/";
+    const string Decor = "14_Decor/SM_LPI_Decor_";
+    const string Lights = "13_Lighting/SM_LPI_Light_";
+    const string Textiles = "16_Textiles/SM_LPI_Text_";
     const string Parquet = "22_Flooring/SM_LPI_Floor_";
     static readonly Dictionary<string, GameObject> Prefabs = new();
     static readonly Dictionary<string, Material> Palette = new();
@@ -99,19 +103,8 @@ public static class MansionArchitecture
         Guard(gallery,StairFoot,StairHead,-9.85f,90);
         Guard(gallery,-11.95f,-9.85f,StairFoot,0);
 
-        var hall = Group(shell,"Great hall joinery");
-        for (int side = -1; side <= 1; side += 2)
-        {
-            float x = side * 3.76f;
-            foreach (float z in new[] {-4.3f, 1.35f, 4.55f})
-                Model(hall,Timber+"Column_03",new Vector3(x,Storey/2,z),new Vector3(.41f,Storey,.41f));
-            foreach (float z in new[] {-2.6f,.2f,2.55f})
-                Model(hall,"14_Decor/SM_LPI_Decor_Picture_04",new Vector3(side*3.89f,Storey+1.62f,z),
-                    new Vector3(.82f,1.08f,.07f),side<0?90:-90);
-        }
-        Model(hall,Timber+"Rose_03",new Vector3(0,2*Storey-.13f,.45f),new Vector3(1.65f,.20f,1.65f));
-        Model(hall,"13_Lighting/SM_LPI_Light_Chandelier_02",new Vector3(0,2*Storey-.98f,.45f),
-            new Vector3(1.63f,1.56f,1.4f));
+        var hall = Group(shell, "Great hall joinery");
+        DressGreatHall(hall);
         // In the double-height entrance a paired set of formal doors is a landmark visible from both floors.
         foreach(int side in new[]{-1,1})
             Model(hall,Doors+"DoorLeaf_10",new Vector3(side*.68f,1.27f,-5.79f),new Vector3(1.33f,2.54f,.16f),side<0?0:180);
@@ -121,6 +114,79 @@ public static class MansionArchitecture
         Box(ceilings,"Roof",new Vector3(0,2*Storey+.12f,0),new Vector3(24,.2f,12));
         for (int i=-2;i<=2;i++)
             Model(ceilings,Timber+"Beam_03",new Vector3(i*4.2f,2*Storey-.04f,0),new Vector3(12,.19f,.23f),90);
+    }
+
+    static void DressGreatHall(Transform hall)
+    {
+        var brass = MansionMaterial("Mansion_AntiqueBrass");
+        var art = Group(hall, "Collector's picture gallery");
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float x = side * 3.76f;
+            foreach (float z in new[] { -4.3f, 1.35f, 4.55f })
+            {
+                Model(hall, Timber + "Column_03", new Vector3(x, Storey / 2, z), new Vector3(.41f, Storey, .41f));
+                Model(hall, Timber + "Rail_02", new Vector3(x, 3.29f, z), new Vector3(.43f, .045f, .43f),
+                    bodyFinish: brass);
+            }
+
+            // The DOLLHOUSE wall plates and pictures face local -Z. Anchor the back of
+            // each casting against the wall and project the light into the hall.
+            float wallYaw = side * 90f;
+            Model(hall, Lights + "Sconce_01", new Vector3(side * 3.72f, 2.05f, .72f),
+                new Vector3(.40f, .39f, .38f), wallYaw, bodyFinish: brass);
+            Model(art, Textiles + "WallBanner_02", new Vector3(side * 3.86f, 5.28f, 2.1f),
+                new Vector3(.74f, 1.93f, .09f), wallYaw);
+            Model(art, Decor + (side < 0 ? "PictureSet_03" : "PictureSet_05"),
+                new Vector3(side * 3.86f, 5.45f, .32f), new Vector3(1.36f, 1.10f, .09f), wallYaw);
+
+            // The upper north window belongs to the central bay. Keep it exposed and
+            // use the two flanking panel bays for the large works seen from the stair.
+            Model(art, Timber + "Column_04", new Vector3(side * 1.27f, 5.40f, 5.78f),
+                new Vector3(.36f, 3.55f, .27f));
+            Model(art, Lights + "Sconce_09", new Vector3(side * 2.66f, 6.63f, 5.68f),
+                new Vector3(.76f, .31f, .44f), bodyFinish: brass);
+        }
+
+        Picture(art, "Mansion_Portrait", new Vector3(-3.85f, 1.96f, -.56f), -90, 1.49f);
+        Picture(art, "Mansion_Silver", new Vector3(3.85f, 2.02f, -.56f), 90, 1.48f);
+        Picture(art, "Mansion_Estate", new Vector3(-2.66f, 5.36f, 5.83f), 0, 1.95f);
+        Picture(art, "Mansion_Heron", new Vector3(2.66f, 5.36f, 5.83f), 0, 1.95f);
+
+        var canopy = Group(hall, "Two-tier candle chandelier");
+        canopy.localPosition = new Vector3(0, 0, -.70f);
+        Model(canopy, Timber + "Rose_03", new Vector3(0, 7.11f, 0), new Vector3(1.9f, .16f, 1.9f));
+        Model(canopy, Timber + "Rose_02", new Vector3(0, 7.055f, 0), new Vector3(1.21f, .12f, 1.21f),
+            bodyFinish: brass);
+        // The lower crown's canopy meets the terminal of the upper spindle. The two
+        // rotated tiers retain the asset's candle, crystal and emissive wick submeshes.
+        Model(canopy, Lights + "Chandelier_01", new Vector3(0, 6.41f, 0), new Vector3(1.55f, 1.24f, 1.62f), 23);
+        Model(canopy, Lights + "Chandelier_02", new Vector3(0, 4.89f, 0), new Vector3(2.95f, 1.85f, 2.57f));
+    }
+
+    static Material MansionMaterial(string name)
+    {
+        var material = AssetDatabase.LoadAssetAtPath<Material>(MansionArt + name + ".mat");
+        if (material == null) throw new InvalidOperationException("Missing mansion material: " + name);
+        return material;
+    }
+
+    static void Picture(Transform root, string painting, Vector3 center, float yaw, float width)
+    {
+        var frame = Group(root, painting.Substring("Mansion_".Length));
+        frame.localPosition = center;
+        frame.localRotation = Quaternion.Euler(0f, yaw, 0f);
+        const float frameDepth = .094f;
+        Model(frame, Decor + "Picture_06", Vector3.zero, new Vector3(width, width, frameDepth));
+
+        var canvas = Group(frame, "Oil on canvas");
+        canvas.localPosition = Vector3.back * (frameDepth * .5f + .003f);
+        canvas.localScale = new Vector3(width * .836f, width * .843f, 1f);
+        canvas.gameObject.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+        var renderer = canvas.gameObject.AddComponent<MeshRenderer>();
+        renderer.sharedMaterial = MansionMaterial(painting);
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        GameObjectUtility.SetStaticEditorFlags(canvas.gameObject, StaticEditorFlags.BatchingStatic);
     }
 
     static void Deck(Transform root,string name,float left,float right,float south,float north,float y,string asset)
@@ -222,6 +288,7 @@ public static class MansionArchitecture
         foreach(float fraction in new[]{.25f,.75f})
             Model(flight,asset,new Vector3(x,Storey*fraction,StairFoot+fraction*run),
                 new Vector3(width,Storey*.5f,run*.5f),yaw);
+        if (formal) LayGrandStairRunner(flight);
         // Use one smooth surface under the treads. The NPC and the squirrel can share the ramp
         // regardless of character radius, voxel size or animation step height.
         var ramp=Group(flight,"Stair Walk Surface");
@@ -250,6 +317,90 @@ public static class MansionArchitecture
             Model(rail,Timber+"Beam_01",Vector3.zero,new Vector3(length,.1f,.12f),90);
             Box(rail,"Handrail",Vector3.down*.38f,new Vector3(.08f,.79f,length));
         }
+    }
+
+    // The source carpet is six risers with brass keeper rods. Five drops cover the
+    // thirty treads. Shorten only the flat tails where successive pieces meet.
+    static void LayGrandStairRunner(Transform flight)
+    {
+        string key = Stairs + "Runner_01";
+        var original = Prefab(key).GetComponent<MeshFilter>().sharedMesh;
+        Quaternion rotation = Quaternion.Euler(0f, FlightYaw(key), 0f);
+        Bounds b = original.bounds;
+        using var reader = UnityEditor.MeshUtility.AcquireReadOnlyMeshData(original);
+        var data = reader[0];
+        using var vertices = new NativeArray<Vector3>(original.vertexCount, Allocator.Temp);
+        using var normals = new NativeArray<Vector3>(original.vertexCount, Allocator.Temp);
+        using var uvs = new NativeArray<Vector2>(original.vertexCount, Allocator.Temp);
+        using var indices = new NativeArray<int>(data.GetSubMesh(0).indexCount, Allocator.Temp);
+        data.GetVertices(vertices);
+        data.GetNormals(normals);
+        data.GetUVs(0, uvs);
+        data.GetIndices(indices, 0);
+
+        const int sections = 5;
+        var clothVertices = new Vector3[vertices.Length * sections];
+        var clothNormals = new Vector3[clothVertices.Length];
+        var clothUV = new Vector2[clothVertices.Length];
+        var clothIndices = new int[indices.Length * sections];
+        for (int section = 0; section < sections; section++)
+        {
+            int offset = section * vertices.Length;
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                Vector3 local = rotation * (vertices[i] - b.center);
+                // The original cloth is 2.024 m deep with 0.26 m treads and 0.18 m risers.
+                float u = ((local.z / b.size.z + .5f) * 2.024f - .446f) / .26f;
+                if (section > 0) u = Mathf.Max(u, -.56f);
+                if (section < sections - 1) u = Mathf.Min(u, 5.44f);
+                float v = (vertices[i].y - b.min.y) / b.size.y * (1.1305f / .18f);
+                float along = section * 6 + u;
+                float up = section * 6 + v;
+                int whole = Mathf.FloorToInt(up);
+                float y = Mathf.Lerp(CarpetTreadHeight(whole), CarpetTreadHeight(whole + 1), up - whole);
+                const float halfRun = (StairHead - StairFoot) * .5f;
+                int module = Mathf.Clamp(Mathf.FloorToInt(along / 15f), 0, 1);
+                // The nosings occupy 3.928 m of each source flight. Stand the cloth just
+                // proud of the nosing; the landing lip accounts for the extra .055 m of rise.
+                float z = StairFoot + halfRun * (module + (along - module * 15f) * .26f / 3.928f);
+                clothVertices[offset + i] = new Vector3(local.x / b.size.x * 1.46f, y + .006f, z - .008f);
+                Vector3 n = rotation * normals[i];
+                clothNormals[offset + i] = new Vector3(n.x * .794f / 1.46f, n.y * 1.53f, n.z * 1.23f).normalized;
+                clothUV[offset + i] = uvs[i];
+            }
+            for (int i = 0; i < indices.Length; i++)
+                clothIndices[section * indices.Length + i] = offset + indices[i];
+        }
+
+        const string path = MansionArt + "Mansion_StairCarpet.asset";
+        var carpet = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+        bool create = carpet == null;
+        if (create) carpet = new Mesh { name = "Oxblood wool runner and brass rods" };
+        else carpet.Clear();
+        carpet.vertices = clothVertices;
+        carpet.normals = clothNormals;
+        carpet.uv = clothUV;
+        carpet.triangles = clothIndices;
+        carpet.RecalculateBounds();
+        if (create) AssetDatabase.CreateAsset(carpet, path);
+        else
+        {
+            EditorUtility.SetDirty(carpet);
+            AssetDatabase.SaveAssetIfDirty(carpet);
+        }
+
+        var runner = Group(flight, "Oxblood runner");
+        runner.gameObject.AddComponent<MeshFilter>().sharedMesh = carpet;
+        runner.gameObject.AddComponent<MeshRenderer>().sharedMaterial =
+            AssetDatabase.LoadAssetAtPath<Material>("Assets/LowPolyInteriors/Materials/M_LPI_Main.mat");
+        GameObjectUtility.SetStaticEditorFlags(runner.gameObject, StaticEditorFlags.BatchingStatic);
+    }
+
+    static float CarpetTreadHeight(int tread)
+    {
+        if (tread <= 0) return 0f;
+        int module = Mathf.Min((tread - 1) / 15, 1);
+        return Storey * .5f * (module + (tread - module * 15) * .18f / 2.755f);
     }
 
     // Mesh orientation includes the FBX axis conversion. Read via MeshUtility in the editor
@@ -288,7 +439,7 @@ public static class MansionArchitecture
 
     // These architectural modules are single shared meshes. Referencing the vendor's original
     // mesh and materials avoids hundreds of mesh colliders; gameplay uses the clean shell above.
-    static void Model(Transform root,string asset,Vector3 center,Vector3 size,float yaw=0,bool isStatic=true)
+    static void Model(Transform root,string asset,Vector3 center,Vector3 size,float yaw=0,bool isStatic=true,Material bodyFinish=null)
     {
         var prefab=Prefab(asset);
         Mesh mesh=prefab.GetComponent<MeshFilter>().sharedMesh;
@@ -305,6 +456,16 @@ public static class MansionArchitecture
             // DOLLHOUSE FBXs embed separate copies of the same palette (one per model).
             // Preserve submesh order while letting all the masonry, joinery and glass batch.
             string matName=slots[i].name;
+            if (matName == "M_LPI_Emissive" && asset.StartsWith(Lights, StringComparison.Ordinal))
+            {
+                slots[i] = MansionMaterial("Mansion_CandleFlame");
+                continue;
+            }
+            if (bodyFinish != null && matName == "M_LPI_Main")
+            {
+                slots[i] = bodyFinish;
+                continue;
+            }
             if(!Palette.TryGetValue(matName,out var mat))
             {
                 mat=AssetDatabase.LoadAssetAtPath<Material>("Assets/LowPolyInteriors/Materials/"+matName+".mat");
