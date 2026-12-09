@@ -23,6 +23,7 @@ public sealed class RaidExtraction : MonoBehaviour
     private GUIStyle promptStyle;
 
     internal bool HasFrontDoor => frontDoor != null;
+    internal bool FrontDoorPassable => frontDoor == null || frontDoor.IsOpened;
     internal Vector3 Outward => transform.forward;
     private bool CanUseExitPoint => isActiveAndEnabled && !HasFrontDoor && !transitionRequested && player != null &&
         (player.position - transform.position).sqrMagnitude <= radius * radius &&

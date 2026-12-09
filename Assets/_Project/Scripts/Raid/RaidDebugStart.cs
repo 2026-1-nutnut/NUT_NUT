@@ -45,6 +45,7 @@ internal static class RaidDebugStart
 
     private static void PrepareScene(Scene scene, LoadSceneMode mode)
     {
+        if (NutNut.Multiplayer.MultiplayerRoomServices.ActiveRound.HasValue) return;
         if (mode != LoadSceneMode.Single ||
             scene.name is not (GameManager.DefaultSettlementSceneName or GameManager.DefaultRaidSceneName))
             return;

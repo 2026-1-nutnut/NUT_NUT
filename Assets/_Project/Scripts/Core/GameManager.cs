@@ -1,4 +1,5 @@
 using System;
+using NutNut.Multiplayer;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -73,9 +74,32 @@ public class GameManager : MonoBehaviour
         Instance = this;
     }
 
-    private void OnEnable() => SceneManager.sceneLoaded += OnSceneLoaded;
+    private void OnEnable()
+    {
+        SceneManager.sceneLoaded += OnSceneLoaded;
+        if (!isDuplicate) MultiplayerRoomServices.RequestScene = RequestMultiplayerScene;
+    }
 
-    private void OnDisable() => SceneManager.sceneLoaded -= OnSceneLoaded;
+    private void OnDisable()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        if (MultiplayerRoomServices.RequestScene == RequestMultiplayerScene)
+            MultiplayerRoomServices.RequestScene = null;
+    }
+
+    private bool RequestMultiplayerScene(string destination)
+    {
+        if (Instance != this || !isActiveAndEnabled || OnSceneTransitionRequested == null) return false;
+        if (destination != BootstrapSceneName)
+        {
+            var selection = MultiplayerRoomServices.ActiveRound;
+            if (!selection.HasValue || !MultiplayerMapCatalog.TryResolve(MultiplayerMapCatalog.Load(),
+                    selection.Value.MapId, selection.Value.ContentVersion, out var map)
+                || destination != map.ScenePath) return false;
+        }
+        RequestSceneTransition(destination);
+        return true;
+    }
 
     private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {

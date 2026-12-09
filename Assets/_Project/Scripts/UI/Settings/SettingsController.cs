@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using NutNut.Multiplayer;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -169,6 +170,7 @@ public sealed class SettingsController : MonoBehaviour
 
     private bool HasOtherUiOpen()
     {
+        if (MultiplayerRoomScreen.IsVisible) return true;
         if (TownInputLock.IsLocked || DebugPanel_TEMP.BlocksEscape) return true;
         foreach (var inventory in inventories)
             if (inventory != null && inventory.isActiveAndEnabled && inventory.IsVisible) return true;
@@ -209,7 +211,8 @@ public sealed class SettingsController : MonoBehaviour
             Close();
             throw;
         }
-        Time.timeScale = 0f;
+        if (!MultiplayerRoomServices.ActiveRound.HasValue)
+            Time.timeScale = 0f;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
 
@@ -251,9 +254,18 @@ public sealed class SettingsController : MonoBehaviour
         previousSelection = null;
     }
 
-    private void ReturnToTitle()
+    private async void ReturnToTitle()
     {
         if (!isOpen || TitleScreenFade.IsActive) return;
+
+        if (MultiplayerRoomServices.ActiveRound.HasValue)
+        {
+            var room = MultiplayerRoomServices.PendingRoom;
+            if (room == null || !room.IsOpen || room.IsBusy) return;
+            try { await room.LeaveAsync(); }
+            catch (System.Exception error) { RefreshView(error.GetBaseException().Message); }
+            return;
+        }
 
         var game = GameManager.Instance;
         if (game == null || !game.CanReturnToTitle) return;
@@ -382,7 +394,9 @@ public sealed class SettingsController : MonoBehaviour
         view.RefreshKeyBindings(draftBindings, capturingKey);
 
         var game = GameManager.Instance;
-        view.RefreshExit(game != null && game.CanReturnToTitle);
+        view.RefreshExit(MultiplayerRoomServices.ActiveRound.HasValue
+            ? MultiplayerRoomServices.PendingRoom?.IsOpen == true
+            : game != null && game.CanReturnToTitle);
 
         bool canApply = !draft.Equals(GameSettings.CurrentValues) || !draftBindings.HasSameKeys(KeyboardBindings.Current);
         bool canSave = canApply || HasUnsavedChanges;
