@@ -28,7 +28,7 @@
                 <ui:VisualElement class="day-row"><ui:Button name="previous" text="−" tooltip="이전 날짜" /><ui:Label name="day" /><ui:Button name="next" text="+" tooltip="다음 날짜" /></ui:VisualElement>
                 <ui:Label name="trend" />
             </ui:VisualElement>
-            <ui:VisualElement name="speech"><ui:Label name="line" /><ui:Label class="speaker" text="비버" /></ui:VisualElement>
+            <ui:VisualElement name="speech"><ui:Label class="speaker" text="비버" /><ui:Label name="line" /></ui:VisualElement>
             <ui:Label name="toast" picking-mode="Ignore" />
         </ui:VisualElement>
     </ui:VisualElement>

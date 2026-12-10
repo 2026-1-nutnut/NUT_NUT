@@ -195,7 +195,7 @@ public class NightStorageTheft : MonoBehaviour
 
             string items = NameList(lastStolen);
             string text = discoveryLine.Replace("{items}", items).Replace("{이/가}", SubjectParticle(items));
-            yield return discoveryBox.Say(speaker, text);
+            yield return discoveryBox.Think(speaker, text);
             discoveryBox.HideAll();
         }
 

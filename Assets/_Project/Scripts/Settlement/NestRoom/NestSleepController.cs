@@ -304,7 +304,7 @@ public class NestSleepController : MonoBehaviour
             }
 
             string text = line.Replace("{items}", items).Replace("{이/가}", particle);
-            yield return wakeBox.Say(wakeSpeaker, text);
+            yield return wakeBox.Think(wakeSpeaker, text);
         }
 
         wakeBox.HideAll();
