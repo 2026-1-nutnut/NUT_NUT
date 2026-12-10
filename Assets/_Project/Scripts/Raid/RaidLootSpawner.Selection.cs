@@ -152,6 +152,98 @@ public sealed partial class RaidLootSpawner
         return PlanLoot(random, candidates, placed, starterAcorns);
     }
 
+    private static bool ReserveQuestLoot(System.Random random, List<LootCandidate> candidates, List<LootCandidate> placed)
+    {
+        if (!RaidQuest_TEMP.HasPending) return true;
+        int remainingRaids = Mathf.Max(1, 3 - RaidQuest_TEMP.Attempts);
+        var reserved = new List<LootCandidate>();
+        bool PlacePattern(RaidQuest_TEMP.QuestProgress state, string pattern, int required)
+        {
+            if (pattern == null) return true;
+            int already = 0;
+            foreach (var pair in state.Collected)
+                if (RaidQuest_TEMP.Matches(pattern, pair.Key)) already += pair.Value;
+            int quota = Mathf.CeilToInt(Mathf.Max(0, required - already) / (float)remainingRaids);
+            foreach (var item in reserved)
+                if (RaidQuest_TEMP.Matches(pattern, item.Model.Item.id)) quota--;
+            var options = candidates.FindAll(c => RaidQuest_TEMP.Matches(pattern, c.Model.Item.id));
+            for (int i = 0; i < quota; i++)
+                if (!TryPlaceCountedItem(random, options, reserved, true)) return false;
+            return true;
+        }
+        foreach (var state in RaidQuest_TEMP.Active)
+        {
+            if (state.Completed || state.Expired) continue;
+            var quest = state.Quest;
+            if (!PlacePattern(state, quest.Item, quest.Count) || !PlacePattern(state, quest.Item2, quest.Count2)) return false;
+            if (quest.Hide && !reserved.Exists(c => c.Model.Item is RaidUtilityItemData
+                { kind: RaidUtilityItemData.UtilityKind.HideBox }))
+            {
+                var hidingBoxes = candidates.FindAll(c => c.Model.Item is RaidUtilityItemData
+                    { kind: RaidUtilityItemData.UtilityKind.HideBox });
+                if (!TryPlaceCountedItem(random, hidingBoxes, reserved, false, preferFloor: true)) return false;
+            }
+        }
+
+        foreach (var state in RaidQuest_TEMP.Active)
+        {
+            if (state.Completed || state.Expired) continue;
+            var quest = state.Quest;
+            int neededTypes = Mathf.Max(0, quest.Types - state.Collected.Count);
+            int typeQuota = Mathf.CeilToInt(neededTypes / (float)remainingRaids);
+            var fresh = new Dictionary<string, List<LootCandidate>>();
+            foreach (var candidate in candidates)
+            {
+                var item = candidate.Model.Item;
+                if (item == null || string.IsNullOrEmpty(item.id) || item is RaidUtilityItemData ||
+                    state.Collected.ContainsKey(item.id)) continue;
+                if (!fresh.TryGetValue(item.id, out var options)) fresh[item.id] = options = new List<LootCandidate>();
+                options.Add(candidate);
+            }
+            var reservedTypes = new HashSet<string>();
+            foreach (var item in reserved)
+                if (item.Model.Item is not RaidUtilityItemData && !state.Collected.ContainsKey(item.Model.Item.id))
+                    reservedTypes.Add(item.Model.Item.id);
+            foreach (string id in reservedTypes) fresh.Remove(id);
+            var choices = new List<List<LootCandidate>>(fresh.Values);
+            while (reservedTypes.Count < typeQuota)
+            {
+                if (!TryPlaceRandomType(random, choices, reserved, true)) return false;
+                reservedTypes.Add(reserved[reserved.Count - 1].Model.Item.id);
+            }
+            int totalQuota = Mathf.CeilToInt(Mathf.Max(0, quest.Total - state.CollectedTotal) / (float)remainingRaids);
+            int count = 0;
+            foreach (var item in reserved) if (item.Model.Item is not RaidUtilityItemData) count++;
+            var allTypes = new Dictionary<string, List<LootCandidate>>();
+            foreach (var candidate in candidates)
+            {
+                var item = candidate.Model.Item;
+                if (item == null || string.IsNullOrEmpty(item.id) || item is RaidUtilityItemData) continue;
+                if (!allTypes.TryGetValue(item.id, out var options)) allTypes[item.id] = options = new List<LootCandidate>();
+                options.Add(candidate);
+            }
+            while (count < totalQuota)
+            {
+                if (choices.Count == 0) choices.AddRange(allTypes.Values);
+                if (!TryPlaceRandomType(random, choices, reserved, false)) return false;
+                count++;
+            }
+        }
+
+        // Reserve quest items first, retaining only normal placements that do not obstruct them.
+        var original = new List<LootCandidate>(placed);
+        placed.Clear();
+        placed.AddRange(reserved);
+        foreach (var candidate in original)
+        {
+            bool overlap = false;
+            foreach (var required in placed)
+                if (LootOverlaps(candidate, required)) { overlap = true; break; }
+            if (!overlap) placed.Add(candidate);
+        }
+        return true;
+    }
+
     private bool PlanHouseRaidLoot(System.Random random, List<LootCandidate> candidates, List<LootCandidate> placed)
     {
         var acorns = new List<LootCandidate>();
