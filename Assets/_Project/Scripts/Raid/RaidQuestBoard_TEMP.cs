@@ -89,6 +89,15 @@ internal sealed class RaidQuestBoard_TEMP : MonoBehaviour
         if (signpost == null) { Debug.LogWarning("[RaidQuest] 마을 이정표를 찾지 못해 게시판을 만들 수 없습니다."); return; }
         board = new GameObject("QuestBoard_TEMP");
         board.transform.position = signpost.transform.position + new Vector3(2.2f, 0f, 0f);
+        // 이정표 상호작용 지점은 땅보다 높을 수 있어 게시판이 떠 보인다. 바로 위에서 아래로 쏴서 땅에 세운다.
+        var groundRay = new Ray(board.transform.position + Vector3.up * 4f, Vector3.down);
+        float nearest = float.PositiveInfinity;
+        foreach (var hit in Physics.RaycastAll(groundRay, 14f, ~0, QueryTriggerInteraction.Ignore))
+        {
+            if (hit.collider.GetComponentInParent<TownPlayerTemp>() != null || hit.distance >= nearest) continue;
+            nearest = hit.distance;
+            board.transform.position = hit.point;
+        }
         var interact = board.AddComponent<TownInteractable>();
         boardPoint = interact;
         interact.enabled = !TownTutorialDay1.InProgress;

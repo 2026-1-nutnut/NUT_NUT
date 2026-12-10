@@ -3,8 +3,9 @@ using UnityEngine;
 
 // 마을 다람쥐(TownPlayer_TEMP)에 붙인다. CosmeticLoadout을 보고 안경·모자를 다람쥐 머리에 붙인다.
 // 붙일 자리(기준점)는 처음 한 번 다람쥐 메시에서 머리 부위 정점(Head·얼굴 뼈대에 주로 묶인 정점)을 재서 정한다.
-//   안경 기준점: 머리 높이의 eyeHeight 지점에서 얼굴 앞면 가운데. 1 = 그 높이의 얼굴 폭.
-//   모자 기준점: 머리 꼭대기 가운데. 1 = 머리 윗부분 폭.
+//   안경 기준점: 머리 높이의 eyeHeight 지점(눈 높이)에서 얼굴 앞면 가운데(주둥이 끝).
+//   모자 기준점: 머리 꼭대기 가운데(귀는 빼고 잰다).
+//   크기 단위(1)는 둘 다 머리 전체 폭이다(로우폴리라 높이별 폭은 들쭉날쭉해서 쓰지 않는다).
 // 기준점은 Head 뼈대 자식으로 붙어 애니메이션을 따라간다. 정점을 읽으려면 Squirrel.fbx의 Read/Write가 켜져 있어야 한다.
 // 위치가 어긋나 보이면 Play 중에 아래 '보정' 값을 바꾸고 Re-measure(컴포넌트 메뉴)로 다시 붙여 본다.
 public class CosmeticWearer : MonoBehaviour
@@ -19,7 +20,7 @@ public class CosmeticWearer : MonoBehaviour
 
     [Header("측정")]
     [Tooltip("안경 높이: 머리 부위 아래(0)~위(1) 중 비율.")]
-    [SerializeField, Range(0f, 1f)] private float eyeHeight = 0.38f;
+    [SerializeField, Range(0f, 1f)] private float eyeHeight = 0.5f;
     [Tooltip("얼굴 폭·앞면을 잴 때 쓰는 높이 띠의 절반(머리 높이 비율).")]
     [SerializeField, Range(0.01f, 0.3f)] private float eyeBand = 0.08f;
 
@@ -433,9 +434,9 @@ public class CosmeticWearer : MonoBehaviour
 
         Vector3 glassesPoint = origin + right * centerR + up * eyeU + forward * faceFront;
         Vector3 hatPoint = origin + right * centerR + up * topU + forward * topF;
-        glassesAnchor = CreateAnchor("Cosmetic_GlassesAnchor", glassesPoint, forward, up, faceHalf * 2f);
-        hatAnchor = CreateAnchor("Cosmetic_HatAnchor", hatPoint, forward, up, topHalf * 2f);
-        Debug.Log($"[Cosmetic] 머리 측정: 정점 {points.Count}, 얼굴 폭 {faceHalf * 2f:0.###}, 머리 윗폭 {topHalf * 2f:0.###}", this);
+        glassesAnchor = CreateAnchor("Cosmetic_GlassesAnchor", glassesPoint, forward, up, width);
+        hatAnchor = CreateAnchor("Cosmetic_HatAnchor", hatPoint, forward, up, width);
+        Debug.Log($"[Cosmetic] 머리 측정: 정점 {points.Count}, 머리 폭 {width:0.###}, 눈 높이 띠 얼굴 폭 {faceHalf * 2f:0.###}, 머리 윗폭 {topHalf * 2f:0.###}", this);
     }
 
     // 월드 기준으로 놓은 뒤 Head 뼈대 자식으로 붙인다. 1 = width가 되게 크기를 맞춘다.

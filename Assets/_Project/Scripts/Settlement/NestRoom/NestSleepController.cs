@@ -99,7 +99,7 @@ public class NestSleepController : MonoBehaviour
 
     private IEnumerator BedThought()
     {
-        if (EnsureThoughtBox()) yield return wakeBox.Think(wakeSpeaker, notSleepyMessage);
+        if (EnsureThoughtBox()) yield return wakeBox.Monologue(wakeSpeaker, notSleepyMessage);
         if (wakeBox != null) wakeBox.HideAll();
         thoughtClosedFrame = Time.frameCount;
         state = State.Idle;

@@ -106,19 +106,8 @@ public class RenovationView_TEMP : MonoBehaviour, IRenovationView
             image.raycastTarget = false;
         }
         if (guideDescription != null) guideDescription.color = GamePanelStyle.Cream;
-        if (dialogueBubble != null && dialogueText != null)
-        {
-            DialoguePanel.Paint(dialogueBubble.GetComponent<Image>(), new Color32(57, 41, 35, 255));
-            var speaker = DialoguePanel.Header(dialogueBubble.transform);
-            speaker.text = "다람쥐의 혼잣말";
-            speaker.color = GamePanelStyle.Tan;
-            dialogueText.font = DialoguePanel.ReadingFont;
-            dialogueText.fontSize = 28;
-            dialogueText.color = GamePanelStyle.Cream;
-            dialogueText.alignment = TextAnchor.MiddleLeft;
-            dialogueText.lineSpacing = 1.25f;
-            DialoguePanel.Inset(dialogueText.rectTransform, 28f, 52f, 28f, 16f);
-        }
+        if (dialogueBubble != null) style.Paint(dialogueBubble.GetComponent<Image>(), GamePanelStyle.Cream);
+        if (dialogueText != null) dialogueText.color = GamePanelStyle.Ink;
         if (acornText != null) acornText.color = GamePanelStyle.Cream;
         if (closeButton != null)
         {

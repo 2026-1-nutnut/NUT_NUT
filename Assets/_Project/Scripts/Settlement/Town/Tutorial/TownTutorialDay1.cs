@@ -56,7 +56,7 @@ public class TownTutorialDay1 : MonoBehaviour
     [SerializeField, Min(0f)] private float markBobAmplitude = 0.12f;
     [SerializeField, Min(0f)] private float markBobSpeed = 2.4f;
     [Tooltip("느낌표 높이를 청설모 키의 몇 배로 할지(0.5 = 절반). 청설모 키는 모델 렌더러 크기로 잰다.")]
-    [SerializeField, Range(0.1f, 1.5f)] private float markSizeRatio = 0.5f;
+    [SerializeField, Range(0.1f, 1.5f)] private float markSizeRatio = 0.6f;
     [SerializeField] private Color markColor = new Color32(255, 221, 0, 255);
     [Tooltip("켜면 비버와 대화하기 전, 처음부터 느낌표를 띄운다.")]
     [SerializeField] private bool showMarkFromStart = true;

@@ -169,21 +169,16 @@ public class WardrobeController : MonoBehaviour
 
     private void SnapToGround()
     {
-        Vector3 origin = transform.position + Vector3.up * 30f;
-        RaycastHit[] hits = Physics.RaycastAll(origin, Vector3.down, 80f, ~0, QueryTriggerInteraction.Ignore);
+        // 배치한 높이 바로 위에서 쏜다. 높이 쏘면 큰나무 잎·지붕 충돌체에 먼저 맞아 그 위에 올라간다
+        // (마을 지형 충돌체는 꺼져 있고 땅은 따로 만든 메시 충돌체다).
+        Vector3 origin = transform.position + Vector3.up * 4f;
+        RaycastHit[] hits = Physics.RaycastAll(origin, Vector3.down, 14f, ~0, QueryTriggerInteraction.Ignore);
         RaycastHit? best = null;
         foreach (RaycastHit hit in hits)
         {
             if (hit.collider.transform.IsChildOf(transform))
             {
                 continue;
-            }
-
-            // 지형이 있으면 지형을 쓴다(나무 위 같은 다른 충돌체에 올라서지 않게).
-            if (hit.collider is TerrainCollider)
-            {
-                best = hit;
-                break;
             }
 
             if (best == null || hit.distance < best.Value.distance)

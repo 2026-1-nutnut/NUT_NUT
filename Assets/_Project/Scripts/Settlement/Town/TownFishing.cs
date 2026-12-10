@@ -143,8 +143,8 @@ public sealed class TownFishing : MonoBehaviour
         if (!SettingsController.IsOpen) school.Patrol(Time.deltaTime);
         if (phase == Phase.Shore)
         {
-            // 첫날 튜토리얼 동안에는 낚시 지점을 띄우지 않는다.
-            if (TownTutorialDay1.InProgress)
+            // 첫날 튜토리얼 동안, 그리고 햄스터와 이야기해 해금하기 전에는 낚시 지점을 띄우지 않는다.
+            if (TownTutorialDay1.InProgress || !TownUnlocks.FishingAndTrees)
             {
                 if (station.gameObject.activeSelf) station.gameObject.SetActive(false);
                 shoreChecked = false;

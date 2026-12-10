@@ -53,6 +53,16 @@ public sealed class TownTreeGrove : MonoBehaviour
     [SerializeField] private TownFallingLeaves leaves;
     [SerializeField] private Transform acornModel;
     [SerializeField] private ItemData acornItem;
+    [Header("흔들기 범위")]
+    [Tooltip("나무 모양 상자의 수평 크기 배율(작을수록 줄기 가까이 가야 흔들 수 있다).")]
+    [SerializeField, Range(0.2f, 1f)] private float reachFootprintScale = 0.6f;
+    [Tooltip("그 상자 가장자리에서 닿는 거리(m).")]
+    [SerializeField, Min(0.1f)] private float reachRadius = 0.8f;
+    [Header("소리")]
+    [Tooltip("도토리가 땅에 떨어졌을 때 소리(sfx_acornMagic).")]
+    [SerializeField] private AudioClip acornLandSound;
+    [SerializeField, Range(0f, 1f)] private float acornLandVolume = 0.8f;
+    private AudioSource sfx;
 
     private readonly List<TownInteractable> trees = new List<TownInteractable>();
     private Transform shakingTree;
@@ -72,7 +82,9 @@ public sealed class TownTreeGrove : MonoBehaviour
             Bounds bounds = tree.GetComponentInChildren<MeshRenderer>().bounds;
             foreach (var collider in tree.GetComponentsInChildren<Collider>())
                 if (collider.enabled && !collider.isTrigger) bounds.Encapsulate(collider.bounds);
+            bounds.extents = new Vector3(bounds.extents.x * reachFootprintScale, bounds.extents.y, bounds.extents.z * reachFootprintScale);
             point.SetFootprint(bounds);
+            point.SetPickupReach(reachRadius, 0f);
             trees.Add(point);
         }
     }
@@ -81,10 +93,18 @@ public sealed class TownTreeGrove : MonoBehaviour
     {
         foreach (var tree in trees)
         {
-            tree.enabled = true;
+            // 햄스터와 이야기해 해금하기 전에는 나무 흔들기 지점을 띄우지 않는다(TownUnlocks).
+            tree.enabled = TownUnlocks.FishingAndTrees;
             tree.OnInteracted += Shake;
         }
+        TownUnlocks.Changed += HandleUnlocked;
         if (game != null) BindDay();
+    }
+
+    private void HandleUnlocked()
+    {
+        foreach (var tree in trees)
+            if (tree != null) tree.enabled = TownUnlocks.FishingAndTrees;
     }
 
     private void Start()
@@ -215,8 +235,28 @@ public sealed class TownTreeGrove : MonoBehaviour
         {
             MakeCollectible(fallingAcorn, landing);
             fallingAcorn = null;
+            PlayAcornLand();
         }
         FinishShake();
+    }
+
+    private void PlayAcornLand()
+    {
+        if (acornLandSound == null) return;
+        if (sfx == null)
+        {
+            sfx = gameObject.AddComponent<AudioSource>();
+            sfx.playOnAwake = false;
+            sfx.spatialBlend = 0f;
+            var group = RaidAudio.SfxGroup;
+            if (group != null)
+            {
+                // 설정의 효과음 볼륨을 따른다(마스터 볼륨은 믹서가 적용).
+                sfx.outputAudioMixerGroup = group;
+                sfx.ignoreListenerVolume = true;
+            }
+        }
+        sfx.PlayOneShot(acornLandSound, acornLandVolume);
     }
 
     private void FinishShake()
@@ -229,6 +269,7 @@ public sealed class TownTreeGrove : MonoBehaviour
 
     private void OnDisable()
     {
+        TownUnlocks.Changed -= HandleUnlocked;
         if (game != null) game.OnDayChanged -= OnDayChanged;
         ClearModels();
         foreach (var tree in trees)
