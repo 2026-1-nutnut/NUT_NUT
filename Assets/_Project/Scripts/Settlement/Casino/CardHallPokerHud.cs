@@ -13,7 +13,7 @@ public sealed partial class TownCardHall
 
     private void HandlePokerInput()
     {
-        if(pokerHelp)return;
+        if(pokerHelp || Mouse.current?.rightButton.isPressed==true)return;
         if(hand==null || hand.Done)
         {
             if(Keyboard.current?.enterKey.wasPressedThisFrame==true){Deal();}
@@ -67,9 +67,15 @@ public sealed partial class TownCardHall
 
     private void DrawPoker()
     {
-        if(TabButton(20,16,64,"손패",peek))peek=!peek;
-        if(TabButton(90,16,64,"조작",pokerHelp))pokerHelp=!pokerHelp;
-        if(TabButton(160,16,78,"자리 뜨기")){CloseTable();return;}
+        if(peek)
+        {
+            if(!string.IsNullOrEmpty(playerRank))
+                ShadowText(16,uiHeight-89,uiWidth-32,30,playerRank,19,Gold,TextAnchor.MiddleCenter);
+            ShadowText(16,uiHeight-54,uiWidth-32,34,"우클릭을 놓으면 테이블로 돌아갑니다",17,Paper,TextAnchor.MiddleCenter);
+            return;
+        }
+        if(TabButton(20,16,64,"조작",pokerHelp))pokerHelp=!pokerHelp;
+        if(TabButton(90,16,86,"자리 뜨기")){CloseTable();return;}
         ShadowText(uiWidth-294,15,270,26,"도토리 카드클럽  /  노리밋",17,Paper,TextAnchor.MiddleRight);
         ShadowText(uiWidth-294,41,270,22,"블라인드   1 / 2",14,Gold,TextAnchor.MiddleRight);
         for(int i=0;i<3;i++)
@@ -92,15 +98,8 @@ public sealed partial class TownCardHall
         {
             float boardY=baseY-82;
             for(int i=0;i<hand.Board.Count;i++)Card(left+i*38,boardY,hand.Board[i]);
-            float holeY=baseY-156;
-            for(int i=0;i<2;i++)
-            {
-                var old=GUI.matrix;
-                GUIUtility.RotateAroundPivot(i==0?-10:6,new Vector2(left+27+i*37,holeY+54));
-                Card(left+6+i*39,holeY,hand.Hole[0][i]);
-                GUI.matrix=old;
-            }
-            ShadowText(left+100,holeY+6,150,40,playerRank,15,Gold);
+            if(!hand.Folded[0])
+                ShadowText(left,boardY-36,360,30,"우클릭 누르기  ·  손패 확대    "+playerRank,16,Paper);
         }
         if(hand==null || hand.Done)
         {

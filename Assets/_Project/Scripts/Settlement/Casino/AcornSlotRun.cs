@@ -21,10 +21,10 @@ internal sealed class AcornSlotRun
     internal readonly List<int[]> Lines=new();
     internal readonly bool[] Owned=new bool[3];
     internal long Progress {get;private set;}
-    internal bool FreeChoice {get;private set;}
+    internal const int SpinsPerRound=5;
     internal int Deadline {get;private set;}=1;
     internal int Round {get;private set;}=1;
-    internal int Spins {get;private set;}
+    internal int Spins {get;private set;}=SpinsPerRound;
     internal long Payout {get;private set;}
     internal int Goal=>36+(Deadline-1)*24;
     internal bool BetweenRounds {get;private set;}
@@ -35,13 +35,6 @@ internal sealed class AcornSlotRun
 
     internal static int Symbol(int col,int stop)=>Strips[col,(stop%StripLength+StripLength)%StripLength];
     internal int At(int x,int y)=>Symbol(x,Stops[x]+y-1);
-
-    internal void StartRound(bool longRound)
-    {
-        if(Failed || Spins!=0 || BetweenRounds)return;
-        Spins=longRound?7:3;FreeChoice=!longRound;
-        Charged=Owned[2];Armed=false;Lines.Clear();Payout=0;
-    }
 
     internal void Arm()
     {
@@ -86,7 +79,7 @@ internal sealed class AcornSlotRun
     internal void Equip(int charm)
     {
         if(!BetweenRounds || charm<0 || charm>=Owned.Length || Owned[charm])return;
-        Owned[charm]=true;FreeChoice=false;
+        Owned[charm]=true;
     }
 
     internal void Advance()
@@ -98,6 +91,11 @@ internal sealed class AcornSlotRun
             Progress=0;Deadline++;Round=1;
         }
         else Round++;
+        Spins=SpinsPerRound;
+        Charged=Owned[2];
+        Armed=false;
+        Lines.Clear();
+        Payout=0;
         BetweenRounds=false;
     }
 }

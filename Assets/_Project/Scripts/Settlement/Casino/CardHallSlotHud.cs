@@ -13,11 +13,6 @@ public sealed partial class TownCardHall
         {
             if(kb.nKey.wasPressedThisFrame){slot.Advance();UpdateMeter();}
         }
-        else if(slot.Spins==0)
-        {
-            if(kb.digit1Key.wasPressedThisFrame)BeginRound(true);
-            else if(kb.digit2Key.wasPressedThisFrame)BeginRound(false);
-        }
         else if(kb.spaceKey.wasPressedThisFrame)PullLever();
     }
 
@@ -44,17 +39,8 @@ public sealed partial class TownCardHall
             return;
         }
         if(!spinning && slot.BetweenRounds){DrawSettlementCounter();return;}
-        if(!spinning && slot.Spins==0)
-        {
-            Panel(new Rect(uiWidth*.5f-273,bottom-104,546,104),GlassInk);
-            Text(uiWidth*.5f-259,bottom-101,518,29,"이번 라운드의 회전 수 선택",18,Gold,TextAnchor.MiddleCenter);
-            Text(uiWidth*.5f-259,bottom-74,518,23,"회전할 때마다 입력한 도토리를 베팅합니다.",13,Paper,TextAnchor.MiddleCenter);
-            if(TabButton(uiWidth*.5f-246,bottom-42,235,"[1]  7회 회전",true))BeginRound(true);
-            if(TabButton(uiWidth*.5f+10,bottom-42,235,"[2]  3회 회전   /   무료 부적 선택"))BeginRound(false);
-            return;
-        }
         Panel(new Rect(20,bottom-60,235,61),GlassInk);
-        Text(31,bottom-58,210,26,spinning?"릴 회전 중":"남은 회전   "+slot.Spins,18,Gold);
+        Text(31,bottom-58,210,26,spinning?"릴 회전 중":$"남은 회전   {slot.Spins} / {AcornSlotRun.SpinsPerRound}",18,Gold);
         Text(31,bottom-33,216,28,spinning?"왼쪽부터 멈춥니다":slot.Payout==0?"같은 기호 3개부터 당첨":slot.Lines.Count+" 패턴   ·   +"+slotAward+"도토리",14,Paper);
         if(spinning)return;
         StakeControl(uiWidth*.5f-156,bottom-36,ref slotStake);
@@ -70,25 +56,20 @@ public sealed partial class TownCardHall
         }
     }
 
-    private void BeginRound(bool longRound)
-    {
-        slot.StartRound(longRound);drums.ShowLines(slot,0);UpdateMeter();Cue(betSound,.6f);
-    }
-
     private void DrawSettlementCounter()
     {
         float x=uiWidth*.5f-346,y=uiHeight-165;
         Panel(new Rect(x,y,692,151),GlassInk);
         Text(x+14,y+3,658,29,$"정산   ·   누적 당첨 {slot.Progress}/{slot.Goal}   ·   지갑 {Balance} 도토리",17,Gold);
-        Text(x+14,y+37,480,28,slot.FreeChoice?"이번 정산에서 부적 하나를 무료로 고를 수 있습니다.":"부적 하나당 8 도토리",15,Paper);
+        Text(x+14,y+37,480,28,"부적 하나당 8 도토리",15,Paper);
         string advance=slot.Round==3?"기한 결산":"다음 라운드";
         if(TabButton(x+515,y+37,161,advance+" [N]",true)){slot.Advance();UpdateMeter();return;}
         for(int i=0;i<3;i++)
         {
             float col=x+14+221*i;
-            if(TabButton(col,y+81,214,AcornSlotRun.Charms[i]+(slot.Owned[i]?"   장착":slot.FreeChoice?"   무료":"   8 도토리"),slot.Owned[i]))
+            if(TabButton(col,y+81,214,AcornSlotRun.Charms[i]+(slot.Owned[i]?"   장착":"   8 도토리"),slot.Owned[i]))
             {
-                if(!slot.Owned[i] && (slot.FreeChoice || InventoryProvider.Current?.SpendAcorns(AcornSlotRun.CharmPrice)==true))
+                if(!slot.Owned[i] && InventoryProvider.Current?.SpendAcorns(AcornSlotRun.CharmPrice)==true)
                 {slot.Equip(i);wagerNotice="";}
                 else if(!slot.Owned[i])wagerNotice="부적을 살 도토리가 부족합니다.";
             }

@@ -129,9 +129,11 @@ public sealed partial class TownCardHall : MonoBehaviour
             previousCameraRotation=tableCamera.transform.rotation;
         }
         hiddenHud=FindObjectsByType<Canvas>(FindObjectsSortMode.None).Where(c=>c.enabled &&
-            (c.name=="Quick Bar" || c.name=="TownTutorialCanvas" || c.name=="TutorialLandlordMark")).ToArray();
+            (c.name=="Quick Bar" || c.name=="TownTutorialCanvas" || c.name=="TutorialLandlordMark" || c.name=="QuestCanvas_TEMP")).ToArray();
         foreach(var hud in hiddenHud)hud.enabled=false;
-        if(table!=Table.Poker)
+        if(table==Table.Poker)
+            pieces?.SeatPlayer(player.transform.Find("Model"),opponents);
+        else
         {
             hiddenAtSlot=player.GetComponentsInChildren<Renderer>(true).Append(wallLettering)
                 .Where(r=>r && !r.forceRenderingOff).ToArray();
@@ -157,7 +159,7 @@ public sealed partial class TownCardHall : MonoBehaviour
         paytable=false;
         foreach(var renderer in hiddenAtSlot)if(renderer)renderer.forceRenderingOff=false;
         hiddenAtSlot=Array.Empty<Renderer>();
-        pieces?.Hide();
+        pieces?.LeaveTable();
         for(int i=0;i<opponents.Length;i++)opponents[i].localRotation=seatPose[i];
         foreach(var hud in hiddenHud)if(hud!=null)hud.enabled=true;
         hiddenHud=Array.Empty<Canvas>();
@@ -173,22 +175,8 @@ public sealed partial class TownCardHall : MonoBehaviour
     {
         if(tableCamera==null || table==Table.None)return;
         bool cards=table==Table.Poker;
-        Vector3 center=cards?cardTable.position+Vector3.up*1.18f:reelFace.position+new Vector3(.12f,0,0);
-        Vector3 offset=cards?(peek?new Vector3(0,2.40f,-2.01f):new Vector3(.12f,1.72f,-3.95f)):new Vector3(.04f,.32f,-2.77f);
-        if(cards && !peek && hand!=null && !hand.Done && hand.Actor>0)
-            center=Vector3.Lerp(center,opponents[hand.Actor-1].position+Vector3.up*.55f,.13f);
-        if(cards && hand!=null && hand.Done)
-        {
-            if(winnerSeat>0)center=Vector3.Lerp(center,opponents[winnerSeat-1].position+Vector3.up*.62f,.47f);
-            offset*=.80f;
-        }
-        var rig=tableCamera.transform;
-        float blend=1-Mathf.Exp(-Time.unscaledDeltaTime*7);
-        rig.position=Vector3.Lerp(rig.position,center+offset,blend);
-        rig.rotation=Quaternion.Slerp(rig.rotation,Quaternion.LookRotation(-offset),blend);
         if(cards)
         {
-            pieces?.Tick();
             for(int i=0;i<opponents.Length;i++)
             {
                 float since=Time.unscaledTime-gestureTime[i];
@@ -196,7 +184,40 @@ public sealed partial class TownCardHall : MonoBehaviour
                 float idle=Mathf.Sin((Time.unscaledTime-seatTime)*(1.4f+.27f*i)+i)*1.7f;
                 opponents[i].localRotation=seatPose[i]*Quaternion.Euler(idle+beat*(i==1?-10:7),beat*(i-1)*10,0);
             }
+            pieces?.Tick(hand!=null && hand.Showdown);
         }
+        peek=cards && !pokerHelp && hand!=null && !hand.Folded[0] && pieces!=null &&
+             Mouse.current?.rightButton.isPressed==true;
+        Vector3 center, offset;
+        if(peek)
+        {
+            center=pieces.HeldCenter;
+            float halfFov=tableCamera.fieldOfView*Mathf.Deg2Rad*.5f;
+            float halfHeight=Mathf.Max(.33f,.38f/Mathf.Max(.1f,tableCamera.aspect));
+            float distance=Mathf.Max(tableCamera.nearClipPlane+.20f,halfHeight/Mathf.Tan(halfFov));
+            offset=pieces.HeldNormal*distance;
+        }
+        else if(cards)
+        {
+            center=cardTable.TransformPoint(new Vector3(0,1.13f,-.16f));
+            offset=cardTable.TransformVector(new Vector3(.86f,1.68f,-3.86f));
+            if(hand!=null && !hand.Done && hand.Actor>0)
+                center=Vector3.Lerp(center,opponents[hand.Actor-1].position+Vector3.up*.55f,.08f);
+            if(hand!=null && hand.Done && winnerSeat>0)
+            {
+                center=Vector3.Lerp(center,opponents[winnerSeat-1].position+Vector3.up*.62f,.47f);
+                offset*=.80f;
+            }
+        }
+        else
+        {
+            center=reelFace.position+new Vector3(.12f,0,0);
+            offset=new Vector3(.04f,.32f,-2.77f);
+        }
+        float blend=1-Mathf.Exp(-Time.unscaledDeltaTime*(peek?14:9));
+        var rig=tableCamera.transform;
+        rig.SetPositionAndRotation(Vector3.Lerp(rig.position,center+offset,blend),
+            Quaternion.Slerp(rig.rotation,Quaternion.LookRotation(-offset),blend));
     }
 
     private void Update()
@@ -236,7 +257,7 @@ public sealed partial class TownCardHall : MonoBehaviour
         hand=new HoldemHand(buyIn,button,random,hand?.Stack??lastStacks);
         pokerWallet.SpendAcorns(hand.Paid[0]);
         raiseSize=2;dialSelection=1;betRange=0;autoCheckFold=false;
-        playerRank="내 손패";
+        playerRank="";
         pieces?.Refresh(hand,true);Cue(dealSound,.85f);
         nextAction=Time.unscaledTime+1.1f;
     }
