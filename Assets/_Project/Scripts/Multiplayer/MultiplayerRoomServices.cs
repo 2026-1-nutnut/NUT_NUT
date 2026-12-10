@@ -60,10 +60,53 @@ namespace NutNut.Multiplayer
     public interface IRoundBag
     {
         bool TryPickup(ScriptableObject item);
+        RoundBagEntry[] Entries();
+        ScriptableObject QuickItem(int slot);
+        void Assign(ScriptableObject item, int slot);
+        bool Consume(ScriptableObject item);
+        bool Move(long id, int cell, bool rotate);
         int Value { get; }
         bool TogglePouch();
         int PouchValue { get; }
     }
+
+    public struct RaidControls
+    {
+        public Vector2 Move;
+        public bool Jump, JumpHeld, Sneak, Inventory, Interact, Use, Rotate;
+        public int SelectedSlot;
+    }
+
+    public struct RoundBagEntry
+    {
+        public ScriptableObject Item;
+        public byte X, Y, Width, Height, Count;
+        public bool Pocket, Rotated;
+        public long Id;
+    }
+
+    public enum RaidTool : byte { None, Acorn, Firework, Timer, HideBox, Jack }
+
+    public struct RoundDrop
+    {
+        public ushort Type;
+        public Vector3 Position;
+        public Quaternion Rotation;
+    }
+
+    public interface IRoundLootSource
+    {
+        RoundDrop[] Plan(int goal, int seed);
+        GameObject Spawn(RoundDrop drop, Transform parent);
+        ScriptableObject Item(ushort type);
+        string Label(ushort type);
+        Sprite Icon(ushort type);
+        RaidTool Tool(ushort type);
+        void PresentTool(ushort type, Transform owner, Vector3 position, Vector3 direction);
+
+    }
+
+    public delegate byte SquirrelMovement(Vector2 input, float yaw, bool jump, bool held, bool sneak, float dt);
 
     public static class MultiplayerRoomServices
     {
@@ -76,6 +119,9 @@ namespace NutNut.Multiplayer
         public static Action<string> BeginNetworkLoad { get; set; }
         public static Func<Task> ReturnToLobby { get; set; }
         public static Action<IRoomConnection, RoomSelection> RoundLoaded { get; set; }
+        public static Func<GameObject, SquirrelMovement> CreateMovement { get; set; }
+        public static Func<RaidControls> ReadControls { get; set; }
+        public static Func<Vector3, bool> IsOutside { get; set; }
         public static Func<IRoundBag> CreateBag { get; set; }
         public static Func<Vector3, string> TryOpenDoor { get; set; }
         public static Action<string> ReplayOpenDoor { get; set; }
@@ -94,6 +140,9 @@ namespace NutNut.Multiplayer
             BeginNetworkLoad = null;
             ReturnToLobby = null;
             RoundLoaded = null;
+            CreateMovement = null;
+            ReadControls = null;
+            IsOutside = null;
             CreateBag = null;
             TryOpenDoor = null;
             ReplayOpenDoor = null;

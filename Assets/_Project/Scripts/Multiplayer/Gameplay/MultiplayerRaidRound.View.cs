@@ -32,6 +32,21 @@ namespace NutNut.Multiplayer
                 if (keys.tabKey.wasPressedThisFrame) NextTarget();
                 return;
             }
+            var controls = MultiplayerRoomServices.ReadControls?.Invoke() ?? new RaidControls { SelectedSlot = -1 };
+            if (!p.Human)
+            {
+                if (controls.Inventory) { inventoryOpen = !inventoryOpen; heldPlacement = null; }
+                if (controls.SelectedSlot >= 0) SendAction((RaidAction)(SelectFirst + controls.SelectedSlot));
+                if (inventoryOpen)
+                {
+                    if (controls.Rotate && heldPlacement.HasValue) rotatePlacement = !rotatePlacement;
+                    Cursor.lockState = CursorLockMode.None;
+                    Cursor.visible = true;
+                    return;
+                }
+                if (controls.Use || mouse != null && mouse.leftButton.wasPressedThisFrame)
+                    SendAction((RaidAction)UseQuick);
+            }
             if (keys.escapeKey.wasPressedThisFrame) return;
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
@@ -44,10 +59,10 @@ namespace NutNut.Multiplayer
             if (Now >= nextInput)
             {
                 nextInput = Now + 1d / 30;
-                var move = new Vector2((keys.dKey.isPressed ? 1 : 0) - (keys.aKey.isPressed ? 1 : 0),
-                    (keys.wKey.isPressed ? 1 : 0) - (keys.sKey.isPressed ? 1 : 0));
+                var move = controls.Move;
+                byte flags = (byte)((controls.JumpHeld ? 1 : 0) | (controls.Sneak ? 2 : 0));
                 inputSequence++;
-                if (net.IsServer) ApplyInput(net.LocalClientId, epoch, inputSequence, move, yaw);
+                if (net.IsServer) ApplyInput(net.LocalClientId, epoch, inputSequence, move, yaw, flags, pitch);
                 else
                 {
                     using var writer = new FastBufferWriter(15, Allocator.Temp);
@@ -57,14 +72,14 @@ namespace NutNut.Multiplayer
                     writer.WriteValueSafe((sbyte)Mathf.RoundToInt(move.y * 127f));
                     writer.WriteValueSafe((ushort)Mathf.RoundToInt(Mathf.Repeat(yaw, 360f) * (65535f / 360f)));
                     writer.WriteValueSafe((short)Mathf.RoundToInt(pitch * 100f));
-                    writer.WriteValueSafe((byte)0); // reserved continuous input flags in v1
+                    writer.WriteValueSafe(flags);
                     Messages.SendNamedMessage(InputMessage, NetworkManager.ServerClientId, writer, NetworkDelivery.UnreliableSequenced);
                 }
             }
-            if (keys.eKey.wasPressedThisFrame) SendAction(RaidAction.Use);
+            if (controls.Interact) SendAction(RaidAction.Use);
             if (keys.vKey.wasPressedThisFrame) SendAction(RaidAction.Pouch);
-            if (keys.spaceKey.wasPressedThisFrame) SendAction(RaidAction.Jump);
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame) SendAction(RaidAction.Grab);
+            if (controls.Jump) SendAction(RaidAction.Jump);
+            if (p.Human && mouse != null && mouse.leftButton.wasPressedThisFrame) SendAction(RaidAction.Grab);
         }
 
         private void SendAction(RaidAction action)
@@ -165,6 +180,7 @@ namespace NutNut.Multiplayer
                 return;
             }
             if (!pawns.TryGetValue(net.LocalClientId, out var local)) return;
+            if (local.IsSquirrelInside) DrawInventory(local);
             GUILayout.BeginArea(new Rect(16, 16, 350, 230), GUI.skin.box);
             var left = TimeSpan.FromSeconds(Math.Max(0, startAt + 600 - Now));
             GUILayout.Label($"{Label(local)}    {left.Minutes:00}:{left.Seconds:00}    반출 {teamTotal} / {selection.Goal}");
@@ -176,7 +192,7 @@ namespace NutNut.Multiplayer
                 else
                 {
                     GUILayout.Label($"체력 {local.Lives}/2    소지 {local.Carried}    볼주머니 {local.PouchValue}");
-                    GUILayout.Label("E  줍기·문·탈출    V  볼주머니 이동    Space  점프");
+                    GUILayout.Label("I  가방    1–5  퀵슬롯    F  사용    V  볼주머니");
                 }
             }
             else

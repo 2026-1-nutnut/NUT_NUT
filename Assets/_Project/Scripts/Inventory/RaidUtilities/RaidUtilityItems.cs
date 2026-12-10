@@ -48,6 +48,7 @@ public sealed class RaidUtilityItems : MonoBehaviour
 
     private static void InitializeRaid(Scene scene, LoadSceneMode mode)
     {
+        if (NutNut.Multiplayer.MultiplayerRoomServices.ActiveRound.HasValue) return;
         bool isPractice = Application.isEditor && scene.path == PracticeScenePath;
         bool isItemRoom = false;
 #if UNITY_EDITOR

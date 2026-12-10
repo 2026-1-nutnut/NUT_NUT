@@ -197,9 +197,26 @@ public partial class PlayerController : MonoBehaviour
         if (SupportsRaidLocomotion && Keyboard.current?.f3Key.wasPressedThisFrame == true)
             ToggleRaidLocomotion();
 #endif
-        CurrentInput = IsPlayingAcornShot ? default : inputReader.Read();
+        TickMovement(IsPlayingAcornShot ? default : inputReader.Read(), Time.deltaTime);
+    }
+
+    internal byte TickRaidInput(Vector2 input, float yaw, bool jump, bool held, bool sneak, float dt)
+    {
+        if (movementReference == null)
+        {
+            movementReference = new GameObject("Network input heading").transform;
+            movementReference.SetParent(transform, false);
+        }
+        movementReference.rotation = Quaternion.Euler(0f, yaw, 0f);
+        TickMovement(new MoveInput { Move = input, JumpPressed = jump,
+            JumpHeld = held || jump, SneakHeld = sneak }, dt);
+        return Machine.Current is PlayerAirborneState ? (byte)(VerticalVelocity > 0 ? 1 : 2) : (byte)0;
+    }
+
+    private void TickMovement(MoveInput input, float dt)
+    {
+        CurrentInput = input;
         // Jump buffer: remember a press briefly so a press just before landing still jumps.
-        float dt = Time.deltaTime;
         UpdateDoorGripRecovery(dt);
         if (CurrentInput.JumpPressed)
             jumpBufferTimer = jumpBufferTime;

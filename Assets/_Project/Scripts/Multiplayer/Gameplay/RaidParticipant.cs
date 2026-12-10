@@ -27,6 +27,10 @@ namespace NutNut.Multiplayer
         public Vector3 Target;
         public float TargetYaw;
         private readonly Animator animator;
+        private readonly SquirrelMovement moveSquirrel;
+        public byte AirPhase, Slot;
+        public float AimPitch;
+        public bool JumpRequested, JumpHeld, Sneak;
         private bool walking;
         private float attackUntil;
         private Vector3 caughtAt, outside, throwDirection;
@@ -55,6 +59,7 @@ namespace NutNut.Multiplayer
                 model.transform.localPosition += Vector3.up * ((position.y - bounds.min.y) * scale);
             }
             animator = model.GetComponentInChildren<Animator>(true);
+            if (animator == null && !Human) animator = model.AddComponent<Animator>();
             if (animator != null)
             {
                 animator.runtimeAnimatorController = Human ? art.humanAnimations : art.squirrelAnimations;
@@ -84,6 +89,7 @@ namespace NutNut.Multiplayer
             Motor.stepOffset = Human ? .25f : .075f;
             Motor.skinWidth = .015f;
             Motor.minMoveDistance = 0;
+            if (!Human) moveSquirrel = MultiplayerRoomServices.CreateMovement?.Invoke(Root);
         }
 
         public void Move(double now, bool unlocked, float dt)
@@ -91,6 +97,16 @@ namespace NutNut.Multiplayer
             if (Fate != RaidFate.Playing || Motor == null || !Motor.enabled) return;
             var input = unlocked && now >= StunnedUntil && now - LastInputTime < .25 && VaultEnds == 0
                 ? Vector2.ClampMagnitude(Input, 1f) : Vector2.zero;
+            if (moveSquirrel != null)
+            {
+                if (VaultEnds != 0) return;
+                var before = Root.transform.position;
+                bool active = unlocked && now >= StunnedUntil && now - LastInputTime < .25;
+                AirPhase = moveSquirrel(input, Yaw, JumpRequested && active, JumpHeld && active, Sneak && active, dt);
+                JumpRequested = false;
+                Animate((Root.transform.position - before).sqrMagnitude > .000001f);
+                return;
+            }
             var rotation = Quaternion.Euler(0, Yaw, 0);
             var direction = rotation * new Vector3(input.x, 0, input.y);
             float speed = Human ? 3.65f : 3.1f;
@@ -138,6 +154,7 @@ namespace NutNut.Multiplayer
 
         public void Animate(bool moving)
         {
+            if (!Human && animator != null) animator.SetInteger("AirPhase", AirPhase);
             if (animator == null || Time.unscaledTime < attackUntil || walking == moving) return;
             walking = moving;
             if (Human) animator.CrossFade(moving ? "Walk" : "Idle", .1f);

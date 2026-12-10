@@ -27,7 +27,6 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
 
     private static readonly FullScreenMode[] ScreenModes =
     {
-        FullScreenMode.ExclusiveFullScreen,
         FullScreenMode.FullScreenWindow,
         FullScreenMode.Windowed
     };
@@ -134,7 +133,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         ShowSlider(sfxSlider, sfxValue, sfx, Percent);
         ShowSlider(sensitivitySlider, sensitivityValue, sensitivity, Multiplier);
 
-        int modeIndex = mode == FullScreenMode.MaximizedWindow ? 1 : Array.IndexOf(ScreenModes, mode);
+        int modeIndex = mode == FullScreenMode.MaximizedWindow ? 0 : Array.IndexOf(ScreenModes, mode);
         ShowSelected(screenModeButtons, modeIndex);
         if (!resolutions.Contains(resolution))
         {
@@ -299,7 +298,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     private void BuildGraphics(Transform page)
     {
         screenModeButtons = ChoiceButtons(Row(page, 0, "Screen Mode", "화면 모드"),
-            new[] { "전체화면", "테두리 없는 창", "창 모드" }, index => ScreenModeChanged?.Invoke(ScreenModes[index]));
+            new[] { "전체화면", "창 모드" }, index => ScreenModeChanged?.Invoke(ScreenModes[index]));
 
         var row = Row(page, 1, "Resolution", "해상도");
         const float arrowWidth = 64f;
@@ -310,6 +309,9 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
             ControlWidth - 2f * arrowWidth, RowHeight - 9f, TextAnchor.MiddleCenter);
         resolutions.AddRange(Screen.resolutions.Select(value => new Vector2Int(value.width, value.height))
             .Where(value => value.x > 0 && value.y > 0).Distinct());
+        foreach (var size in new[] { new Vector2Int(1280, 720), new Vector2Int(1600, 900),
+            new Vector2Int(1920, 1080), new Vector2Int(1980, 1080), GameSettings.NativeDisplaySize() })
+            if (!resolutions.Contains(size)) resolutions.Add(size);
         var current = CurrentResolution();
         if (!resolutions.Contains(current)) resolutions.Add(current);
         SortResolutions();

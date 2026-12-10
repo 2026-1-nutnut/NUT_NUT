@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -6,9 +8,12 @@ namespace NutNut.Multiplayer
     public sealed partial class MultiplayerRaidRound
     {
         private const ulong EmptyBox = ulong.MaxValue;
-        private Transform hideBox, hideBoxLid;
-        private ulong boxOccupant = EmptyBox;
-        private bool lidOpen = true;
+        private sealed class HideBox
+        {
+            internal Transform Root, Lid;
+            internal ulong Occupant = EmptyBox;
+        }
+        private readonly List<HideBox> boxes = new();
 
         private void InitializeHideBoxes()
         {
@@ -17,55 +22,59 @@ namespace NutNut.Multiplayer
             if (anchor == null && selection.MapId != "house-raid") return;
             Vector3 position = anchor != null ? anchor.transform.position : new Vector3(3.15f, .065f, .8f);
             var rotation = anchor != null ? anchor.transform.rotation : Quaternion.identity;
-            hideBox = Instantiate(art.hideBoxModel, position, rotation, transform).transform;
-            hideBox.localScale = Vector3.one * .68f;
-            hideBoxLid = hideBox.Find("Lid");
-            ApplyHideBox(EmptyBox, true);
+            AddHideBox(position, rotation);
         }
 
-        private bool IsHidden(ulong id) => id == boxOccupant;
+        private void AddHideBox(Vector3 position, Quaternion rotation)
+        {
+            var box = Instantiate(art.hideBoxModel, position, rotation, transform).transform;
+            box.localScale = Vector3.one * .68f;
+            var state = new HideBox { Root = box, Lid = box.Find("Lid") };
+            boxes.Add(state);
+            SetOccupant(state, EmptyBox);
+        }
+
+        private bool IsHidden(ulong id) => boxes.Exists(box => box.Occupant == id);
 
         private bool TryUseHideBox(RaidParticipant player)
         {
-            if (hideBox == null) return false;
             if (IsHidden(player.Id))
             {
-                ApplyHideBox(EmptyBox, true);
+                ReleaseHideBox(player.Id);
                 PublishState();
                 return true;
             }
-            Vector3 target = hideBox.position + Vector3.up * .3f;
             float reach = player.Human ? 1.35f : .7f;
-            if ((target - player.Root.transform.position).sqrMagnitude > reach * reach ||
-                !HasLineOfSight(player, target)) return false;
-            if (player.Human)
+            foreach (var box in boxes.OrderBy(b => (b.Root.position - player.Root.transform.position).sqrMagnitude))
             {
-                ApplyHideBox(EmptyBox, true);
+                Vector3 target = box.Root.position + Vector3.up * .3f;
+                if ((target - player.Root.transform.position).sqrMagnitude > reach * reach) break;
+                if (!HasLineOfSight(player, target)) continue;
+                if (player.Human) SetOccupant(box, EmptyBox);
+                else if (box.Occupant == EmptyBox)
+                {
+                    player.Input = Vector2.zero;
+                    SetOccupant(box, player.Id);
+                }
+                PublishState();
+                return true;
             }
-            else if (boxOccupant == EmptyBox)
-            {
-                player.Input = Vector2.zero;
-                player.Vertical = 0;
-                ApplyHideBox(player.Id, false);
-            }
-            else return true;
-            PublishState();
-            return true;
+            return false;
         }
 
         private void ReleaseHideBox(ulong id)
         {
-            if (IsHidden(id)) ApplyHideBox(EmptyBox, true);
+            var box = boxes.Find(b => b.Occupant == id);
+            if (box != null) SetOccupant(box, EmptyBox);
         }
 
-        private void ApplyHideBox(ulong occupant, bool open)
+        private void SetOccupant(HideBox box, ulong occupant)
         {
-            if (boxOccupant != occupant && pawns.TryGetValue(boxOccupant, out var previous))
+            if (box.Occupant != occupant && pawns.TryGetValue(box.Occupant, out var previous))
                 SetVisibleOutsideBox(previous, true);
-            boxOccupant = occupant;
-            lidOpen = open;
+            box.Occupant = occupant;
             if (pawns.TryGetValue(occupant, out var current)) SetVisibleOutsideBox(current, false);
-            if (hideBoxLid != null) hideBoxLid.localRotation = Quaternion.Euler(open ? -106f : 0f, 0, 0);
+            if (box.Lid != null) box.Lid.localRotation = Quaternion.Euler(occupant == EmptyBox ? -106 : 0, 0, 0);
         }
 
         private static void SetVisibleOutsideBox(RaidParticipant p, bool visible)
@@ -77,15 +86,24 @@ namespace NutNut.Multiplayer
 
         private void WriteHideBoxes(FastBufferWriter data)
         {
-            data.WriteValueSafe(boxOccupant);
-            data.WriteValueSafe(lidOpen);
+            data.WriteValueSafe((byte)boxes.Count);
+            foreach (var box in boxes)
+            {
+                data.WriteValueSafe(box.Root.position);
+                data.WriteValueSafe(box.Occupant);
+            }
         }
 
         private void ReadHideBoxes(FastBufferReader data)
         {
-            data.ReadValueSafe(out ulong occupant);
-            data.ReadValueSafe(out bool open);
-            ApplyHideBox(occupant, open);
+            data.ReadValueSafe(out byte count);
+            for (int i = 0; i < count; i++)
+            {
+                data.ReadValueSafe(out Vector3 point);
+                data.ReadValueSafe(out ulong occupant);
+                if (i >= boxes.Count) AddHideBox(point, Quaternion.identity);
+                SetOccupant(boxes[i], occupant);
+            }
         }
     }
 }

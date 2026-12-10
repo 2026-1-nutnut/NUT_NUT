@@ -27,12 +27,14 @@ namespace NutNut.Multiplayer
         private MultiplayerRaidArt art;
         private RoomSelection selection;
         private GameObject[] loot;
+        private IRoundLootSource source;
+        private RoundDrop[] drops;
         private uint taken, epoch;
         private int teamTotal;
         private ulong[] roster;
         private Outcome outcome;
         private bool loadCompleted;
-        private bool frontDoorOpened;
+
         private double startAt, loadingDeadline, nextReady, nextSnapshot;
         private double Now => net.ServerTime.Time;
         private CustomMessagingManager Messages => net.CustomMessagingManager;
@@ -69,6 +71,7 @@ namespace NutNut.Multiplayer
             Messages.RegisterNamedMessageHandler(Grab, ReceiveGrab);
             if (net.IsServer)
             {
+                Messages.RegisterNamedMessageHandler(BagMove, ReceiveMove);
                 Messages.RegisterNamedMessageHandler(Ready, ReceiveReady);
                 Messages.RegisterNamedMessageHandler(Applied, ReceiveApplied);
                 Messages.RegisterNamedMessageHandler(InputMessage, ReceiveInput);
@@ -89,30 +92,30 @@ namespace NutNut.Multiplayer
                 if (net.IsServer) Finish(Outcome.Cancelled);
                 return;
             }
-            loot = layout.lootSpawns.Select((p, i) => art.CreateLoot(i, p.position, transform)).ToArray();
+            source = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<MonoBehaviour>(true))
+                .OfType<IRoundLootSource>().FirstOrDefault();
+            Messages.RegisterNamedMessageHandler(ToolEvent, ReceiveTool);
             InitializeHideBoxes();
-            if (net.IsServer)
+            if (source != null)
             {
-                Physics.SyncTransforms();
-                for (int i = 0; i < loot.Length; i++)
+                loot = Array.Empty<GameObject>();
+                if (net.IsServer)
                 {
-                    if (TryFindClearFeet(layout.lootSpawns[i].position, .13f, .38f, out var feet))
-                        loot[i].transform.position = feet + Vector3.up * .035f;
-                    else
-                    {
-                        taken |= 1u << i;
-                        loot[i].SetActive(false);
-                    }
+                    SetDrops(source.Plan(selection.Goal, (int)epoch));
+                    if (loot.Length == 0) Finish(Outcome.Cancelled);
                 }
-                var bag = MultiplayerRoomServices.CreateBag?.Invoke();
-                if (bag != null)
-                    foreach (var i in Enumerable.Range(0, loot.Length).OrderBy(i => i % 5 == 0))
-                        if ((taken & (1u << i)) == 0) bag.TryPickup(art.ItemAt(i));
-                if (bag == null || bag.Value < selection.Goal) Finish(Outcome.Cancelled);
+                return;
             }
+            // Custom maps can supply explicit ground anchors without a single-player loot spawner.
+            loot = layout.lootSpawns.Select((p, i) => art.CreateLoot(i, p.position, transform)).ToArray();
         }
 
-        // Validate authored anchors against the actual room collision, including furniture.
+        private void SetDrops(RoundDrop[] plan)
+        {
+            drops = plan;
+            loot = plan.Select(drop => source.Spawn(drop, transform)).ToArray();
+        }
+
         private static bool TryFindClearFeet(Vector3 preferred, float radius, float height, out Vector3 feet)
         {
             for (int ring = 0; ring <= 4; ring++)
@@ -196,9 +199,10 @@ namespace NutNut.Multiplayer
             {
                 var previous = p.Root.transform.position;
                 if (!IsHidden(p.Id)) p.Move(Now, !p.Human || Now >= startAt + 10, Time.fixedDeltaTime);
-                if (!p.Human && p.Fate == RaidFate.Playing && frontDoorOpened && p.VaultEnds == 0 &&
-                    MultiplayerRoomServices.CanCrossFrontDoor?.Invoke() != false &&
-                    CrossedDoorway(layout.frontDoor, previous, p.Root.transform.position))
+                if (p.IsSquirrelInside && p.VaultEnds == 0 &&
+                    (MultiplayerRoomServices.IsOutside?.Invoke(p.Root.transform.position) == true ||
+                     CrossedDoorway(layout.window, previous, p.Root.transform.position) ||
+                     CrossedDoorway(layout.frontDoor, previous, p.Root.transform.position)))
                 {
                     BankAndExit(p);
                     continue;
@@ -291,14 +295,17 @@ namespace NutNut.Multiplayer
             reader.ReadValueSafe(out ushort yaw);
             reader.ReadValueSafe(out short pitch);
             reader.ReadValueSafe(out byte flags);
-            if (x == sbyte.MinValue || y == sbyte.MinValue || pitch < -4500 || pitch > 7200 || flags != 0) return;
-            ApplyInput(sender, generation, sequence, new Vector2(x, y) / 127f, yaw * (360f / 65535f));
+            if (x == sbyte.MinValue || y == sbyte.MinValue || pitch < -4500 || pitch > 7200 || flags > 3) return;
+            ApplyInput(sender, generation, sequence, new Vector2(x, y) / 127f, yaw * (360f / 65535f), flags, pitch / 100f);
         }
 
-        private void ApplyInput(ulong sender, uint generation, uint sequence, Vector2 direction, float angle)
+        private void ApplyInput(ulong sender, uint generation, uint sequence, Vector2 direction, float angle, byte flags = 0, float aimPitch = 0)
         {
             if (!CanPlay(sender, generation, out var pawn) || IsHidden(sender) || sequence <= pawn.InputSequence ||
                 !float.IsFinite(direction.x) || !float.IsFinite(direction.y) || !float.IsFinite(angle)) return;
+            pawn.JumpHeld = (flags & 1) != 0;
+            pawn.Sneak = (flags & 2) != 0;
+            pawn.AimPitch = Mathf.Clamp(aimPitch, -45, 72);
             pawn.InputSequence = sequence;
             pawn.Input = Vector2.ClampMagnitude(direction, 1);
             pawn.Yaw = Mathf.Repeat(angle, 360);
@@ -317,7 +324,7 @@ namespace NutNut.Multiplayer
         private void QueueAction(ulong sender, uint generation, uint sequence, RaidAction action)
         {
             if (!CanPlay(sender, generation, out var pawn) || sequence <= pawn.ActionSequence ||
-                action > RaidAction.Pouch || actions.Count(a => a.Sender == sender) >= 8) return;
+                (byte)action > BindLast || actions.Count(a => a.Sender == sender) >= 8) return;
             actions.Add((sender, generation, sequence, action));
         }
 
@@ -325,7 +332,7 @@ namespace NutNut.Multiplayer
         {
             if (!CanPlay(sender, generation, out var p) || sequence <= p.ActionSequence) return;
             p.ActionSequence = sequence;
-            if (action <= RaidAction.Pouch && pendingActions.Count < 32)
+            if ((byte)action <= BindLast && pendingActions.Count < 32)
                 pendingActions.Add((sender, action));
         }
 
@@ -333,10 +340,11 @@ namespace NutNut.Multiplayer
         {
             if (!CanPlay(sender, epoch, out var p)) return;
             if (Now < p.StunnedUntil || p.VaultEnds > 0 || IsHidden(sender) && action != RaidAction.Use) return;
+            if ((byte)action > (byte)RaidAction.Pouch) { InventoryAction(p, (byte)action); return; }
             switch (action)
             {
                 case RaidAction.Jump:
-                    if (!p.Human && p.Motor.isGrounded) p.Vertical = 4.6f;
+                    if (!p.Human) p.JumpRequested = true;
                     break;
                 case RaidAction.Grab:
                     if (p.Human && Now >= p.NextGrab) TryGrab(p);
@@ -423,9 +431,7 @@ namespace NutNut.Multiplayer
                 door.WriteValueSafe(openedDoor);
                 Broadcast(Door, door);
             }
-            var threshold = layout.frontDoor.InverseTransformPoint(feet);
-            if (Mathf.Abs(threshold.x) <= .72f && Mathf.Abs(threshold.z) <= 1.25f && Mathf.Abs(threshold.y) <= .65f)
-                frontDoorOpened = true;
+
             if (windowPassage != null && windowPassage.CanUse(feet, p.Motor))
             {
                 if (!windowPassage.IsOpen) { windowPassage.SetOpen(true); PublishState(); }
@@ -445,7 +451,7 @@ namespace NutNut.Multiplayer
                 nearest = i;
                 distance = d;
             }
-            if (nearest < 0 || !p.Bag.TryPickup(art.ItemAt(nearest))) return;
+            if (nearest < 0 || !p.Bag.TryPickup(drops == null ? art.ItemAt(nearest) : source.Item(drops[nearest].Type))) return;
             taken |= 1u << nearest;
             loot[nearest].SetActive(false);
             p.Carried = p.Bag.Value;
@@ -540,7 +546,7 @@ namespace NutNut.Multiplayer
             net.OnClientDisconnectCallback -= Disconnected;
             MultiplayerRoomServices.RoundLoaded -= ConfirmLoad;
             if (net.CustomMessagingManager == null) return;
-            foreach (string name in new[] { Ready, Applied, InputMessage, ActionMessage, State, Poses, Door, Grab })
+            foreach (string name in new[] { Ready, Applied, InputMessage, ActionMessage, State, Poses, Door, Grab, ToolEvent, BagMove })
                 net.CustomMessagingManager.UnregisterNamedMessageHandler(name);
         }
     }

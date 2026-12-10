@@ -148,8 +148,8 @@ public static class GameSettings
             SfxVolume = .8f,
             AlertVolume = 1f,
             MouseSensitivity = 1f,
-            ScreenMode = Screen.fullScreenMode,
-            Resolution = new Vector2Int(Mathf.Max(1, Screen.width), Mathf.Max(1, Screen.height)),
+            ScreenMode = SafeScreenMode(Screen.fullScreenMode),
+            Resolution = NativeDisplaySize(),
             RenderScale = Mathf.Clamp(pipeline != null ? pipeline.renderScale : 1f, .5f, 1.5f),
             ShadowDistance = Mathf.Clamp(pipeline != null ? pipeline.shadowDistance : QualitySettings.shadowDistance, 0f, 120f),
             AntiAliasing = IsValidSamples(samples) ? samples : 1,
@@ -158,6 +158,16 @@ public static class GameSettings
             FrameRateLimit = IsValidFrameRate(Application.targetFrameRate) ? Application.targetFrameRate : -1
         };
     }
+
+    internal static Vector2Int NativeDisplaySize()
+    {
+        var display = Screen.mainWindowDisplayInfo;
+        return display.width > 0 && display.height > 0 ? new Vector2Int(display.width, display.height)
+            : new Vector2Int(Mathf.Max(1, Screen.currentResolution.width), Mathf.Max(1, Screen.currentResolution.height));
+    }
+
+    private static FullScreenMode SafeScreenMode(FullScreenMode mode) =>
+        mode == FullScreenMode.Windowed ? mode : FullScreenMode.FullScreenWindow;
 
     private static void LoadDisplaySettings()
     {
@@ -171,7 +181,7 @@ public static class GameSettings
             if (IsValidMode(mode) && IsValidResolution(size) &&
                 ((FullScreenMode)mode != FullScreenMode.ExclusiveFullScreen || IsAvailableResolution(size)))
             {
-                current.ScreenMode = (FullScreenMode)mode;
+                current.ScreenMode = SafeScreenMode((FullScreenMode)mode);
                 current.Resolution = size;
                 hasSavedDisplaySettings = true;
                 hasDisplayOverride = true;
@@ -200,6 +210,7 @@ public static class GameSettings
         if (!IsValidMipmapLimit(values.TextureQuality)) values.TextureQuality = current.TextureQuality;
         if (!IsValidFrameRate(values.FrameRateLimit)) values.FrameRateLimit = current.FrameRateLimit;
         if (!IsValidMode((int)values.ScreenMode)) values.ScreenMode = current.ScreenMode;
+        values.ScreenMode = SafeScreenMode(values.ScreenMode);
         if (!IsValidResolution(values.Resolution)) values.Resolution = current.Resolution;
         if (values.Equals(current)) return;
 

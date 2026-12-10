@@ -131,7 +131,7 @@ public sealed class PlacedInteriorItem : MonoBehaviour
     private bool IsWithinJackRadius(NpcBrain resident) => resident != null && resident.isActiveAndEnabled &&
         (resident.transform.position - transform.position).sqrMagnitude <= JackRadius * JackRadius;
 
-    private void TriggerJack()
+    internal void TriggerJack()
     {
         jackArmed = false;
         distracted.Clear();

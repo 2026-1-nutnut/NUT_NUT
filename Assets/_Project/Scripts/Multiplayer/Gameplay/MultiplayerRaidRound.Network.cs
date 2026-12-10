@@ -20,7 +20,7 @@ namespace NutNut.Multiplayer
 
         private void SendState(ulong id)
         {
-            using var data = new FastBufferWriter(1024, Allocator.Temp);
+            using var data = new FastBufferWriter(4096, Allocator.Temp);
             data.WriteValueSafe(epoch);
             data.WriteValueSafe((byte)outcome);
             data.WriteValueSafe(startAt);
@@ -32,7 +32,13 @@ namespace NutNut.Multiplayer
             if (includeLayout)
             {
                 data.WriteValueSafe((byte)loot.Length);
-                foreach (var item in loot) data.WriteValueSafe(item.transform.position);
+                for (int i = 0; i < loot.Length; i++)
+                {
+                    data.WriteValueSafe(loot[i].transform.position);
+                    if (drops == null) continue;
+                    data.WriteValueSafe(drops[i].Type);
+                    data.WriteValueSafe(drops[i].Rotation);
+                }
             }
             data.WriteValueSafe((byte)pawns.Count);
             foreach (var p in pawns.Values)
@@ -47,8 +53,9 @@ namespace NutNut.Multiplayer
                 data.WriteValueSafe(p.Banked);
                 data.WriteValueSafe(p.Root.transform.position);
             }
+            WriteInventory(id, data);
             WriteHideBoxes(data);
-            Messages.SendNamedMessage(State, id, data);
+            Messages.SendNamedMessage(State, id, data, NetworkDelivery.ReliableFragmentedSequenced);
         }
 
         private void ReceiveState(ulong sender, FastBufferReader data)
@@ -65,11 +72,20 @@ namespace NutNut.Multiplayer
             if (hasLayout)
             {
                 data.ReadValueSafe(out byte slots);
+                var plan = source == null ? null : new RoundDrop[slots];
                 for (int i = 0; i < slots; i++)
                 {
                     data.ReadValueSafe(out Vector3 position);
-                    if (loot != null && i < loot.Length) loot[i].transform.position = position;
+                    if (plan == null)
+                    {
+                        if (loot != null && i < loot.Length) loot[i].transform.position = position;
+                        continue;
+                    }
+                    plan[i].Position = position;
+                    data.ReadValueSafe(out plan[i].Type);
+                    data.ReadValueSafe(out plan[i].Rotation);
                 }
+                if (plan != null) SetDrops(plan);
             }
             data.ReadValueSafe(out byte count);
             outcome = (Outcome)result;
@@ -96,6 +112,7 @@ namespace NutNut.Multiplayer
                 if ((RaidFate)fate == RaidFate.Expelled) p.Expel(pos, layout.frontDoor, Now);
                 else p.SetFate((RaidFate)fate);
             }
+            ReadInventory(data);
             ReadHideBoxes(data);
             if (loot != null)
                 for (int i = 0; i < loot.Length; i++) loot[i].SetActive((taken & (1u << i)) == 0);
@@ -116,7 +133,8 @@ namespace NutNut.Multiplayer
             {
                 data.WriteValueSafe(p.Id);
                 data.WriteValueSafe(p.Root.transform.position);
-                data.WriteValueSafe(p.Yaw);
+                data.WriteValueSafe(p.Human ? p.Yaw : p.Root.transform.eulerAngles.y);
+                data.WriteValueSafe(p.AirPhase);
             }
             Broadcast(Poses, data, NetworkDelivery.UnreliableSequenced);
         }
@@ -132,7 +150,9 @@ namespace NutNut.Multiplayer
                 data.ReadValueSafe(out ulong id);
                 data.ReadValueSafe(out Vector3 position);
                 data.ReadValueSafe(out float yaw);
+                data.ReadValueSafe(out byte airPhase);
                 if (!pawns.TryGetValue(id, out var p)) continue;
+                p.AirPhase = airPhase;
                 p.Animate((position - p.Target).sqrMagnitude > .0001f);
                 p.Target = position;
                 p.TargetYaw = yaw;

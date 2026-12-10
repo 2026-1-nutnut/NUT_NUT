@@ -1,7 +1,9 @@
+using System;
+using System.Linq;
 using NutNut.Multiplayer;
 using UnityEngine;
 
-// This container accepts only server-spawned scoring items; it never touches the town inventory.
+// Each participant owns a separate raid inventory on the host.
 internal sealed class MultiplayerLootBag : IRoundBag
 {
     private readonly GridInventory inventory = new GridInventory(8, 3);
@@ -20,8 +22,62 @@ internal sealed class MultiplayerLootBag : IRoundBag
         }
     }
 
-    public bool TryPickup(ScriptableObject asset) =>
-        asset is ItemData item && item.baseValue > 0 && inventory.TryAdd(item);
+    private readonly ItemData[] quick = new ItemData[5];
+
+    public bool TryPickup(ScriptableObject asset)
+    {
+        if (!(asset is ItemData item) || !inventory.TryAdd(item)) return false;
+        if (item is RaidUtilityItemData || RaidAcornSling.IsAcorn(item) || item.id == "jack_in_the_box")
+        {
+            int free = Array.IndexOf(quick, null);
+            if (free >= 0 && Array.IndexOf(quick, item) < 0) quick[free] = item;
+        }
+        return true;
+    }
+
+    public RoundBagEntry[] Entries()
+    {
+        var result = inventory.Placements.Select(p => Entry(p, false)).ToList();
+        if (inventory.PouchPlacement is InventoryPlacement pocket) result.Add(Entry(pocket, true));
+        return result.ToArray();
+    }
+
+    private static RoundBagEntry Entry(InventoryPlacement p, bool pocket) => new RoundBagEntry {
+        Item = p.Item, Count = (byte)p.Count, X = (byte)p.Position.x, Y = (byte)p.Position.y,
+        Width = (byte)p.Size.x, Height = (byte)p.Size.y, Pocket = pocket, Rotated = p.IsRotated, Id = p.Id
+    };
+
+    public ScriptableObject QuickItem(int slot) => quick[slot];
+
+    public void Assign(ScriptableObject asset, int slot)
+    {
+        if (!(asset is ItemData item) || !Entries().Any(e => e.Item == asset)) return;
+        int previous = Array.IndexOf(quick, item);
+        if (previous >= 0) quick[previous] = quick[slot];
+        quick[slot] = item;
+    }
+
+    public bool Consume(ScriptableObject asset)
+    {
+        if (!(asset is ItemData item)) return false;
+        if (!inventory.Remove(item))
+        {
+            if (inventory.PouchPlacement?.Item != item || !TogglePouch() || !inventory.Remove(item)) return false;
+        }
+        if (!Entries().Any(e => e.Item == asset))
+            for (int i = 0; i < quick.Length; i++) if (quick[i] == item) quick[i] = null;
+        return true;
+    }
+
+    public bool Move(long id, int cell, bool rotate)
+    {
+        if (!inventory.TryGetPlacement(id, out var entry)) return false;
+        if (cell == 24) return inventory.TryMoveToPouch(id);
+        if (cell < 0 || cell >= 24) return false;
+        var target = new Vector2Int(cell % 8, cell / 8);
+        return inventory.PouchPlacement?.Id == id ? inventory.TryMoveFromPouch(target, rotate)
+            : inventory.TryMove(entry.Id, target, rotate);
+    }
 
     public bool TogglePouch()
     {
