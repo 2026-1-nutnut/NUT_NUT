@@ -14,10 +14,14 @@ public sealed class TownFishing : MonoBehaviour
     private TownInteractable station;
     private TownFishingHud hud;
     private TownFishingEffects effects;
+    private TownFishingCast castGeometry;
+    private TownRiverWater river;
     private Transform paw, modelTip;
     private GameObject rodPrefab, floatPrefab, rod, bobber, catchModel;
     private LineRenderer line;
     private Vector3 target, shore, castDirection;
+    private float rodLift;
+    private bool overDeck;
     private float castTime;
     private Vector3 lastShoreCheck;
     private bool shoreChecked;
@@ -46,7 +50,7 @@ public sealed class TownFishing : MonoBehaviour
 
     private void Start()
     {
-        var river = GetComponent<TownRiverWater>();
+        river = GetComponent<TownRiverWater>();
         if (player == null || river.terrain == null) return;
         foreach (var v in GetComponent<MeshFilter>().sharedMesh.vertices)
         {
@@ -69,6 +73,7 @@ public sealed class TownFishing : MonoBehaviour
             return;
         }
         school = new TownRiverSchool(river, species, pools.Values, player.transform.position);
+        castGeometry = new TownFishingCast(player.transform, paw, rodPrefab);
         var point = new GameObject("Fishing shore");
         point.SetActive(false);
         point.transform.SetParent(transform, false);
@@ -101,13 +106,15 @@ public sealed class TownFishing : MonoBehaviour
         station.SetLabel(remainingCasts > 0 ? $"낚시하기 · 오늘 {remainingCasts}회 남음" : "오늘 낚시 종료 · 자고 일어나면 3회 충전");
     }
 
-    private bool FindWater(out Vector3 water)
+    private bool FindWater(out Vector3 water, out float lift)
     {
+        castGeometry.RefreshSupport(river.terrain.transform);
         Vector3 origin = player.transform.position;
         var bucket = Bucket(origin);
         float best = Reach * Reach;
         bool found = false;
         water = default;
+        lift = .60f;
         for (int z = -1; z <= 1; z++)
         for (int x = -1; x <= 1; x++)
         {
@@ -118,8 +125,12 @@ public sealed class TownFishing : MonoBehaviour
                 if (delta.y > .15f || delta.y < -3.2f) continue;
                 float distance = delta.x * delta.x + delta.z * delta.z;
                 if (distance >= best) continue;
+                var direction = Vector3.ProjectOnPlane(delta, Vector3.up).normalized;
+                if (direction.sqrMagnitude < .01f) direction = player.transform.forward;
+                if (!castGeometry.TryAngle(p, direction, out float candidateLift)) continue;
                 best = distance;
                 water = p;
+                lift = candidateLift;
                 found = true;
             }
         }
@@ -137,7 +148,7 @@ public sealed class TownFishing : MonoBehaviour
             if (shoreChecked && (position - lastShoreCheck).sqrMagnitude < .0025f) return;
             lastShoreCheck = position;
             shoreChecked = true;
-            bool reachable = FindWater(out var water);
+            bool reachable = FindWater(out var water, out _);
             if (reachable)
             {
                 station.transform.position = water;
@@ -153,12 +164,18 @@ public sealed class TownFishing : MonoBehaviour
 
     private void Cast(TownInteractable point)
     {
-        if (phase != Phase.Shore || TownInputLock.IsLocked || !FindWater(out target)) return;
+        if (phase != Phase.Shore || TownInputLock.IsLocked || !FindWater(out target, out rodLift)) return;
         if (!FishingDay.TryCast(GameManager.Instance.CurrentDay)) return;
         castDirection = Vector3.ProjectOnPlane(target - player.transform.position, Vector3.up).normalized;
         if (castDirection.sqrMagnitude < .01f) castDirection = player.transform.forward;
         shore = target;
+        Vector3 below = new Vector3(player.transform.position.x, river.waterLevel, player.transform.position.z);
+        overDeck = castGeometry.OnStructure ||
+            (river.HasDepth(below, .12f) && !castGeometry.OpenSurface(below));
+        float sag = overDeck ? .02f : .12f;
+        Vector3 tip = castGeometry.Tip(castGeometry.PredictedGrip(castDirection), castDirection, rodLift);
         target = school.Reachable(shore, shore + castDirection * 2.8f);
+        target = castGeometry.ExposedRoute(shore, target, tip, sag);
         var special = NightFishAvailable() && Random.value < NightFishChance ? nightFish : null;
         swimmer = school.Approach(target, special);
         castFrame = Time.frameCount;
@@ -300,7 +317,13 @@ public sealed class TownFishing : MonoBehaviour
         Vector3 across = Vector3.Cross(Vector3.up, castDirection);
         Vector3 goal = school.Reachable(center, center + across * (burstOffset + .15f * Mathf.Sin(fightTime * 3f)));
         Vector3 from = swimmer.Body.position + Vector3.up * TownRiverSchool.Depth;
-        swimmer.Swim(school.Reachable(from, goal), rushing ? 2.1f : 1.1f, dt);
+        goal = school.Reachable(from, goal);
+        if (overDeck)
+        {
+            Vector3 tip = castGeometry.Tip(paw.position, castDirection, rodLift);
+            goal = castGeometry.ExposedRoute(from, goal, tip, .02f);
+        }
+        swimmer.Swim(goal, rushing ? 2.1f : 1.1f, dt);
         effects.Fight(dt, swimmer.Body.position + Vector3.up * TownRiverSchool.Depth, rushing, progress > previousProgress);
     }
 
@@ -313,17 +336,23 @@ public sealed class TownFishing : MonoBehaviour
             position.y -= .035f * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(Time.time * 11f)), 4);
         if (phase == Phase.Reeling)
             position = swimmer.Body.position + Vector3.up * TownRiverSchool.Depth;
-        var direction = castDirection + Vector3.up * (.60f + (phase == Phase.Reeling ? tension * .65f : 0));
-        rod.transform.SetPositionAndRotation(paw.position, Quaternion.FromToRotation(Vector3.up, direction.normalized));
+        float lift = rodLift + (!overDeck && phase == Phase.Reeling ? tension * .65f : 0f);
+        if (overDeck && catchModel == null)
+            castGeometry.TryAdjustedAngle(paw.position, castDirection, position, lift, out lift);
+        rod.transform.SetPositionAndRotation(paw.position, TownFishingCast.Rotation(castDirection, lift));
         var tip = modelTip.position;
         float cast = Mathf.Clamp01((Time.time - castTime) / .48f);
         if (cast < 1)
             position = Vector3.Lerp(tip, position, cast) + Vector3.up * Mathf.Sin(cast * Mathf.PI) * .42f;
         if (catchModel != null)
-            position = Vector3.Lerp(shore, tip - Vector3.up * .34f, Mathf.Clamp01((2.5f - remaining) * 2));
+        {
+            float landed = Mathf.Clamp01((2.5f - remaining) * 2);
+            position = Vector3.Lerp(shore, tip - Vector3.up * (overDeck ? .12f : .34f), landed);
+            if (overDeck) position += Vector3.up * Mathf.Sin(landed * Mathf.PI) * .4f;
+        }
         bobber.transform.position = position;
         line.SetPosition(0, tip);
-        line.SetPosition(1, Vector3.Lerp(tip, position, .5f) - Vector3.up * .12f);
+        line.SetPosition(1, Vector3.Lerp(tip, position, .5f) - Vector3.up * (overDeck ? .02f : .12f));
         line.SetPosition(2, position);
     }
 
