@@ -75,16 +75,9 @@ public sealed class RaidDoor : MonoBehaviour
             return false;
 
         positiveSide = IsOnPositiveSide(origin);
-        BeginOpening();
-        return true;
-    }
-
-    // The host already checked the handle and its surroundings before broadcasting the door.
-    internal void BeginOpening()
-    {
-        if (IsOpenOrOpening) return;
         opening = true;
         climbable.enabled = false;
+        return true;
     }
 
     // ---- Access for residents (NPCs): they open from their own side and close the door behind them.
