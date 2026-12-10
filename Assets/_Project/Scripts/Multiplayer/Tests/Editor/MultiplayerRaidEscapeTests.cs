@@ -16,7 +16,7 @@ namespace NutNut.Multiplayer.Tests
             var model = new GameObject("Test model");
             model.transform.SetParent(root.transform);
             art = ScriptableObject.CreateInstance<MultiplayerRaidArt>();
-            art.humanModel = art.squirrelModel = model;
+            art.humanModel = art.squirrelModel = art.batModel = model;
         }
 
         [TearDown]

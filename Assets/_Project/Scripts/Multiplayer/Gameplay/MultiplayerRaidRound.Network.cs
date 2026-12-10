@@ -47,8 +47,16 @@ namespace NutNut.Multiplayer
                 data.WriteValueSafe(id == p.Id ? p.PouchValue : 0);
                 data.WriteValueSafe(p.Banked);
                 data.WriteValueSafe(p.Root.transform.position);
+                if (p.Human)
+                {
+                    data.WriteValueSafe((byte)p.Equipment);
+                    data.WriteValueSafe(p.HasSnare);
+                    data.WriteValueSafe(p.HasStickyTrap);
+                }
             }
             WriteHideBoxes(data);
+            WriteTrap(data, snare);
+            WriteTrap(data, stickyTrap);
             Messages.SendNamedMessage(State, id, data);
         }
 
@@ -102,8 +110,17 @@ namespace NutNut.Multiplayer
                 }
                 if ((RaidFate)fate == RaidFate.Expelled) p.Expel(pos, layout.frontDoor, Now);
                 else p.SetFate((RaidFate)fate);
+                if (p.Human)
+                {
+                    data.ReadValueSafe(out byte equipment);
+                    data.ReadValueSafe(out bool hasSnare);
+                    data.ReadValueSafe(out bool hasStickyTrap);
+                    p.SetEquipment((RaidEquipment)equipment, hasSnare, hasStickyTrap);
+                }
             }
             ReadHideBoxes(data);
+            ReadTrap(data, ref snare, RaidEquipment.Snare);
+            ReadTrap(data, ref stickyTrap, RaidEquipment.StickyTrap);
             if (loot != null)
                 for (int i = 0; i < loot.Length; i++) loot[i].SetActive((taken & (1u << i)) == 0);
             if (outcome == Outcome.Loading && pawns.ContainsKey(net.LocalClientId))
@@ -112,6 +129,27 @@ namespace NutNut.Multiplayer
                 ack.WriteValueSafe(epoch);
                 Messages.SendNamedMessage(Applied, NetworkManager.ServerClientId, ack);
             }
+        }
+
+        private static void WriteTrap(FastBufferWriter data, RaidTrap trap)
+        {
+            data.WriteValueSafe(trap != null);
+            if (trap == null) return;
+            data.WriteValueSafe(trap.Position);
+            data.WriteValueSafe(trap.ExpiresAt);
+        }
+
+        private void ReadTrap(FastBufferReader data, ref RaidTrap trap, RaidEquipment equipment)
+        {
+            data.ReadValueSafe(out bool active);
+            if (!active)
+            {
+                SetTrap(ref trap, equipment, null, 0);
+                return;
+            }
+            data.ReadValueSafe(out Vector3 position);
+            data.ReadValueSafe(out double expiresAt);
+            SetTrap(ref trap, equipment, expiresAt > 0 && Now >= expiresAt ? null : position, expiresAt);
         }
 
         private void SendPoses()

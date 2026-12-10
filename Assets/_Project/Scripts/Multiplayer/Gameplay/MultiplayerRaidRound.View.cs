@@ -62,24 +62,33 @@ namespace NutNut.Multiplayer
                 }
             }
             if (keys.eKey.wasPressedThisFrame) SendAction(RaidAction.Use);
-            if (keys.vKey.wasPressedThisFrame) SendAction(RaidAction.Pouch);
-            if (keys.spaceKey.wasPressedThisFrame) SendAction(RaidAction.Jump);
-            if (p.Human && mouse != null && mouse.leftButton.wasPressedThisFrame) SendAction(RaidAction.Swing);
+            if (p.Human)
+            {
+                if (keys.digit1Key.wasPressedThisFrame) SendAction(RaidAction.SelectBat);
+                if (keys.digit2Key.wasPressedThisFrame) SendAction(RaidAction.SelectSnare);
+                if (keys.digit3Key.wasPressedThisFrame) SendAction(RaidAction.SelectStickyTrap);
+                if (mouse != null && mouse.leftButton.wasPressedThisFrame) SendAction(RaidAction.UseEquipment);
+            }
+            else
+            {
+                if (keys.vKey.wasPressedThisFrame) SendAction(RaidAction.Pouch);
+                if (keys.spaceKey.wasPressedThisFrame) SendAction(RaidAction.Jump);
+            }
         }
 
         private void SendAction(RaidAction action)
         {
             actionSequence++;
-            ushort attackYaw = action == RaidAction.Swing
+            ushort aimYaw = action == RaidAction.UseEquipment
                 ? (ushort)Mathf.RoundToInt(yaw * (65535f / 360f)) : (ushort)0;
-            if (net.IsServer) QueueAction(net.LocalClientId, epoch, actionSequence, action, attackYaw);
+            if (net.IsServer) QueueAction(net.LocalClientId, epoch, actionSequence, action, aimYaw);
             else
             {
                 using var writer = new FastBufferWriter(11, Allocator.Temp);
                 writer.WriteValueSafe(epoch);
                 writer.WriteValueSafe(actionSequence);
                 writer.WriteValueSafe((byte)action);
-                if (action == RaidAction.Swing) writer.WriteValueSafe(attackYaw);
+                if (action == RaidAction.UseEquipment) writer.WriteValueSafe(aimYaw);
                 Messages.SendNamedMessage(ActionMessage, NetworkManager.ServerClientId, writer);
             }
         }
@@ -187,7 +196,7 @@ namespace NutNut.Multiplayer
             else if (local.Fate == RaidFate.Playing)
             {
                 if (local.Human)
-                    GUILayout.Label(Now < startAt + 10 ? $"추격 시작까지 {Math.Ceiling(startAt + 10 - Now)}초" : "좌클릭  방망이 휘두르기    E  문 열기");
+                    GUILayout.Label(Now < startAt + 10 ? $"추격 시작까지 {Math.Ceiling(startAt + 10 - Now)}초" : "E  문 열기");
                 else
                 {
                     GUILayout.Label($"체력 {local.Lives}/2    소지 {local.Carried}    볼주머니 {local.PouchValue}");
@@ -206,6 +215,33 @@ namespace NutNut.Multiplayer
                 }
             }
             GUILayout.EndArea();
+            if (local.Human && local.Fate == RaidFate.Playing) DrawEquipmentHud(local);
+        }
+
+        private void DrawEquipmentHud(RaidParticipant owner)
+        {
+            float width = Mathf.Min(468f, Screen.width - 16f);
+            GUILayout.BeginArea(new Rect((Screen.width - width) / 2, Screen.height - 102f, width, 86f), GUI.skin.box);
+            GUILayout.Label(owner.Equipment == RaidEquipment.Bat ? "좌클릭  방망이 휘두르기" : "좌클릭  앞쪽 바닥에 설치");
+            GUILayout.BeginHorizontal();
+            DrawEquipmentSlot(art.batIcon, "1  방망이", owner.Equipment == RaidEquipment.Bat, true);
+            DrawEquipmentSlot(art.snareIcon, $"2  덫  {(owner.HasSnare ? 1 : 0)}", owner.Equipment == RaidEquipment.Snare, owner.HasSnare);
+            DrawEquipmentSlot(art.stickyTrapIcon, $"3  끈끈이 덫  {(owner.HasStickyTrap ? 1 : 0)}",
+                owner.Equipment == RaidEquipment.StickyTrap, owner.HasStickyTrap);
+            GUILayout.EndHorizontal();
+            GUILayout.EndArea();
+        }
+
+        private static void DrawEquipmentSlot(Texture2D icon, string label, bool selected, bool available)
+        {
+            var rect = GUILayoutUtility.GetRect(0f, 44f, GUILayout.ExpandWidth(true));
+            var color = GUI.color;
+            if (selected) GUI.color = new Color(1f, .82f, .53f);
+            GUI.Box(rect, GUIContent.none, selected ? GUI.skin.button : GUI.skin.box);
+            GUI.color = available ? color : new Color(color.r, color.g, color.b, color.a * .45f);
+            if (icon != null) GUI.DrawTexture(new Rect(rect.x + 5f, rect.y + 3f, 38f, 38f), icon, ScaleMode.ScaleToFit);
+            GUI.Label(new Rect(rect.x + 46f, rect.y, rect.width - 46f, rect.height), label);
+            GUI.color = color;
         }
 
         private void DrawResults()

@@ -3,7 +3,8 @@ using UnityEngine;
 namespace NutNut.Multiplayer
 {
     internal enum RaidFate : byte { Playing, Escaped, Expelled, Left, TimedOut }
-    internal enum RaidAction : byte { Use, Swing, Jump, Pouch }
+    internal enum RaidAction : byte { Use, UseEquipment, Jump, Pouch, SelectBat, SelectSnare, SelectStickyTrap }
+    internal enum RaidEquipment : byte { Bat, Snare, StickyTrap }
 
     internal sealed class RaidParticipant
     {
@@ -13,6 +14,10 @@ namespace NutNut.Multiplayer
         public readonly GameObject Root;
         public readonly CharacterController Motor;
         public bool Human => Skin == 0;
+        public RaidEquipment Equipment { get; private set; }
+        public bool HasSnare { get; private set; }
+        public bool HasStickyTrap { get; private set; }
+        public double SnaredUntil;
         public bool IsSquirrelInside => !Human && Fate == RaidFate.Playing;
         public int ExtractedValue => !Human && Fate == RaidFate.Escaped ? Banked : 0;
         public int Lives = 2, Carried, Banked, PouchValue;
@@ -88,9 +93,10 @@ namespace NutNut.Multiplayer
             }
             if (Human)
             {
+                HasSnare = HasStickyTrap = true;
                 Transform hand = animator != null && animator.avatar != null && animator.avatar.isValid && animator.isHuman
                     ? animator.GetBoneTransform(HumanBodyBones.RightHand) : null;
-                bat = RaidBat.Create(Root.transform, hand);
+                bat = RaidBat.Create(Root.transform, hand, art.batModel);
             }
             if (!authoritative) return;
             Motor = Root.AddComponent<CharacterController>();
@@ -102,14 +108,23 @@ namespace NutNut.Multiplayer
             Motor.minMoveDistance = 0;
         }
 
-        public void Move(double now, bool unlocked, float dt)
+        public void SetEquipment(RaidEquipment slot, bool hasSnare, bool hasStickyTrap)
+        {
+            Equipment = slot;
+            HasSnare = hasSnare;
+            HasStickyTrap = hasStickyTrap;
+            if (bat != null) bat.gameObject.SetActive(slot == RaidEquipment.Bat);
+        }
+
+        public void Move(double now, bool unlocked, float dt, bool onStickyTrap)
         {
             if (Fate != RaidFate.Playing || Motor == null || !Motor.enabled || KnockedBack) return;
-            var input = unlocked && now - LastInputTime < .25 && VaultEnds == 0
+            var input = unlocked && now >= SnaredUntil && now - LastInputTime < .25 && VaultEnds == 0
                 ? Vector2.ClampMagnitude(Input, 1f) : Vector2.zero;
             var rotation = Quaternion.Euler(0, Yaw, 0);
             var direction = rotation * new Vector3(input.x, 0, input.y);
             float speed = Human ? 3.65f : 3.1f;
+            if (onStickyTrap) speed *= .8f;
             if (Motor.isGrounded && Vertical < 0) Vertical = -1.5f;
             Vertical = Mathf.Max(-15f, Vertical - 16f * dt);
             Motor.Move((direction * speed + Vector3.up * Vertical) * dt);

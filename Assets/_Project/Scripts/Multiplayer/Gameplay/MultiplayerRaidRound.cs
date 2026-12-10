@@ -13,7 +13,7 @@ namespace NutNut.Multiplayer
         private const string Ready = "NutNut.Raid.Ready", InputMessage = "NutNut.Raid.Input",
             ActionMessage = "NutNut.Raid.Action", State = "NutNut.Raid.State",
             Poses = "NutNut.Raid.Poses", Door = "NutNut.Raid.Door", Swing = "NutNut.Raid.Swing",
-            Applied = "NutNut.Raid.Applied";
+            Applied = "NutNut.Raid.Applied", TrapNoise = "NutNut.Raid.TrapNoise";
         private const float BatRange = 1.55f;
         private const double SwingCooldown = .8;
         private enum Outcome : byte { Loading, Playing, SquirrelsWin, HumanWins, Cancelled }
@@ -69,6 +69,7 @@ namespace NutNut.Multiplayer
             Messages.RegisterNamedMessageHandler(Poses, ReceivePoses);
             Messages.RegisterNamedMessageHandler(Door, ReceiveDoor);
             Messages.RegisterNamedMessageHandler(Swing, ReceiveSwing);
+            Messages.RegisterNamedMessageHandler(TrapNoise, ReceiveTrapNoise);
             if (net.IsServer)
             {
                 Messages.RegisterNamedMessageHandler(Ready, ReceiveReady);
@@ -85,9 +86,10 @@ namespace NutNut.Multiplayer
             }
             if (layout == null || !layout.IsUsable || art == null || art.humanModel == null ||
                 art.squirrelModel == null || art.lootModel == null || art.lootItem == null ||
-                art.ringModel == null || art.ringItem == null)
+                art.ringModel == null || art.ringItem == null || art.batModel == null ||
+                art.snareModel == null || art.stickyTrapModel == null)
             {
-                Debug.LogError("멀티플레이 맵의 시작점·출구·전리품 또는 캐릭터 에셋이 누락되었습니다.");
+                Debug.LogError("멀티플레이 맵의 시작점·출구·전리품, 캐릭터 또는 집주인 장비 에셋이 누락되었습니다.");
                 if (net.IsServer) Finish(Outcome.Cancelled);
                 return;
             }
@@ -165,6 +167,7 @@ namespace NutNut.Multiplayer
                 return;
             }
             if (outcome != Outcome.Playing) return;
+            if (!net.IsServer) ExpireStickyTrap(Now);
             if (net.IsServer && Now >= startAt + 600) { TimeOutRound(); return; }
             ReadLocalInput();
             if (!net.IsServer) SmoothReplicas();
@@ -179,6 +182,7 @@ namespace NutNut.Multiplayer
         {
             if (net == null || !net.IsServer || outcome != Outcome.Playing || Now < startAt) return;
             if (Now >= startAt + 600) { TimeOutRound(); return; }
+            if (ExpireStickyTrap(Now)) PublishState();
             // Keep one player's actions in arrival order. Resolve the hunter before a
             // squirrel can pick up loot or complete an exit on the same physics step.
             for (int priority = 0; priority < 2; priority++)
@@ -187,11 +191,8 @@ namespace NutNut.Multiplayer
                         ApplyAction(request.Sender, request.Epoch, request.Sequence, request.Action, request.Yaw);
             actions.Clear();
             if (outcome != Outcome.Playing) return;
-            // The same tick gives a valid hit priority over pickup or exit on every peer.
             foreach (var command in pendingActions)
-                if (command.Action == RaidAction.Swing) ResolveAction(command.Sender, command.Action, command.Yaw);
-            foreach (var command in pendingActions)
-                if (command.Action != RaidAction.Swing) ResolveAction(command.Sender, command.Action, command.Yaw);
+                ResolveAction(command.Sender, command.Action, command.Yaw);
             pendingActions.Clear();
             if (outcome != Outcome.Playing) return;
             foreach (var p in pawns.Values)
@@ -203,7 +204,13 @@ namespace NutNut.Multiplayer
                     continue;
                 }
                 var previous = p.Root.transform.position;
-                if (!IsHidden(p.Id)) p.Move(Now, !p.Human || Now >= startAt + 10, Time.fixedDeltaTime);
+                if (!IsHidden(p.Id))
+                {
+                    if (p.IsSquirrelInside) TryTriggerSnare(p, Now);
+                    bool onStickyTrap = p.IsSquirrelInside && IsStandingOnTrap(p, stickyTrap);
+                    p.Move(Now, !p.Human || Now >= startAt + 10, Time.fixedDeltaTime, onStickyTrap);
+                    if (p.IsSquirrelInside) TryTriggerSnare(p, Now);
+                }
                 if (!p.Human && p.Fate == RaidFate.Playing && frontDoorOpened && p.VaultEnds == 0 &&
                     MultiplayerRoomServices.CanCrossFrontDoor?.Invoke() != false &&
                     CrossedDoorway(layout.frontDoor, previous, p.Root.transform.position))
@@ -320,7 +327,7 @@ namespace NutNut.Multiplayer
             reader.ReadValueSafe(out uint sequence);
             reader.ReadValueSafe(out byte action);
             ushort yaw = 0;
-            if (action == (byte)RaidAction.Swing)
+            if (action == (byte)RaidAction.UseEquipment)
             {
                 if (!reader.TryBeginRead(sizeof(ushort))) return;
                 reader.ReadValueSafe(out yaw);
@@ -331,7 +338,7 @@ namespace NutNut.Multiplayer
         private void QueueAction(ulong sender, uint generation, uint sequence, RaidAction action, ushort yaw)
         {
             if (!CanPlay(sender, generation, out var pawn) || sequence <= pawn.ActionSequence ||
-                action > RaidAction.Pouch || actions.Count(a => a.Sender == sender) >= 8) return;
+                action > RaidAction.SelectStickyTrap || actions.Count(a => a.Sender == sender) >= 8) return;
             actions.Add((sender, generation, sequence, action, yaw));
         }
 
@@ -339,21 +346,26 @@ namespace NutNut.Multiplayer
         {
             if (!CanPlay(sender, generation, out var p) || sequence <= p.ActionSequence) return;
             p.ActionSequence = sequence;
-            if (action <= RaidAction.Pouch && pendingActions.Count < 32)
+            if (pendingActions.Count < 32)
                 pendingActions.Add((sender, action, yaw));
         }
 
         private void ResolveAction(ulong sender, RaidAction action, ushort yaw)
         {
             if (!CanPlay(sender, epoch, out var p)) return;
-            if (p.KnockedBack || p.VaultEnds > 0 || IsHidden(sender) && action != RaidAction.Use) return;
+            if (p.KnockedBack || p.VaultEnds > 0 || Now < p.SnaredUntil || IsHidden(sender) && action != RaidAction.Use) return;
             switch (action)
             {
                 case RaidAction.Jump:
                     if (!p.Human && p.Motor.isGrounded) p.Vertical = 4.6f;
                     break;
-                case RaidAction.Swing:
-                    if (p.Human && Now >= p.NextSwing) SwingBat(p, yaw * (360f / 65535f));
+                case RaidAction.UseEquipment:
+                    if (p.Human) UseEquipment(p, yaw * (360f / 65535f));
+                    break;
+                case RaidAction.SelectBat:
+                case RaidAction.SelectSnare:
+                case RaidAction.SelectStickyTrap:
+                    if (p.Human) SelectEquipment(p, (RaidEquipment)(action - RaidAction.SelectBat));
                     break;
                 case RaidAction.Use:
                     if (Now < p.NextUse) break;
@@ -572,6 +584,8 @@ namespace NutNut.Multiplayer
         private void Finish(Outcome result)
         {
             outcome = result;
+            SetTrap(ref snare, RaidEquipment.Snare, null, 0);
+            SetTrap(ref stickyTrap, RaidEquipment.StickyTrap, null, 0);
             PublishState();
         }
 
@@ -584,7 +598,7 @@ namespace NutNut.Multiplayer
             net.OnClientDisconnectCallback -= Disconnected;
             MultiplayerRoomServices.RoundLoaded -= ConfirmLoad;
             if (net.CustomMessagingManager == null) return;
-            foreach (string name in new[] { Ready, Applied, InputMessage, ActionMessage, State, Poses, Door, Swing })
+            foreach (string name in new[] { Ready, Applied, InputMessage, ActionMessage, State, Poses, Door, Swing, TrapNoise })
                 net.CustomMessagingManager.UnregisterNamedMessageHandler(name);
         }
     }

@@ -13,6 +13,12 @@ namespace NutNut.Multiplayer
         public ScriptableObject lootItem;
         public GameObject ringModel;
         public ScriptableObject ringItem;
+        public GameObject batModel;
+        public GameObject snareModel;
+        public GameObject stickyTrapModel;
+        public Texture2D batIcon;
+        public Texture2D snareIcon;
+        public Texture2D stickyTrapIcon;
 
         internal ScriptableObject ItemAt(int index) => index % 5 == 0 ? lootItem : ringItem;
 
