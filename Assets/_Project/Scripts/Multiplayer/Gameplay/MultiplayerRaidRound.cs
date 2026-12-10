@@ -388,6 +388,33 @@ namespace NutNut.Multiplayer
                 Vector3.Dot(forward, offset) >= Mathf.Sqrt(distanceSquared) * (1f / Mathf.Sqrt(2f));
         }
 
+        internal static bool IsBatPathBlocked(Vector3 humanFeet, Vector3 squirrelFeet)
+        {
+            Vector3 delta = squirrelFeet - humanFeet;
+            delta.y = 0f;
+            float distance = delta.magnitude;
+            if (distance <= .0001f) return false;
+
+            // Check both ends at their own height so a floor between storeys is not a wall.
+            Vector3 direction = delta / distance;
+            return HasBatBarrier(humanFeet + Vector3.up * 1.12f, direction, distance) ||
+                HasBatBarrier(squirrelFeet + Vector3.up * .18f, -direction, distance);
+        }
+
+        private static bool HasBatBarrier(Vector3 origin, Vector3 direction, float distance)
+        {
+            foreach (var hit in Physics.RaycastAll(origin, direction, distance, ~0, QueryTriggerInteraction.Ignore))
+            {
+                for (Transform part = hit.collider.transform; part != null; part = part.parent)
+                {
+                    if (part.name is "Floor" or "Ceilings" or "Stair") break;
+                    if (part.name is "Wall" or "Walls" or "Struct" or "Stairwell Enclosure" or "Doors" or
+                        "Ground envelope" or "Upper envelope" or "Front Door Hinge") return true;
+                }
+            }
+            return false;
+        }
+
         private void SwingBat(RaidParticipant human, float attackYaw)
         {
             double now = Now;
@@ -398,12 +425,15 @@ namespace NutNut.Multiplayer
             writer.WriteValueSafe(human.Id);
             Broadcast(Swing, writer);
             Vector3 forward = Quaternion.Euler(0f, attackYaw, 0f) * Vector3.forward;
+            Vector3 origin = human.Root.transform.position;
+            Physics.SyncTransforms();
             bool hit = false;
             foreach (var victim in pawns.Values)
             {
                 if (!victim.IsSquirrelInside || victim.KnockedBack || victim.ImmuneUntil > now || IsHidden(victim.Id)) continue;
-                Vector3 offset = victim.Root.transform.position - human.Root.transform.position;
-                if (!IsInBatArc(forward, offset)) continue;
+                Vector3 target = victim.Root.transform.position;
+                Vector3 offset = target - origin;
+                if (!IsInBatArc(forward, offset) || IsBatPathBlocked(origin, target)) continue;
                 offset.y = 0f;
                 victim.Lives--;
                 victim.BeginKnockback(offset.sqrMagnitude > .0001f ? offset.normalized : forward, now);

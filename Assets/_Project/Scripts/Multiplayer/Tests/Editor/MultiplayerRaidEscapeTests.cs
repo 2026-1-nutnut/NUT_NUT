@@ -41,6 +41,31 @@ namespace NutNut.Multiplayer.Tests
             Assert.That(MultiplayerRaidRound.IsInBatArc(Vector3.forward, new Vector3(x, y, z)), Is.EqualTo(expected));
         }
 
+        [TestCase("Struct", 1.12f, false, true)]
+        [TestCase("Upper envelope", 3.78f, false, true)]
+        [TestCase("Doors", 1.12f, false, true)]
+        [TestCase("Floor", 1.12f, false, false)]
+        [TestCase("Furniture", 1.12f, false, false)]
+        [TestCase("Struct", 1.12f, true, false)]
+        public void BatChecksWallsAtBothPlayersHeights(string groupName, float height, bool trigger, bool blocked)
+        {
+            var human = new Vector3(500f, 200f, 500f);
+            var squirrel = human + new Vector3(0f, 3.6f, 1.2f);
+            var group = new GameObject(groupName);
+            group.transform.SetParent(root.transform);
+            var panel = new GameObject("Panel");
+            panel.transform.SetParent(group.transform);
+            panel.transform.position = human + new Vector3(0f, height, .6f);
+            var collider = panel.AddComponent<BoxCollider>();
+            collider.size = new Vector3(1f, .3f, .1f);
+            collider.isTrigger = trigger;
+            Physics.SyncTransforms();
+
+            Assert.That(MultiplayerRaidRound.IsBatPathBlocked(human, squirrel), Is.EqualTo(blocked));
+            collider.enabled = false;
+            Assert.That(MultiplayerRaidRound.IsBatPathBlocked(human, squirrel), Is.False);
+        }
+
         [Test]
         public void ResultsShowEveryPlayerAndKeepScoresSeparateForMatchingNicknames()
         {
