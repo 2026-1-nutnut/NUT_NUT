@@ -37315,7 +37315,6 @@ GameObject:
   - component: {fileID: 1549170778}
   - component: {fileID: 1549170779}
   - component: {fileID: 1549170780}
-  - component: {fileID: 1549170785}
   m_Layer: 0
   m_Name: ExtractionPoint
   m_TagString: Untagged
@@ -37323,18 +37322,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1549170785
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1549170777}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 6fa79eaa2825463181299dbad01c7b2b, type: 3}
-  m_Name:
-  m_EditorClassIdentifier:
 --- !u!4 &1549170778
 Transform:
   m_ObjectHideFlags: 0
@@ -45342,7 +45329,6 @@ GameObject:
   m_Component:
   - component: {fileID: 2032666497}
   - component: {fileID: 2032666498}
-  - component: {fileID: 2032666499}
   m_Layer: 0
   m_Name: Bedroom - window curtain recess
   m_TagString: Untagged
@@ -45350,23 +45336,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &2032666499
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2032666496}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 14199bd660fb474b9dbab0cc5de5170c, type: 3}
-  m_Name:
-  m_EditorClassIdentifier:
-  frameMaterial: {fileID: 2100000, guid: 66d56847d54bab342b01aa0d83edd0b9, type: 2}
-  halfWidth: 0.58
-  approachDepth: 1.22
-  floorOffset: -0.145
-  outsideDepth: 0.95
 --- !u!4 &2032666497
 Transform:
   m_ObjectHideFlags: 0

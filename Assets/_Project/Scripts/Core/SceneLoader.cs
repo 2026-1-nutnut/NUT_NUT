@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.IO;
-using NutNut.Multiplayer;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -23,35 +22,15 @@ public class SceneLoader : MonoBehaviour
             gameManager = GetComponent<GameManager>();
 
         gameManager.OnSceneTransitionRequested += HandleSceneTransitionRequested;
-        SceneManager.sceneLoaded += NotifyNetworkSceneLoaded;
     }
 
     private void OnDisable()
     {
         gameManager.OnSceneTransitionRequested -= HandleSceneTransitionRequested;
-        SceneManager.sceneLoaded -= NotifyNetworkSceneLoaded;
-    }
-
-    private void NotifyNetworkSceneLoaded(Scene scene, LoadSceneMode mode)
-    {
-        if (mode != LoadSceneMode.Single || isLoading ||
-            (!MultiplayerRoomServices.ActiveRound.HasValue && MultiplayerRoomServices.PendingRoom == null)) return;
-        receivedInitialRequest = true;
-        OnSceneLoaded?.Invoke(scene.name);
     }
 
     private void HandleSceneTransitionRequested(string sceneName)
     {
-        if (MultiplayerRoomServices.ActiveRound.HasValue)
-        {
-            var path = ResolveScenePath(sceneName);
-            var load = MultiplayerRoomServices.BeginNetworkLoad;
-            if (path == null || load == null || isLoading)
-                throw new InvalidOperationException("멀티플레이 씬 전환을 시작할 수 없습니다.");
-            receivedInitialRequest = true;
-            load(path);
-            return;
-        }
         // GameManager.Start sends this only after the initial scene has become available.
         if (!receivedInitialRequest)
         {
