@@ -472,8 +472,11 @@ public sealed partial class NpcBrain
 
     private sealed class ChaseState : NpcState
     {
+        private const float MissedGrabFollowThrough = 0.25f;
+        private const float MissedGrabRetryDelay = 0.45f;
         private float repath;
         private float reachTimer;
+        private float missedGrabAt = float.NegativeInfinity;
         private float blockedTime;
         private Vector3 excludedGoal;
         private Vector3 blockedTarget;
@@ -535,11 +538,16 @@ public sealed partial class NpcBrain
                 if (reachTimer > 0f) return;
                 if (o.IsKnownReachTarget() && o.CanReachGrab(o.transform.position, o.SquirrelPosition) && o.CompleteCatch()) return;
                 o.RaiseGrabMoment(GrabMoment.Missed, o.SquirrelPosition);
+                missedGrabAt = o.simTime;
                 repath = 0f;
                 hasPlan = bypassing = false;
                 return;
             }
-            if (o.CanCatchSquirrel() && o.IsKnownReachTarget() && o.CanReachGrab(o.transform.position, o.SquirrelPosition))
+
+            float sinceMiss = o.simTime - missedGrabAt;
+            if (sinceMiss < MissedGrabFollowThrough) return;
+            if (sinceMiss >= MissedGrabRetryDelay && o.CanCatchSquirrel() && o.IsKnownReachTarget() &&
+                o.CanReachGrab(o.transform.position, o.SquirrelPosition))
             {
                 if (!o.FaceDirection(o.SquirrelPosition - o.transform.position, dt, 30f))
                 {
@@ -583,7 +591,6 @@ public sealed partial class NpcBrain
                     hasPlan = bypassing = true;
                 }
             }
-            o.SetAnimation("Run", NpcPosture.Stand);
             if (!hasPlan && repath <= 0f)
             {
                 repath = 0.35f;
@@ -601,11 +608,12 @@ public sealed partial class NpcBrain
             {
                 hasPlan = bypassing = false;
                 repath = blockedTime = 0f;
+                o.SetAnimation("Run", NpcPosture.Stand);
                 return;
             }
             if (arrived || o.Speed < 0.1f) blockedTime += dt;
             else blockedTime = 0f;
-            if (arrived) o.SetAnimation("LookAround", NpcPosture.Stand);
+            o.SetAnimation(arrived ? "LookAround" : "Run", NpcPosture.Stand);
         }
     }
 

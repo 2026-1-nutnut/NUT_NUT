@@ -5,6 +5,7 @@ using UnityEngine;
 [DefaultExecutionOrder(25), DisallowMultipleComponent]
 public sealed class NpcAnimatorBridge : MonoBehaviour
 {
+    private const float AttackCrossFade = 0.08f;
     [SerializeField] private NpcBrain brain;
     [SerializeField] private Animator animator;
     [SerializeField, Min(0f)] private float crossFade = 0.25f;
@@ -106,7 +107,8 @@ public sealed class NpcAnimatorBridge : MonoBehaviour
         string state = Resolve(key);
         if (state == current) return;
         current = state;
-        animator.CrossFadeInFixedTime(state, crossFade, 0);
+        float blend = key == "Attack" ? Mathf.Min(crossFade, AttackCrossFade) : crossFade;
+        animator.CrossFadeInFixedTime(state, blend, 0);
     }
 
     private string Resolve(string key)
