@@ -32,18 +32,38 @@ public class RaidSignpostView_TEMP : MonoBehaviour, IRaidSignpostView
 
     private void Awake()
     {
-        if (font == null)
-        {
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        }
+        var style = GamePanelStyle.Current;
+        font = style.Body;
+        rowColor = GamePanelStyle.Tan;
+        rowSelectedColor = GamePanelStyle.Cream;
+        lockedRowColor = GamePanelStyle.Walnut;
+        lockedTextColor = GamePanelStyle.Tan;
+        textColor = GamePanelStyle.Ink;
+        style.Paint(panelRoot.GetComponent<Image>(), GamePanelStyle.Leather);
+        style.Paint(listContent.parent.GetComponent<Image>(), GamePanelStyle.Walnut);
+        var title = panelRoot.transform.Find("Title").GetComponent<Text>();
+        title.font = style.Heading;
+        title.color = GamePanelStyle.Cream;
+        title.alignment = TextAnchor.MiddleLeft;
 
         if (departButton != null)
         {
+            style.Paint(departButton.GetComponent<Image>(), GamePanelStyle.Cream);
+            var caption = departButton.GetComponentInChildren<Text>(true);
+            caption.font = style.Heading;
+            caption.color = GamePanelStyle.Ink;
+            var depart = (RectTransform)departButton.transform;
+            depart.anchoredPosition = new Vector2(0f, depart.anchoredPosition.y);
             departButton.onClick.AddListener(() => DepartClicked?.Invoke());
         }
 
         if (closeButton != null)
         {
+            var close = (RectTransform)closeButton.transform;
+            close.anchorMin = close.anchorMax = close.pivot = Vector2.one;
+            close.anchoredPosition = new Vector2(-24, -24);
+            close.sizeDelta = new Vector2(64, 64);
+            style.SetCloseIcon(closeButton);
             closeButton.onClick.AddListener(() => CloseClicked?.Invoke());
         }
     }
@@ -76,6 +96,10 @@ public class RaidSignpostView_TEMP : MonoBehaviour, IRaidSignpostView
             CreateRow(i, rows[i]);
         }
 
+        listContent.anchorMin = new Vector2(0f, .5f);
+        listContent.anchorMax = new Vector2(1f, .5f);
+        listContent.pivot = new Vector2(.5f, .5f);
+        listContent.anchoredPosition = Vector2.zero;
         listContent.sizeDelta = new Vector2(listContent.sizeDelta.x, rows.Count * rowHeight);
     }
 
@@ -106,7 +130,7 @@ public class RaidSignpostView_TEMP : MonoBehaviour, IRaidSignpostView
         rect.offsetMin = new Vector2(10f, -(index + 1) * rowHeight + 5f);
         rect.offsetMax = new Vector2(-10f, -index * rowHeight - 5f);
         var background = rowObject.GetComponent<Image>();
-        background.color = data.locked ? lockedRowColor : rowColor;
+        GamePanelStyle.Current.Paint(background, data.locked ? lockedRowColor : rowColor);
 
         if (data.locked)
         {
@@ -117,7 +141,7 @@ public class RaidSignpostView_TEMP : MonoBehaviour, IRaidSignpostView
         else
         {
             var button = rowObject.AddComponent<Button>();
-            button.transition = Selectable.Transition.None;
+            button.targetGraphic = background;
             button.onClick.AddListener(() => ZoneClicked?.Invoke(index));
             CreateText(rect, data.name, 30f, 300f, textColor);
             CreateText(rect, data.difficultyText, 340f, 220f, textColor);
@@ -141,7 +165,7 @@ public class RaidSignpostView_TEMP : MonoBehaviour, IRaidSignpostView
         textRect.sizeDelta = new Vector2(width, 0f);
         Text text = textObject.GetComponent<Text>();
         text.font = font;
-        text.fontSize = 34;
+        text.fontSize = x < 100f ? 32 : 26;
         text.alignment = TextAnchor.MiddleLeft;
         text.color = color;
         text.raycastTarget = false;

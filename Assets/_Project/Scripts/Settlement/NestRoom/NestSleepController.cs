@@ -145,8 +145,38 @@ public class NestSleepController : MonoBehaviour
         sleepRoutine = StartCoroutine(SleepSequence());
     }
 
+    private void StyleConfirmPopup()
+    {
+        GamePanelStyle style = GamePanelStyle.Current;
+        if (style == null || popupRoot == null) return;
+
+        if (popupRoot.TryGetComponent(out Image panel))
+            style.Paint(panel, GamePanelStyle.Cream);
+
+        if (messageText != null)
+        {
+            if (style.Heading != null) messageText.font = style.Heading;
+            messageText.color = GamePanelStyle.Ink;
+            messageText.alignment = TextAnchor.MiddleCenter;
+        }
+
+        StyleChoice(sleepButton, style, GamePanelStyle.Leather, GamePanelStyle.Cream);
+        StyleChoice(cancelButton, style, GamePanelStyle.Tan, GamePanelStyle.Ink);
+    }
+
+    private static void StyleChoice(Button button, GamePanelStyle style, Color background, Color ink)
+    {
+        if (button == null) return;
+        if (button.targetGraphic is Image image) style.Paint(image, background);
+        Text label = button.GetComponentInChildren<Text>(true);
+        if (label == null) return;
+        if (style.Body != null) label.font = style.Body;
+        label.color = ink;
+    }
+
     private void Awake()
     {
+        StyleConfirmPopup();
         SetPopup(false);
         SetFade(0f);
         if (fadeImage != null)

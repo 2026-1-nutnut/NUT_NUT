@@ -1010,8 +1010,27 @@ public class TownTutorialDay1 : MonoBehaviour
         }
     }
 
+    private InventoryToggle guideInventory;
+
+    private Vector3? LandlordGuidePosition()
+    {
+        if (!IsRunning || busy || markObject == null || !markObject.activeInHierarchy ||
+            markAnchor == null || (guideInventory != null && guideInventory.IsVisible))
+            return null;
+        if (landlordTalkPoint != null &&
+            landlordTalkPoint.HorizontalDistanceSquared(player.transform.position) <= landlordTalkPoint.Radius * landlordTalkPoint.Radius)
+            return null;
+        return markAnchor.position;
+    }
+
     private void BuildMark()
     {
+        if (player != null)
+        {
+            guideInventory = FindFirstObjectByType<InventoryToggle>();
+            ObjectiveArrow.Create(transform, player.transform, LandlordGuidePosition);
+        }
+
         markObject = new GameObject("TutorialLandlordMark", typeof(RectTransform), typeof(Canvas));
         markObject.transform.SetParent(transform, false);
         var canvas = markObject.GetComponent<Canvas>();

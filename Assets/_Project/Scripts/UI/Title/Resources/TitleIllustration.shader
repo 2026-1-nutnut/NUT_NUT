@@ -18,7 +18,7 @@ Shader "NutNut/UI/Title Illustration"
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #pragma multi_compile_local _ TITLE_LOGO
+            #pragma multi_compile_local _ TITLE_PAPER
             #include "UnityCG.cginc"
 
             struct Input { float4 position : POSITION; float2 uv : TEXCOORD0; half4 color : COLOR; };
@@ -72,33 +72,49 @@ Shader "NutNut/UI/Title Illustration"
                 return y < extent ? sign(d.y)*(sampleY-y)-lidBend : 0;
             }
 
+            float paperHash(float2 cell)
+            {
+                float3 h = frac(float3(cell.xyx) * .1031);
+                h += dot(h, h.yzx + 33.33);
+                return frac((h.x + h.y) * h.z);
+            }
+
+            float paperNoise(float2 p)
+            {
+                float2 cell = floor(p);
+                float2 w = smoothstep(0.0, 1.0, frac(p));
+                return lerp(lerp(paperHash(cell), paperHash(cell + float2(1,0)), w.x),
+                            lerp(paperHash(cell + float2(0,1)), paperHash(cell + 1.0), w.x), w.y);
+            }
+
             half4 frag(Varyings input) : SV_Target
             {
                 float2 uv = input.uv;
-                #if defined(TITLE_LOGO)
-                    half4 ink = tex2D(_MainTex, uv);
-                    float ridge = smoothstep(.36,.51,uv.y) * (1-smoothstep(.51,.6,uv.y));
-                    float sweep = frac(_TitleClock / 4.6) * 2.4 - .55;
-                    float gleam = 1-smoothstep(.015,.105,abs(uv.x + .13*uv.y - sweep));
-                    half3 silver = lerp(half3(.68,.76,.81), half3(.98,.985,1), smoothstep(.1,.74,uv.y));
-                    ink.rgb *= lerp(silver, half3(1,1,1), saturate(ridge*.65+gleam));
-                    return ink * input.color;
+                #if defined(TITLE_PAPER)
+                float2 paper = uv * float2(701,234);
+                float grain = paperNoise(paper * .83) - .5;
+                float fibre = paperNoise(float2(paper.x * .27 + paper.y * .19, paper.y * .91)) - .5;
+                float pulp = paperNoise(paper * .085) - .5;
+                half4 ink = input.color;
+                ink.rgb *= 1.0 + .085 * grain + .075 * fibre + .045 * pulp;
+                ink.a *= tex2D(_MainTex, uv).a;
+                return ink;
                 #else
-                    const float2 size = float2(1328,1184);
-                    float2 p = float2(uv.x,1-uv.y)*size;
-                    float2 q = p;
-                    float blink = pulse(_TitleClock,1,.16);
-                    q.y += eyelid(p,float2(831,449),float2(52,59),blink);
-                    q.y += eyelid(p,float2(1033,437),float2(25,54),blink);
-                    float twitch = pulse(_TitleClock,1.8,.23);
-                    q += turn(p,float2(676,265), .107*twitch*mask(p,float2(690,123),float2(130,164)));
-                    q += turn(p,float2(956,251),-.09*twitch*mask(p,float2(952,120),float2(121,148)));
-                    float sway = sin(_TitleClock*UNITY_PI);
-                    q += turn(p,float2(450,737),.030*sway*mask(p,float2(317,369),float2(300,390)));
-                    half4 fur = tex2D(_MainTex,float2(q.x/size.x,1-q.y/size.y));
-                    // Discard residual matte noise outside the fur while retaining the soft painted edge.
-                    fur.a = saturate((fur.a - .035h) / .955h);
-                    return fur * input.color;
+                const float2 size = float2(1328,1184);
+                float2 p = float2(uv.x,1-uv.y)*size;
+                float2 q = p;
+                float blink = pulse(_TitleClock,1,.16);
+                q.y += eyelid(p,float2(831,449),float2(52,59),blink);
+                q.y += eyelid(p,float2(1033,437),float2(25,54),blink);
+                float twitch = pulse(_TitleClock,1.8,.23);
+                q += turn(p,float2(676,265), .107*twitch*mask(p,float2(690,123),float2(130,164)));
+                q += turn(p,float2(956,251),-.09*twitch*mask(p,float2(952,120),float2(121,148)));
+                float sway = sin(_TitleClock*UNITY_PI);
+                q += turn(p,float2(450,737),.030*sway*mask(p,float2(317,369),float2(300,390)));
+                half4 fur = tex2D(_MainTex,float2(q.x/size.x,1-q.y/size.y));
+                // Discard residual matte noise outside the fur while retaining the soft painted edge.
+                fur.a = saturate((fur.a - .035h) / .955h);
+                return fur * input.color;
                 #endif
             }
             ENDHLSL

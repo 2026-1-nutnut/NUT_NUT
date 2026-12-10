@@ -13,6 +13,10 @@ public sealed class GamePanelStyle : ScriptableObject
     public Font Body => body;
     public Font Heading => heading;
     public Sprite Surface => surface;
+    [SerializeField] private Sprite inventoryCell;
+    [SerializeField] private Sprite inventoryCard;
+    public Sprite InventoryCell => inventoryCell;
+    public Sprite InventoryCard => inventoryCard;
     public static readonly Color Cream = new Color32(244, 223, 194, 255);
     public static readonly Color Tan = new Color32(218, 189, 161, 255);
     public static readonly Color Leather = new Color32(127, 85, 69, 255);

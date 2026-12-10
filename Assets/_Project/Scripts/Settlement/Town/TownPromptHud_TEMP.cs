@@ -7,38 +7,37 @@ public class TownPromptHud_TEMP : MonoBehaviour
     [SerializeField] private TownInteractor interactor;
     [SerializeField, Min(8)] private int fontSize = 22;
     private InventoryToggle inventory;
-    private GameObject hud;
-    private RectTransform card;
-    private Text key;
-    private Text targetName;
+    private InteractionPrompt prompt;
 
     private void LateUpdate()
     {
         var target = interactor != null ? interactor.Current : null;
         if (target == null)
         {
-            if (hud != null) hud.SetActive(false);
+            prompt?.Hide();
             return;
         }
-        if (hud == null) Build();
-        hud.SetActive(true);
         if (inventory == null) inventory = FindFirstObjectByType<InventoryToggle>();
-        // QuickBarClearance is measured in screen pixels, as is this overlay.
-        float clearance = inventory != null ? inventory.QuickBarClearance : 0f;
-        card.anchoredPosition = new Vector2(0f, Mathf.Max(36f, clearance + 16f));
-        key.text = KeyboardBindings.Current.Label(KeyboardAction.Interact);
-        targetName.text = target.Label;
-        float keyWidth = Mathf.Max(42f, key.preferredWidth + 18f);
-        float width = Mathf.Min(Screen.width - 16f, keyWidth + targetName.preferredWidth + 48f);
-        card.sizeDelta = new Vector2(width, 56f);
-        ((RectTransform)key.transform.parent).sizeDelta = new Vector2(keyWidth, 38f);
-        targetName.rectTransform.offsetMin = new Vector2(keyWidth + 24f, 0f);
+        prompt ??= new InteractionPrompt(transform, fontSize);
+        prompt.Show(target.Label, KeyboardAction.Interact, inventory != null ? inventory.QuickBarClearance : 0f);
     }
 
-    private void Build()
+    private void OnDisable() => prompt?.Hide();
+}
+
+internal sealed class InteractionPrompt
+{
+    private readonly int fontSize;
+    private GameObject hud;
+    private RectTransform card;
+    private Text key;
+    private Text targetName;
+
+    internal InteractionPrompt(Transform owner, int fontSize, UnityEngine.Events.UnityAction clicked = null)
     {
-        hud = new GameObject("Town Interaction Prompt", typeof(RectTransform), typeof(Canvas));
-        hud.transform.SetParent(transform, false);
+        this.fontSize = fontSize;
+        hud = new GameObject("Interaction Prompt", typeof(RectTransform), typeof(Canvas));
+        hud.transform.SetParent(owner, false);
         var canvas = hud.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 11;
@@ -46,6 +45,14 @@ public class TownPromptHud_TEMP : MonoBehaviour
         surface.transform.SetParent(hud.transform, false);
         surface.raycastTarget = false;
         GamePanelStyle.Current.Paint(surface, GamePanelStyle.Walnut);
+        if (clicked != null)
+        {
+            hud.AddComponent<GraphicRaycaster>();
+            surface.raycastTarget = true;
+            var button = surface.gameObject.AddComponent<Button>();
+            button.targetGraphic = surface;
+            button.onClick.AddListener(clicked);
+        }
         card = surface.rectTransform;
         card.anchorMin = card.anchorMax = card.pivot = new Vector2(.5f, 0f);
 
@@ -76,8 +83,19 @@ public class TownPromptHud_TEMP : MonoBehaviour
         return text;
     }
 
-    private void OnDisable()
+    internal void Hide() => hud.SetActive(false);
+
+    internal void Show(string caption, KeyboardAction action, float clearance)
     {
-        if (hud != null) hud.SetActive(false);
+        hud.SetActive(true);
+        card.anchoredPosition = new Vector2(0f, Mathf.Max(36f, clearance + 16f));
+        key.text = KeyboardBindings.Current.Label(action);
+        targetName.text = caption;
+        float keyWidth = Mathf.Max(42f, key.preferredWidth + 18f);
+        float width = Mathf.Min(Screen.width - 16f, keyWidth + targetName.preferredWidth + 48f);
+        card.sizeDelta = new Vector2(width, 56f);
+        ((RectTransform)key.transform.parent).sizeDelta = new Vector2(keyWidth, 38f);
+        targetName.rectTransform.offsetMin = new Vector2(keyWidth + 24f, 0f);
     }
+
 }
