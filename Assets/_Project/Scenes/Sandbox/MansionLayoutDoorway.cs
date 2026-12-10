@@ -11,10 +11,10 @@ public sealed class MansionLayoutDoorway : MonoBehaviour
         if (primaryLeaf == null || secondaryLeaf == null)
             return;
 
-        if (primaryLeaf.IsOpenOrOpening)
-            secondaryLeaf.BeginOpening();
-        else if (secondaryLeaf.IsOpenOrOpening)
-            primaryLeaf.BeginOpening();
+        if (primaryLeaf.IsOpening)
+            OpenLeaf(secondaryLeaf);
+        else if (secondaryLeaf.IsOpening)
+            OpenLeaf(primaryLeaf);
     }
 
     [ContextMenu("Open Doorway in Play Mode")]
@@ -23,8 +23,18 @@ public sealed class MansionLayoutDoorway : MonoBehaviour
         if (!Application.isPlaying)
             return;
 
-        primaryLeaf?.BeginOpening();
-        secondaryLeaf?.BeginOpening();
+        OpenLeaf(primaryLeaf);
+        OpenLeaf(secondaryLeaf);
+    }
+
+    private static void OpenLeaf(RaidDoor leaf)
+    {
+        if (leaf == null || leaf.IsOpenOrOpening || leaf.Leaf == null)
+            return;
+
+        Vector3 center = leaf.Leaf.center;
+        if (!leaf.TryOpenFrom(leaf.transform.TransformPoint(center + Vector3.back)))
+            leaf.TryOpenFrom(leaf.transform.TransformPoint(center + Vector3.forward));
     }
 
     [ContextMenu("Reset Doorway in Play Mode")]
