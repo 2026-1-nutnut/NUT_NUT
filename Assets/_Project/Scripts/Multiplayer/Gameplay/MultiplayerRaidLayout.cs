@@ -25,32 +25,14 @@ namespace NutNut.Multiplayer
                 var layout = root.GetComponentInChildren<MultiplayerRaidLayout>(true);
                 if (layout != null) return layout;
             }
-            if (mapId != "house-raid" && mapId != "mansion-raid") return null;
-            var house = new GameObject("Multiplayer raid anchors").AddComponent<MultiplayerRaidLayout>();
-            SceneManager.MoveGameObjectToScene(house.gameObject, scene);
+            if (mapId != "house-raid") return null;
+            var house = new GameObject("House raid multiplayer anchors").AddComponent<MultiplayerRaidLayout>();
             Transform Point(string name, float x, float z, float yaw = 0f)
             {
                 var point = new GameObject(name).transform;
                 point.SetParent(house.transform, false);
                 point.SetPositionAndRotation(new Vector3(x, .065f, z), Quaternion.Euler(0f, yaw, 0f));
                 return point;
-            }
-            if (mapId == "mansion-raid")
-            {
-                var window = scene.GetRootGameObjects().SelectMany(root =>
-                    root.GetComponentsInChildren<Transform>(true)).FirstOrDefault(t => t.name == "Open Pantry Window Crossing");
-                if (window == null) return null;
-                house.window = window;
-                house.frontDoor = window.parent;
-                house.humanSpawn = Point("House owner", 6.1f, 3.2f);
-                house.squirrelSpawns = new[] { Point("Squirrel 1", -.7f, -2.5f), Point("Squirrel 2", 0, -2.5f),
-                    Point("Squirrel 3", .7f, -2.5f) };
-                var loot = new System.Collections.Generic.List<Transform>();
-                foreach (float x in new[] { -6.1f, -2.65f, 0f, 2.65f, 6.1f })
-                    foreach (float z in new[] { -3.2f, -1.6f, 1.6f, 3.2f })
-                        loot.Add(Point("Loot " + loot.Count, x, z));
-                house.lootSpawns = loot.ToArray();
-                return house;
             }
             house.humanSpawn = Point("House owner", 5.95f, 0);
             house.squirrelSpawns = new[] { Point("Squirrel 1", .35f, .15f), Point("Squirrel 2", -.05f, .2f), Point("Squirrel 3", -.5f, .1f) };
