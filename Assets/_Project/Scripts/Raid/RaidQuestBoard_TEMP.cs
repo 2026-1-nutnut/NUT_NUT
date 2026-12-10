@@ -9,10 +9,10 @@ internal sealed class RaidQuestBoard_TEMP : MonoBehaviour
 {
     private GameManager manager;
     private GameObject board, canvas, panel, hud;
-    private Text hudText, hudHeader, notice;
+    private Text hudText, hudHeader, hudToggle, notice;
     private readonly Text[] offers = new Text[3];
     private readonly Button[] rerolls = new Button[3];
-    private readonly Button[] offerButtons = new Button[3];
+    private readonly Text[] descriptions = new Text[3];
     private Button acceptButton;
     private bool locked, chasing;
     private bool hudExpanded = true;
@@ -146,9 +146,10 @@ internal sealed class RaidQuestBoard_TEMP : MonoBehaviour
         string sceneName = SceneManager.GetActiveScene().name;
         bool isRaid = GameManager.IsRaidScene(sceneName);
         bool showHud = ShowsQuestHud(sceneName) && !panel.activeSelf;
-        if (hud.activeSelf != showHud) hud.SetActive(showHud);
+        bool hudVisible = showHud && !TownInputLock.IsLocked && !SettingsController.IsOpen && !TitleScreenFade.IsActive;
+        if (hud.activeSelf != hudVisible) hud.SetActive(hudVisible);
         if (!showHud) return;
-        if (!SettingsController.IsOpen && !TitleScreenFade.IsActive &&
+        if (hudVisible &&
             UnityEngine.InputSystem.Keyboard.current?.xKey.wasPressedThisFrame == true)
         {
             hudExpanded = !hudExpanded;
@@ -156,11 +157,11 @@ internal sealed class RaidQuestBoard_TEMP : MonoBehaviour
         }
         if (!RaidQuest_TEMP.HasActive)
         {
-            hudHeader.text = $"퀘스트  [X] {(hudExpanded ? "접기" : "펼치기")}";
-            hudText.text = "수락한 퀘스트가 없습니다.\n마을 게시판에서 의뢰를 수락하세요.";
+            hudHeader.text = "퀘스트";
+            SetHudBody("마을 게시판에서 의뢰를 수락하세요");
             return;
         }
-        hudHeader.text = $"퀘스트  ({Math.Min(RaidQuest_TEMP.Attempts + 1, 3)}/3일)    [X] {(hudExpanded ? "접기" : "펼치기")}";
+        hudHeader.text = $"퀘스트   {Math.Min(RaidQuest_TEMP.Attempts + 1, 3)}/3일";
         if (isRaid)
         {
             if (!RaidQuest_TEMP.InRaid && RaidQuest_TEMP.HasPending &&
@@ -187,7 +188,7 @@ internal sealed class RaidQuestBoard_TEMP : MonoBehaviour
             lines.Add($"{state.Quest.Name} · {status}");
         }
         if (RaidQuest_TEMP.SpawnFailed) lines.Add("필수 아이템 배치 실패 · 이번 약탈은 횟수에서 제외");
-        hudText.text = string.Join("\n", lines);
+        SetHudBody(string.Join("\n", lines));
     }
 
     private void OpenBoard()
@@ -229,10 +230,10 @@ internal sealed class RaidQuestBoard_TEMP : MonoBehaviour
         for (int i = 0; i < 3; i++)
         {
             var quest = RaidQuest_TEMP.Definitions[RaidQuest_TEMP.Offers[i]];
-            offers[i].text = $"{quest.Name}\n{quest.Description}";
+            offers[i].text = quest.Name;
+            descriptions[i].text = quest.Description;
             rerolls[i].interactable = !active && !RaidQuest_TEMP.Rerolled[i];
-            offerButtons[i].interactable = false;
-            offerButtons[i].image.color = new Color(.35f, .25f, .16f);
+            rerolls[i].GetComponentInChildren<Text>().text = RaidQuest_TEMP.Rerolled[i] ? "교체 완료" : "바꾸기";
         }
         acceptButton.interactable = !active;
     }
@@ -271,53 +272,80 @@ internal sealed class RaidQuestBoard_TEMP : MonoBehaviour
 
     private void BuildCanvas()
     {
-        font = GamePanelStyle.Current != null && GamePanelStyle.Current.Body != null ? GamePanelStyle.Current.Body :
-            Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        font = DialoguePanel.ReadingFont;
         canvas = new GameObject("QuestCanvas_TEMP", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         canvas.transform.SetParent(transform, false);
         var cv = canvas.GetComponent<Canvas>(); cv.renderMode = RenderMode.ScreenSpaceOverlay; cv.sortingOrder = 80;
         var scaler = canvas.GetComponent<CanvasScaler>(); scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920, 1080);
-        panel = Box("BoardPanel", canvas.transform, new Vector2(.5f, .5f), Vector2.zero, new Vector2(1000, 680), new Color(.13f, .10f, .08f, .97f));
-        TextAt("퀘스트 게시판", panel.transform, new Vector2(0, 275), new Vector2(900, 55), 38);
-        notice = TextAt("", panel.transform, new Vector2(0, 220), new Vector2(900, 45), 22);
+        scaler.matchWidthOrHeight = .5f;
+        panel = Box("Board backdrop", canvas.transform, Vector2.one * .5f, Vector2.zero, Vector2.zero, new Color(.13f,.09f,.07f,.5f));
+        var backdrop = (RectTransform)panel.transform;
+        backdrop.anchorMin = Vector2.zero;
+        backdrop.anchorMax = Vector2.one;
+        backdrop.offsetMin = backdrop.offsetMax = Vector2.zero;
+        var paper = Box("BoardPanel", backdrop, Vector2.one * .5f, Vector2.zero, new Vector2(928,612), GamePanelStyle.Cream).transform;
+        var heading = TextAt("퀘스트 게시판", paper, new Vector2(0,250), new Vector2(832,56), 38);
+        heading.font = GamePanelStyle.Current.Body;
+        notice = TextAt("", paper, new Vector2(0,197), new Vector2(832,44), 22);
         for (int i = 0; i < 3; i++)
         {
             int slot = i;
-            var row = ButtonAt("", panel.transform, new Vector2(-70, 125 - i * 150), new Vector2(730, 115), () => { });
-            row.transition = Selectable.Transition.None;
-            row.interactable = false;
-            offerButtons[i] = row;
-            offers[i] = row.GetComponentInChildren<Text>();
-            offers[i].fontSize = 25;
-            rerolls[i] = ButtonAt("바꾸기", panel.transform, new Vector2(370, 125 - i * 150), new Vector2(130, 70), () => Reroll(slot));
+            float y = 100 - i * 112;
+            Box("Rule", paper, Vector2.one * .5f, new Vector2(0,y+58), new Vector2(832,2), GamePanelStyle.Tan);
+            offers[i] = TextAt("", paper, new Vector2(-96,y+16), new Vector2(640,42), 28);
+            offers[i].font = heading.font;
+            descriptions[i] = TextAt("", paper, new Vector2(-96,y-24), new Vector2(640,40), 22);
+            rerolls[i] = ButtonAt("바꾸기", paper, new Vector2(338,y), new Vector2(156,52), () => Reroll(slot));
         }
-        acceptButton = ButtonAt("수락", panel.transform, new Vector2(-110, -275), new Vector2(200, 60), Accept);
-        ButtonAt("닫기", panel.transform, new Vector2(110, -275), new Vector2(200, 60), CloseBoard);
+        acceptButton = ButtonAt("의뢰 3개 수락", paper, new Vector2(302,-244), new Vector2(228,64), Accept);
+        acceptButton.image.color = GamePanelStyle.Leather;
+        acceptButton.GetComponentInChildren<Text>().color = GamePanelStyle.Cream;
+        ButtonAt("닫기", paper, new Vector2(-352,-244), new Vector2(128,64), CloseBoard);
         panel.SetActive(false);
-        hud = Box("QuestHud", canvas.transform, new Vector2(1, .5f), new Vector2(-24, 0), new Vector2(540, 300), new Color(.10f, .08f, .06f, .92f));
-        ((RectTransform)hud.transform).pivot = new Vector2(1f, .5f);
+        hud = Box("QuestHud", canvas.transform, new Vector2(1,.5f), new Vector2(-24,0), new Vector2(432,96), GamePanelStyle.Walnut);
+        ((RectTransform)hud.transform).pivot = new Vector2(1,.5f);
         hud.GetComponent<Image>().raycastTarget = false;
-        hudHeader = TextAt("퀘스트  [X] 접기", hud.transform, Vector2.zero, new Vector2(515, 44), 22);
-        var headerRect = (RectTransform)hudHeader.transform;
-        headerRect.anchorMin = headerRect.anchorMax = new Vector2(.5f, 1f);
-        headerRect.pivot = new Vector2(.5f, 1f);
-        headerRect.anchoredPosition = new Vector2(0f, -4f);
-        hudHeader.alignment = TextAnchor.MiddleLeft;
-        hudText = TextAt("", hud.transform, Vector2.zero, new Vector2(515, 235), 20);
-        var textRect = (RectTransform)hudText.transform;
-        textRect.anchorMin = textRect.anchorMax = new Vector2(.5f, 0f);
-        textRect.pivot = new Vector2(.5f, 0f);
-        textRect.anchoredPosition = new Vector2(0f, 8f);
-        hudText.alignment = TextAnchor.MiddleLeft;
+        hudHeader = TextAt("퀘스트", hud.transform, Vector2.zero, new Vector2(268,40), 23);
+        hudHeader.color = GamePanelStyle.Cream;
+        hudToggle = TextAt("", hud.transform, Vector2.zero, new Vector2(128,40), 19);
+        hudToggle.alignment = TextAnchor.MiddleRight;
+        hudToggle.color = GamePanelStyle.Tan;
+        hudText = TextAt("", hud.transform, Vector2.zero, new Vector2(384,32), 21);
+        hudText.lineSpacing = 1.22f;
+        hudText.color = GamePanelStyle.Cream;
+        PinTop(hudHeader, new Vector2(24,-8));
+        PinTop(hudToggle, new Vector2(280,-8));
+        PinTop(hudText, new Vector2(24,-52));
         hud.SetActive(false);
     }
 
     private void UpdateHudLayout()
     {
-        var rect = (RectTransform)hud.transform;
-        rect.sizeDelta = new Vector2(540f, hudExpanded ? 300f : 52f);
+        hudToggle.text = hudExpanded ? "X  접기" : "X  펼치기";
+        ResizeHud();
         hudText.gameObject.SetActive(hudExpanded);
+    }
+
+    private static void PinTop(Text text, Vector2 position)
+    {
+        var r = text.rectTransform;
+        r.anchorMin = r.anchorMax = r.pivot = Vector2.up;
+        r.anchoredPosition = position;
+    }
+
+    private void SetHudBody(string value)
+    {
+        if (hudText.text == value) return;
+        hudText.text = value;
+        ResizeHud();
+    }
+
+    private void ResizeHud()
+    {
+        float height = Mathf.Ceil(hudText.preferredHeight);
+        hudText.rectTransform.sizeDelta = new Vector2(384,height);
+        ((RectTransform)hud.transform).sizeDelta = new Vector2(432, hudExpanded ? 68 + height : 56);
     }
 
     private static GameObject Box(string name, Transform parent, Vector2 anchor, Vector2 pos, Vector2 size, Color color)
@@ -325,7 +353,10 @@ internal sealed class RaidQuestBoard_TEMP : MonoBehaviour
         var obj = new GameObject(name, typeof(RectTransform), typeof(Image));
         var rect = (RectTransform)obj.transform; rect.SetParent(parent, false);
         rect.anchorMin = rect.anchorMax = anchor; rect.anchoredPosition = pos; rect.sizeDelta = size;
-        obj.GetComponent<Image>().color = color; return obj;
+        var image = obj.GetComponent<Image>();
+        if (name == "Board backdrop" || name == "Rule") image.color = color;
+        else { GamePanelStyle.Current.Paint(image, color); image.pixelsPerUnitMultiplier = 2f; }
+        return obj;
     }
 
     private Text TextAt(string value, Transform parent, Vector2 pos, Vector2 size, int fontSize)
@@ -333,14 +364,15 @@ internal sealed class RaidQuestBoard_TEMP : MonoBehaviour
         var obj = new GameObject("Text", typeof(RectTransform), typeof(Text));
         var rect = (RectTransform)obj.transform; rect.SetParent(parent, false); rect.anchoredPosition = pos; rect.sizeDelta = size;
         var text = obj.GetComponent<Text>(); text.text = value; text.font = font; text.fontSize = fontSize;
-        text.color = new Color(.98f, .94f, .83f); text.alignment = TextAnchor.MiddleCenter; text.raycastTarget = false;
+        text.color = GamePanelStyle.Ink; text.alignment = TextAnchor.MiddleLeft; text.raycastTarget = false;
         return text;
     }
 
     private Button ButtonAt(string value, Transform parent, Vector2 pos, Vector2 size, UnityEngine.Events.UnityAction action)
     {
-        var obj = Box("Button", parent, new Vector2(.5f, .5f), pos, size, new Color(.35f, .25f, .16f));
+        var obj = Box("Button", parent, new Vector2(.5f, .5f), pos, size, GamePanelStyle.Tan);
         var button = obj.AddComponent<Button>(); button.onClick.AddListener(action);
-        TextAt(value, obj.transform, Vector2.zero, size - new Vector2(20, 10), 24); return button;
+        TextAt(value, obj.transform, Vector2.zero, size - new Vector2(20, 8), 22).alignment = TextAnchor.MiddleCenter;
+        return button;
     }
 }
