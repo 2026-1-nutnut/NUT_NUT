@@ -129,8 +129,9 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         logoutButton.gameObject.SetActive(cloud.AccountSlot);
         logoutButton.interactable = !cloud.Busy;
         googleLabel.text = cloud.CanCancelSignIn ? "로그인 취소" : cloud.Linked ? "Drive 동기화" : "Google 로그인";
+        string storage = cloud.Linked ? "Google Drive에 연결됨" : "이 기기에 저장 중";
         cloudStatus.text = cloud.CanCancelSignIn ? "브라우저에서 Google 로그인을 완료하세요." :
-            cloud.Status ?? (cloud.Linked ? "Google Drive에 연결됨" : "이 기기에 저장 중");
+            string.IsNullOrWhiteSpace(cloud.Status) ? storage : cloud.Status;
     }
 
     public void Refresh(float master, float bgm, float sfx, float sensitivity, FullScreenMode mode, Vector2Int resolution)
