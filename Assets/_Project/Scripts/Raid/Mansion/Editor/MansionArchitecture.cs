@@ -354,11 +354,29 @@ public static class MansionArchitecture
         const float lintel=2.65f;
         Model(root,Doors+(arch?"Arch_03":"Frame_02"),foot+Vector3.up*(lintel/2),
             new Vector3(width,lintel,.23f),yaw);
+        if (arch) AddArchSpandrel(root, foot, width, lintel, yaw);
         Vector3 center=foot+Vector3.up*((lintel+Storey)/2);
         var header=new Vector3(width,Storey-lintel,.17f);
         WallFinish(root,"Wall_02",foot,width,header.z,yaw,lintel);
         Box(root,"Lintel",center,header,yaw);
         Cornice(root,foot,width,yaw);
+    }
+
+    static void AddArchSpandrel(Transform root, Vector3 foot, float width, float height, float yaw)
+    {
+        var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(MansionArt + "Mansion_ArchSpandrel.asset");
+        var wall = AssetDatabase.LoadAssetAtPath<Material>("Assets/LowPolyInteriors/Materials/M_LPI_Main.mat");
+        if (!mesh || !wall) throw new InvalidOperationException("Missing mansion arch spandrel mesh or wall material.");
+
+        // The infill follows the outside of the trim and sits just behind the lintel faces.
+        var spandrel = Group(root, "Arch spandrel");
+        spandrel.localPosition = foot;
+        spandrel.localRotation = Quaternion.Euler(0f, yaw, 0f);
+        spandrel.localScale = new Vector3(width, height, .166f);
+        spandrel.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+        spandrel.gameObject.AddComponent<MeshRenderer>().sharedMaterial = wall;
+        spandrel.gameObject.AddComponent<MeshCollider>().sharedMesh = mesh;
+        GameObjectUtility.SetStaticEditorFlags(spandrel.gameObject, StaticEditorFlags.BatchingStatic);
     }
 
     static void Flight(Transform root,float x,float width,bool formal)
