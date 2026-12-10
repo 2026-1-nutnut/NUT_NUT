@@ -1,6 +1,5 @@
 using System;
 using System.Collections;
-using NutNut.Multiplayer;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -23,7 +22,6 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
     private GameObject canvasRoot;
     private CanvasGroup menu;
     private Button startButton;
-    private Button multiplayerButton;
     private Button settingsButton;
     private Button quitButton;
     private GameObject previousSelection;
@@ -39,8 +37,8 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
     private Coroutine transitionRoutine;
     private Func<bool> requestSceneStart;
     private SceneLoader sceneLoader;
-    private readonly RectTransform[] planks = new RectTransform[4];
-    private readonly Vector2[] plankSeats = new Vector2[4];
+    private readonly RectTransform[] planks = new RectTransform[3];
+    private readonly Vector2[] plankSeats = new Vector2[3];
     private Coroutine entrance;
     private AudioClip woodImpact;
     private Material squirrelMotion, silverLettering;
@@ -192,31 +190,11 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
 
     private bool CanUseTitle() =>
         isActiveAndEnabled && canvasRoot != null && canvasRoot.activeInHierarchy &&
-        entrance == null && !TitleScreenFade.IsActive && !SettingsController.IsOpen && !MultiplayerRoomScreen.IsVisible;
-
-    private void OpenMultiplayer()
-    {
-        if (!CanUseTitle() || HasRequestedStart) return;
-        PlaySelectionSound();
-        ShowMultiplayerRoom();
-    }
-
-    internal void ShowMultiplayerRoom()
-    {
-        MultiplayerRoomScreen.Open(() =>
-        {
-            if (this == null || !isActiveAndEnabled) return;
-            focusPending = false;
-            SyncModalInput();
-            EventSystem.current?.SetSelectedGameObject(multiplayerButton.gameObject);
-        });
-        SyncModalInput();
-    }
+        entrance == null && !TitleScreenFade.IsActive && !SettingsController.IsOpen;
 
     private void SyncModalInput()
     {
-        bool acceptsInput = entrance == null && !TitleScreenFade.IsActive && !SettingsController.IsOpen &&
-            !MultiplayerRoomScreen.IsVisible;
+        bool acceptsInput = entrance == null && !TitleScreenFade.IsActive && !SettingsController.IsOpen;
         if (menu.interactable == acceptsInput) return;
         menu.interactable = acceptsInput;
         menu.blocksRaycasts = acceptsInput;
@@ -415,41 +393,30 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         Rect("Wooden Post", panel, signSize, signPosition).gameObject
             .AddComponent<TitleSignGraphic>().Configure(signArt, -1);
 
-        var topSeat = new Vector2(-504f, -103f);
-        var middleSeat = new Vector2(-584f, -242f);
-        var lowerSeat = new Vector2(-453f, -351f);
-        startButton = BuildButton(panel, "Start Button", "싱글 플레이", topSeat,
-            new Vector2(490f, 78f), 7.81f, 44, null);
-        multiplayerButton = BuildButton(panel, "Multiplayer Button", "멀티 플레이", middleSeat + Vector2.up * 19,
-            new Vector2(355f, 76f), -4.77f, 38, null);
-        settingsButton = BuildButton(panel, "Settings Button", "SETTINGS", middleSeat + Vector2.down * 84,
+        startButton = BuildButton(panel, "Start Button", "GAME START", new Vector2(-504f, -103f),
+            new Vector2(490f, 78f), 7.81f, 48, "TitleGameStart");
+        settingsButton = BuildButton(panel, "Settings Button", "SETTINGS", new Vector2(-584f, -242f),
             new Vector2(355f, 76f), -4.77f, 40, "TitleSettings");
-        quitButton = BuildButton(panel, "Quit Button", "QUIT", lowerSeat + Vector2.down * 81,
+        quitButton = BuildButton(panel, "Quit Button", "QUIT", new Vector2(-453f, -351f),
             new Vector2(315f, 70f), 3.1f, 40, "TitleQuit");
 
-        var buttons = new[] { startButton, multiplayerButton, settingsButton, quitButton };
-        // Reuse the sign's middle plank for the additional mode.
-        var artworkPieces = new[] { 0, 1, 1, 2 };
-        var artworkSeats = new[] { topSeat, middleSeat, lowerSeat };
+        var buttons = new[] { startButton, settingsButton, quitButton };
         for (int i = 0; i < buttons.Length; ++i)
         {
             var buttonRect = (RectTransform)buttons[i].transform;
             plankSeats[i] = buttonRect.anchoredPosition;
             var plank = Rect(buttons[i].name + " Plank", panel, buttonRect.sizeDelta, plankSeats[i]);
             planks[i] = plank;
-            int piece = artworkPieces[i];
-            Rect("Painted Wood", plank, signSize, signPosition - artworkSeats[piece]).gameObject
-                .AddComponent<TitleSignGraphic>().Configure(signArt, piece);
+            Rect("Painted Wood", plank, signSize, signPosition - plankSeats[i]).gameObject
+                .AddComponent<TitleSignGraphic>().Configure(signArt, i);
             buttonRect.SetParent(plank, false);
             buttonRect.anchoredPosition = Vector2.zero;
         }
 
-        SetNavigation(startButton, quitButton, multiplayerButton);
-        SetNavigation(multiplayerButton, startButton, settingsButton);
-        SetNavigation(settingsButton, multiplayerButton, quitButton);
+        SetNavigation(startButton, quitButton, settingsButton);
+        SetNavigation(settingsButton, startButton, quitButton);
         SetNavigation(quitButton, settingsButton, startButton);
         startButton.onClick.AddListener(() => RequestStart());
-        multiplayerButton.onClick.AddListener(OpenMultiplayer);
         settingsButton.onClick.AddListener(OpenSettings);
         quitButton.onClick.AddListener(QuitGame);
         canvasRoot.SetActive(false);
@@ -462,7 +429,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         rect.localRotation = Quaternion.Euler(0f, 0f, rotation);
         Fill(rect, Color.clear, true);
         var button = rect.gameObject.AddComponent<Button>();
-        var sprite = letteringResource == null ? null : Resources.Load<Sprite>(letteringResource);
+        var sprite = Resources.Load<Sprite>(letteringResource);
         if (sprite != null && titleFont == null)
         {
             float height = fontSize + 6f;
