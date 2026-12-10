@@ -12,15 +12,17 @@ namespace NutNut.Multiplayer
     {
         private const string Ready = "NutNut.Raid.Ready", InputMessage = "NutNut.Raid.Input",
             ActionMessage = "NutNut.Raid.Action", State = "NutNut.Raid.State",
-            Poses = "NutNut.Raid.Poses", Door = "NutNut.Raid.Door", Grab = "NutNut.Raid.Grab",
+            Poses = "NutNut.Raid.Poses", Door = "NutNut.Raid.Door", Swing = "NutNut.Raid.Swing",
             Applied = "NutNut.Raid.Applied";
+        private const float BatRange = 1.55f;
+        private const double SwingCooldown = .8;
         private enum Outcome : byte { Loading, Playing, SquirrelsWin, HumanWins, Cancelled }
         private readonly Dictionary<ulong, RaidParticipant> pawns = new();
         private readonly Dictionary<ulong, string> readyNames = new();
         private readonly HashSet<ulong> applied = new();
         private readonly HashSet<ulong> sentLayout = new();
-        private readonly List<(ulong Sender, uint Epoch, uint Sequence, RaidAction Action)> actions = new();
-        private readonly List<(ulong Sender, RaidAction Action)> pendingActions = new(16);
+        private readonly List<(ulong Sender, uint Epoch, uint Sequence, RaidAction Action, ushort Yaw)> actions = new();
+        private readonly List<(ulong Sender, RaidAction Action, ushort Yaw)> pendingActions = new(16);
         private NetworkManager net;
         private MultiplayerRaidLayout layout;
         private MultiplayerWindowPassage windowPassage;
@@ -66,7 +68,7 @@ namespace NutNut.Multiplayer
             Messages.RegisterNamedMessageHandler(State, ReceiveState);
             Messages.RegisterNamedMessageHandler(Poses, ReceivePoses);
             Messages.RegisterNamedMessageHandler(Door, ReceiveDoor);
-            Messages.RegisterNamedMessageHandler(Grab, ReceiveGrab);
+            Messages.RegisterNamedMessageHandler(Swing, ReceiveSwing);
             if (net.IsServer)
             {
                 Messages.RegisterNamedMessageHandler(Ready, ReceiveReady);
@@ -113,7 +115,7 @@ namespace NutNut.Multiplayer
         }
 
         // Validate authored anchors against the actual room collision, including furniture.
-        private static bool TryFindClearFeet(Vector3 preferred, float radius, float height, out Vector3 feet)
+        internal static bool TryFindClearFeet(Vector3 preferred, float radius, float height, out Vector3 feet)
         {
             for (int ring = 0; ring <= 4; ring++)
             {
@@ -182,18 +184,24 @@ namespace NutNut.Multiplayer
             for (int priority = 0; priority < 2; priority++)
                 foreach (var request in actions)
                     if (pawns.TryGetValue(request.Sender, out var actor) && actor.Human == (priority == 0))
-                        ApplyAction(request.Sender, request.Epoch, request.Sequence, request.Action);
+                        ApplyAction(request.Sender, request.Epoch, request.Sequence, request.Action, request.Yaw);
             actions.Clear();
             if (outcome != Outcome.Playing) return;
-            // The same tick gives a valid catch priority over pickup or exit on every peer.
+            // The same tick gives a valid hit priority over pickup or exit on every peer.
             foreach (var command in pendingActions)
-                if (command.Action == RaidAction.Grab) ResolveAction(command.Sender, command.Action);
+                if (command.Action == RaidAction.Swing) ResolveAction(command.Sender, command.Action, command.Yaw);
             foreach (var command in pendingActions)
-                if (command.Action != RaidAction.Grab) ResolveAction(command.Sender, command.Action);
+                if (command.Action != RaidAction.Swing) ResolveAction(command.Sender, command.Action, command.Yaw);
             pendingActions.Clear();
             if (outcome != Outcome.Playing) return;
             foreach (var p in pawns.Values)
             {
+                if (p.KnockedBack)
+                {
+                    if (Now >= p.KnockbackEnds) SettleKnockback(p);
+                    if (outcome != Outcome.Playing) return;
+                    continue;
+                }
                 var previous = p.Root.transform.position;
                 if (!IsHidden(p.Id)) p.Move(Now, !p.Human || Now >= startAt + 10, Time.fixedDeltaTime);
                 if (!p.Human && p.Fate == RaidFate.Playing && frontDoorOpened && p.VaultEnds == 0 &&
@@ -297,7 +305,7 @@ namespace NutNut.Multiplayer
 
         private void ApplyInput(ulong sender, uint generation, uint sequence, Vector2 direction, float angle)
         {
-            if (!CanPlay(sender, generation, out var pawn) || IsHidden(sender) || sequence <= pawn.InputSequence ||
+            if (!CanPlay(sender, generation, out var pawn) || pawn.KnockedBack || IsHidden(sender) || sequence <= pawn.InputSequence ||
                 !float.IsFinite(direction.x) || !float.IsFinite(direction.y) || !float.IsFinite(angle)) return;
             pawn.InputSequence = sequence;
             pawn.Input = Vector2.ClampMagnitude(direction, 1);
@@ -311,35 +319,41 @@ namespace NutNut.Multiplayer
             reader.ReadValueSafe(out uint generation);
             reader.ReadValueSafe(out uint sequence);
             reader.ReadValueSafe(out byte action);
-            QueueAction(sender, generation, sequence, (RaidAction)action);
+            ushort yaw = 0;
+            if (action == (byte)RaidAction.Swing)
+            {
+                if (!reader.TryBeginRead(sizeof(ushort))) return;
+                reader.ReadValueSafe(out yaw);
+            }
+            if (reader.Position == reader.Length) QueueAction(sender, generation, sequence, (RaidAction)action, yaw);
         }
 
-        private void QueueAction(ulong sender, uint generation, uint sequence, RaidAction action)
+        private void QueueAction(ulong sender, uint generation, uint sequence, RaidAction action, ushort yaw)
         {
             if (!CanPlay(sender, generation, out var pawn) || sequence <= pawn.ActionSequence ||
                 action > RaidAction.Pouch || actions.Count(a => a.Sender == sender) >= 8) return;
-            actions.Add((sender, generation, sequence, action));
+            actions.Add((sender, generation, sequence, action, yaw));
         }
 
-        private void ApplyAction(ulong sender, uint generation, uint sequence, RaidAction action)
+        private void ApplyAction(ulong sender, uint generation, uint sequence, RaidAction action, ushort yaw)
         {
             if (!CanPlay(sender, generation, out var p) || sequence <= p.ActionSequence) return;
             p.ActionSequence = sequence;
             if (action <= RaidAction.Pouch && pendingActions.Count < 32)
-                pendingActions.Add((sender, action));
+                pendingActions.Add((sender, action, yaw));
         }
 
-        private void ResolveAction(ulong sender, RaidAction action)
+        private void ResolveAction(ulong sender, RaidAction action, ushort yaw)
         {
             if (!CanPlay(sender, epoch, out var p)) return;
-            if (Now < p.StunnedUntil || p.VaultEnds > 0 || IsHidden(sender) && action != RaidAction.Use) return;
+            if (p.KnockedBack || p.VaultEnds > 0 || IsHidden(sender) && action != RaidAction.Use) return;
             switch (action)
             {
                 case RaidAction.Jump:
                     if (!p.Human && p.Motor.isGrounded) p.Vertical = 4.6f;
                     break;
-                case RaidAction.Grab:
-                    if (p.Human && Now >= p.NextGrab) TryGrab(p);
+                case RaidAction.Swing:
+                    if (p.Human && Now >= p.NextSwing) SwingBat(p, yaw * (360f / 65535f));
                     break;
                 case RaidAction.Use:
                     if (Now < p.NextUse) break;
@@ -357,57 +371,57 @@ namespace NutNut.Multiplayer
             }
         }
 
-        private static bool HasLineOfSight(RaidParticipant p, Vector3 target, RaidParticipant targetPawn = null)
+        private static bool HasLineOfSight(RaidParticipant p, Vector3 target)
         {
             Vector3 eyes = p.Root.transform.position + Vector3.up * (p.Human ? 1.12f : .2f);
             var delta = target - eyes;
             foreach (var hit in Physics.RaycastAll(eyes, delta.normalized, delta.magnitude, ~0, QueryTriggerInteraction.Ignore))
-                if (hit.collider != p.Motor && (targetPawn == null || hit.collider != targetPawn.Motor)) return false;
+                if (hit.collider != p.Motor) return false;
             return true;
         }
 
-        private void TryGrab(RaidParticipant human)
+        internal static bool IsInBatArc(Vector3 forward, Vector3 offset)
         {
-            human.NextGrab = Now + .8;
-            human.ShowGrab();
+            offset.y = 0f;
+            float distanceSquared = offset.sqrMagnitude;
+            return distanceSquared <= BatRange * BatRange &&
+                Vector3.Dot(forward, offset) >= Mathf.Sqrt(distanceSquared) * (1f / Mathf.Sqrt(2f));
+        }
+
+        private void SwingBat(RaidParticipant human, float attackYaw)
+        {
+            double now = Now;
+            human.NextSwing = now + SwingCooldown;
+            human.ShowSwing();
             using var writer = new FastBufferWriter(16, Allocator.Temp);
             writer.WriteValueSafe(epoch);
             writer.WriteValueSafe(human.Id);
-            Broadcast(Grab, writer);
-            var origin = human.Root.transform.position;
-            RaidParticipant victim = null;
-            float nearest = 1.55f * 1.55f;
-            foreach (var candidate in pawns.Values)
+            Broadcast(Swing, writer);
+            Vector3 forward = Quaternion.Euler(0f, attackYaw, 0f) * Vector3.forward;
+            bool hit = false;
+            foreach (var victim in pawns.Values)
             {
-                if (candidate.Human || candidate.Fate != RaidFate.Playing || candidate.ImmuneUntil > Now || IsHidden(candidate.Id)) continue;
-                Vector3 delta = candidate.Root.transform.position - origin;
-                if (delta.sqrMagnitude > nearest || Vector3.Dot(human.Root.transform.forward, delta.normalized) < .28f ||
-                    !HasLineOfSight(human, candidate.Root.transform.position + Vector3.up * .18f, candidate)) continue;
-                victim = candidate;
-                nearest = delta.sqrMagnitude;
+                if (!victim.IsSquirrelInside || victim.KnockedBack || victim.ImmuneUntil > now || IsHidden(victim.Id)) continue;
+                Vector3 offset = victim.Root.transform.position - human.Root.transform.position;
+                if (!IsInBatArc(forward, offset)) continue;
+                offset.y = 0f;
+                victim.Lives--;
+                victim.BeginKnockback(offset.sqrMagnitude > .0001f ? offset.normalized : forward, now);
+                hit = true;
             }
-            if (victim == null) return;
-            victim.Lives--;
-            if (victim.VaultEnds > 0)
+            if (hit) PublishState();
+        }
+
+        private void SettleKnockback(RaidParticipant victim)
+        {
+            if (victim.Lives > 0)
             {
-                victim.Root.transform.position = victim.VaultStart;
-                victim.Motor.enabled = true;
-                victim.VaultEnds = 0;
+                if (victim.TryRecoverKnockback(Now)) PublishState();
+                return;
             }
-            if (victim.Lives == 0)
-            {
-                victim.Carried = 0;
-                victim.PouchValue = 0;
-                victim.Bag = null;
-                victim.Expel(victim.Root.transform.position, layout.frontDoor, Now);
-            }
-            else
-            {
-                victim.Motor.Move(human.Root.transform.forward * .55f);
-                victim.Vertical = 2.5f;
-                victim.StunnedUntil = Now + 1.15;
-                victim.ImmuneUntil = victim.StunnedUntil + 2.5;
-            }
+            victim.Carried = victim.PouchValue = 0;
+            victim.Bag = null;
+            victim.Expel(victim.Root.transform.position, layout.frontDoor, Now);
             AfterParticipantChange();
         }
 
@@ -540,7 +554,7 @@ namespace NutNut.Multiplayer
             net.OnClientDisconnectCallback -= Disconnected;
             MultiplayerRoomServices.RoundLoaded -= ConfirmLoad;
             if (net.CustomMessagingManager == null) return;
-            foreach (string name in new[] { Ready, Applied, InputMessage, ActionMessage, State, Poses, Door, Grab })
+            foreach (string name in new[] { Ready, Applied, InputMessage, ActionMessage, State, Poses, Door, Swing })
                 net.CustomMessagingManager.UnregisterNamedMessageHandler(name);
         }
     }

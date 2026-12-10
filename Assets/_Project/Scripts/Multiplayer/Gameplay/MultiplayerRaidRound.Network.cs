@@ -42,6 +42,7 @@ namespace NutNut.Multiplayer
                 data.WriteValueSafe(p.Skin);
                 data.WriteValueSafe((byte)p.Fate);
                 data.WriteValueSafe((byte)p.Lives);
+                data.WriteValueSafe(p.KnockedBack);
                 data.WriteValueSafe(id == p.Id ? p.Carried : 0);
                 data.WriteValueSafe(id == p.Id ? p.PouchValue : 0);
                 data.WriteValueSafe(p.Banked);
@@ -80,6 +81,7 @@ namespace NutNut.Multiplayer
                 data.ReadValueSafe(out byte skin);
                 data.ReadValueSafe(out byte fate);
                 data.ReadValueSafe(out byte lives);
+                data.ReadValueSafe(out bool knockedBack);
                 data.ReadValueSafe(out int carried);
                 data.ReadValueSafe(out int pouch);
                 data.ReadValueSafe(out int banked);
@@ -93,6 +95,11 @@ namespace NutNut.Multiplayer
                 p.Carried = carried;
                 p.PouchValue = pouch;
                 p.Banked = banked;
+                if (p.KnockedBack != knockedBack)
+                {
+                    p.SetKnockedBack(knockedBack);
+                    p.Target = pos;
+                }
                 if ((RaidFate)fate == RaidFate.Expelled) p.Expel(pos, layout.frontDoor, Now);
                 else p.SetFate((RaidFate)fate);
             }
@@ -109,14 +116,14 @@ namespace NutNut.Multiplayer
 
         private void SendPoses()
         {
-            using var data = new FastBufferWriter(180, Allocator.Temp);
+            using var data = new FastBufferWriter(164, Allocator.Temp);
             data.WriteValueSafe(epoch);
             data.WriteValueSafe((byte)pawns.Count);
             foreach (var p in pawns.Values)
             {
                 data.WriteValueSafe(p.Id);
                 data.WriteValueSafe(p.Root.transform.position);
-                data.WriteValueSafe(p.Yaw);
+                data.WriteValueSafe(p.Root.transform.rotation);
             }
             Broadcast(Poses, data, NetworkDelivery.UnreliableSequenced);
         }
@@ -131,11 +138,11 @@ namespace NutNut.Multiplayer
             {
                 data.ReadValueSafe(out ulong id);
                 data.ReadValueSafe(out Vector3 position);
-                data.ReadValueSafe(out float yaw);
+                data.ReadValueSafe(out Quaternion rotation);
                 if (!pawns.TryGetValue(id, out var p)) continue;
                 p.Animate((position - p.Target).sqrMagnitude > .0001f);
                 p.Target = position;
-                p.TargetYaw = yaw;
+                p.TargetRotation = rotation;
             }
         }
 
@@ -147,7 +154,7 @@ namespace NutNut.Multiplayer
                 if (p.Fate != RaidFate.Playing) continue;
                 var t = p.Root.transform;
                 t.position = Vector3.Lerp(t.position, p.Target, alpha);
-                t.rotation = Quaternion.Slerp(t.rotation, Quaternion.Euler(0, p.TargetYaw, 0), alpha);
+                t.rotation = Quaternion.Slerp(t.rotation, p.TargetRotation, alpha);
             }
         }
 
@@ -160,12 +167,12 @@ namespace NutNut.Multiplayer
             MultiplayerRoomServices.ReplayOpenDoor?.Invoke(door);
         }
 
-        private void ReceiveGrab(ulong sender, FastBufferReader data)
+        private void ReceiveSwing(ulong sender, FastBufferReader data)
         {
             if (net.IsServer || sender != NetworkManager.ServerClientId) return;
             data.ReadValueSafe(out uint generation);
             data.ReadValueSafe(out ulong id);
-            if (generation == epoch && pawns.TryGetValue(id, out var p)) p.ShowGrab();
+            if (generation == epoch && pawns.TryGetValue(id, out var p)) p.ShowSwing();
         }
     }
 }

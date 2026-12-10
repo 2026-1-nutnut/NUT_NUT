@@ -64,27 +64,35 @@ namespace NutNut.Multiplayer
             if (keys.eKey.wasPressedThisFrame) SendAction(RaidAction.Use);
             if (keys.vKey.wasPressedThisFrame) SendAction(RaidAction.Pouch);
             if (keys.spaceKey.wasPressedThisFrame) SendAction(RaidAction.Jump);
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame) SendAction(RaidAction.Grab);
+            if (p.Human && mouse != null && mouse.leftButton.wasPressedThisFrame) SendAction(RaidAction.Swing);
         }
 
         private void SendAction(RaidAction action)
         {
             actionSequence++;
-            if (net.IsServer) QueueAction(net.LocalClientId, epoch, actionSequence, action);
+            ushort attackYaw = action == RaidAction.Swing
+                ? (ushort)Mathf.RoundToInt(yaw * (65535f / 360f)) : (ushort)0;
+            if (net.IsServer) QueueAction(net.LocalClientId, epoch, actionSequence, action, attackYaw);
             else
             {
-                using var writer = new FastBufferWriter(12, Allocator.Temp);
+                using var writer = new FastBufferWriter(11, Allocator.Temp);
                 writer.WriteValueSafe(epoch);
                 writer.WriteValueSafe(actionSequence);
                 writer.WriteValueSafe((byte)action);
+                if (action == RaidAction.Swing) writer.WriteValueSafe(attackYaw);
                 Messages.SendNamedMessage(ActionMessage, NetworkManager.ServerClientId, writer);
             }
         }
 
         private void LateUpdate()
         {
-            if (net == null || !net.IsListening || outcome != Outcome.Playing ||
-                !pawns.TryGetValue(net.LocalClientId, out var p)) return;
+            if (net == null || !net.IsListening || !pawns.TryGetValue(net.LocalClientId, out var p)) return;
+            foreach (var pawn in pawns.Values) pawn.UpdateBat();
+            if (outcome != Outcome.Playing)
+            {
+                if (p.Human) p.SetFirstPersonView(null);
+                return;
+            }
             if (p.Fate != RaidFate.Playing && !p.ShowingExpulsion)
             {
                 p = PickSpectatorTarget(pawns.Values, watched);
@@ -97,13 +105,20 @@ namespace NutNut.Multiplayer
                 if (raidCamera == null) raidCamera = new GameObject("Multiplayer camera").AddComponent<Camera>();
                 raidCamera.nearClipPlane = .035f;
             }
+            if (p.Human && p.Id == net.LocalClientId)
+            {
+                Vector3 eyes = p.Root.transform.position + Vector3.up * 1.56f;
+                raidCamera.transform.SetPositionAndRotation(eyes, Quaternion.Euler(pitch, yaw, 0f));
+                p.SetFirstPersonView(raidCamera.transform);
+                return;
+            }
             Vector3 focus = p.Root.transform.position + Vector3.up * (p.Human ? 1.4f : .32f);
             float cameraYaw = p.Id == net.LocalClientId ? yaw : p.Root.transform.eulerAngles.y;
             Quaternion rotation = Quaternion.Euler(p.Id == net.LocalClientId ? pitch : 16, cameraYaw, 0);
             float distance = p.Human ? 2f : 1.3f;
             Vector3 back = rotation * Vector3.back;
             if (Physics.SphereCast(focus, .055f, back, out var hit, distance, ~0, QueryTriggerInteraction.Ignore) &&
-                hit.collider != p.Motor) distance = Mathf.Max(.12f, hit.distance - .05f);
+                !p.OwnsCollider(hit.collider)) distance = Mathf.Max(.12f, hit.distance - .05f);
             raidCamera.transform.SetPositionAndRotation(focus + back * distance, rotation);
         }
 
@@ -172,7 +187,7 @@ namespace NutNut.Multiplayer
             else if (local.Fate == RaidFate.Playing)
             {
                 if (local.Human)
-                    GUILayout.Label(Now < startAt + 10 ? $"추격 시작까지 {Math.Ceiling(startAt + 10 - Now)}초" : "좌클릭  잡기    E  문 열기");
+                    GUILayout.Label(Now < startAt + 10 ? $"추격 시작까지 {Math.Ceiling(startAt + 10 - Now)}초" : "좌클릭  방망이 휘두르기    E  문 열기");
                 else
                 {
                     GUILayout.Label($"체력 {local.Lives}/2    소지 {local.Carried}    볼주머니 {local.PouchValue}");

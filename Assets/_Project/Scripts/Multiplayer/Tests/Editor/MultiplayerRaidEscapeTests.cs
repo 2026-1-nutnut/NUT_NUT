@@ -29,6 +29,18 @@ namespace NutNut.Multiplayer.Tests
         private RaidParticipant Pawn(ulong id, byte skin, string nickname = "테스트") =>
             new RaidParticipant(id, skin, Vector3.zero, root.transform, false, art, nickname);
 
+        [TestCase(0f, 3f, 1.55f, true)]
+        [TestCase(.75f, 1f, .75f, true)]
+        [TestCase(-.75f, -1f, .75f, true)]
+        [TestCase(.8f, 2f, .75f, false)]
+        [TestCase(-.8f, -2f, .75f, false)]
+        [TestCase(0f, 4f, 1.56f, false)]
+        [TestCase(0f, 0f, -.4f, false)]
+        public void BatChecksRangeAndAngleOnTheGroundPlane(float x, float y, float z, bool expected)
+        {
+            Assert.That(MultiplayerRaidRound.IsInBatArc(Vector3.forward, new Vector3(x, y, z)), Is.EqualTo(expected));
+        }
+
         [Test]
         public void ResultsShowEveryPlayerAndKeepScoresSeparateForMatchingNicknames()
         {

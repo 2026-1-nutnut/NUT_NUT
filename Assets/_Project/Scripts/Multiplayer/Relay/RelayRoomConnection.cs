@@ -123,7 +123,7 @@ namespace NutNut.Multiplayer
                 {
                     NetworkTransport = root.AddComponent<UnityTransport>(),
                     EnableSceneManagement = true,
-                    ProtocolVersion = 2,
+                    ProtocolVersion = 3,
                     ConnectionApproval = true,
                     TickRate = 30,
                     LoadSceneTimeOut = 45
