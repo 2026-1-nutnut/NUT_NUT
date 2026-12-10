@@ -24,6 +24,32 @@ internal sealed class CardTablePieces
     internal Vector3 HeldCenter=>(cards[0].position+cards[1].position)*.5f;
     internal Vector3 HeldNormal=>root.TransformDirection(new Vector3(.055f,.94f,-.337f).normalized);
 
+    // Fit the printed corners in camera space so both rows survive aspect-ratio changes.
+    internal void InspectionView(Camera camera, bool held, int boardCount, out Vector3 center, out Vector3 offset)
+    {
+        Vector3 normal = boardCount == 0 ? HeldNormal : root.TransformDirection(new Vector3(0,.94f,-.34f).normalized);
+        Quaternion axes = Quaternion.LookRotation(-normal, root.forward);
+        Quaternion inverse = Quaternion.Inverse(axes);
+        Vector3 origin = held ? HeldCenter : cards[8].position;
+        Bounds bounds = new Bounds(inverse * ((held ? cards[0] : cards[8]).position - origin), Vector3.zero);
+        for (int i = 0; i < cards.Length; i++)
+        {
+            if (!(held && i < 2) && !(i >= 8 && i < 8 + boardCount)) continue;
+            Transform card = cards[i];
+            for (int corner = 0; corner < 4; corner++)
+            {
+                float x = (corner & 1) == 0 ? -.132f : .132f;
+                float z = (corner & 2) == 0 ? -.18f : .18f;
+                bounds.Encapsulate(inverse * (card.TransformPoint(new Vector3(x,0,z)) - origin));
+            }
+        }
+        center = origin + axes * bounds.center;
+        float tan = Mathf.Tan(camera.fieldOfView * .5f * Mathf.Deg2Rad);
+        float halfHeight = Mathf.Max(.27f, Mathf.Max(bounds.extents.y / .78f, bounds.extents.x / (.86f * camera.aspect)));
+        float distance = bounds.extents.z + Mathf.Max(camera.nearClipPlane + .08f, halfHeight / tan);
+        offset = normal * distance;
+    }
+
     internal void SeatPlayer(Transform model,Transform[] opponents)
     {
         owners[0]=model;
@@ -96,6 +122,7 @@ internal sealed class CardTablePieces
             var card=new GameObject("Card",typeof(MeshFilter),typeof(MeshRenderer));
             cards[i]=card.transform;cards[i].SetParent(root,false);
             card.GetComponent<MeshRenderer>().sharedMaterial=paper;
+            if(i>=8)cards[i].localScale=Vector3.one*1.24f;
             card.SetActive(false);shown[i]=-1;
         }
         for(int i=0;i<chips.Length;i++)
@@ -153,7 +180,7 @@ internal sealed class CardTablePieces
             int id=community?hand.Board[i-8]:seat==0||hand.Showdown?hand.Hole[seat][i%2]:52;
             if(!fresh && shown[i]==id)continue;
             bool turning=piece.gameObject.activeSelf && !fresh;
-            if(community)to[i]=new Vector3((i-10)*.296f,.018f,0);
+            if(community)to[i]=new Vector3((i-10)*.36f,.018f,-.12f);
             from[i]=turning?piece.localPosition:new Vector3(-.83f,.035f,.64f);
             dealt[i]=Time.unscaledTime+(fresh?(i%2)*.16f+seat*.055f:community?(i-8)%3*.09f:0);
             shown[i]=id;piece.GetComponent<MeshFilter>().sharedMesh=Print(id);
@@ -161,7 +188,9 @@ internal sealed class CardTablePieces
             piece.gameObject.SetActive(true);
         }
         for(int i=0;i<chips.Length;i++)chips[i].gameObject.SetActive(i<Mathf.CeilToInt(Mathf.Sqrt(hand.Pot)));
-        button.localPosition=Seats[hand.Dealer]*.71f+new Vector3(.30f,.02f,.07f);
+        // Put the marker beside each seat, clear of the ranks along the community row.
+        Vector3 besideSeat = hand.Dealer % 2 == 0 ? new Vector3(.42f,.026f,-.09f) : new Vector3(0,.026f,.32f);
+        button.localPosition=Seats[hand.Dealer]*.82f+besideSeat;
     }
 
     internal void MoveChips(int seat,bool award)

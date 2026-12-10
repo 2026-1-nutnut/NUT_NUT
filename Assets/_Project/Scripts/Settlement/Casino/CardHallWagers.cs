@@ -20,11 +20,15 @@ public sealed partial class TownCardHall
 
     private void StakeControl(float x,float y,ref int amount)
     {
-        Text(x,y,90,25,"베팅 도토리",14,Gold);
-        if(TabButton(x+91,y,135,editingStake?amount+" ▏":amount+"  ✎",editingStake))
+        Label(x,y,64,36,"1회 베팅",16,Ink);
+        if(ActionButton(x+72,y,144,editingStake?amount+" |":amount.ToString("N0"),editingStake))
         {editingStake=true;replaceDigits=true;wagerNotice="";}
-        if(TabButton(x+232,y,60,"최대")){amount=Balance;editingStake=false;wagerNotice="";}
-        if(editingStake)Text(x,y-23,292,21,"금액을 입력하고 Enter로 확정",13,Paper,TextAnchor.MiddleRight);
+        if(ActionButton(x+224,y,64,"최대")){amount=Balance;editingStake=false;wagerNotice="";}
+        if(editingStake)
+        {
+            Surface(x,y-56,264,36,Walnut);
+            Label(x+12,y-56,240,36,"금액 입력 후 Enter",15,Cream);
+        }
     }
 
     private bool ReadStake(ref int value)

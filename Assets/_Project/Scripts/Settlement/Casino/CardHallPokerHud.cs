@@ -1,171 +1,132 @@
-using System;
-using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 public sealed partial class TownCardHall
 {
-    private int dialSelection=1, betRange;
     private bool autoCheckFold, pokerHelp;
-    private static readonly Color GlassInk=new(.046f,.057f,.066f,.84f);
-    private static readonly Color Mint=new(.52f,.90f,.64f);
     private static readonly string[] Profiles={"신중한 승부사","공격적인 승부사","기회를 보는 승부사"};
 
     private void HandlePokerInput()
     {
         if(pokerHelp || Mouse.current?.rightButton.isPressed==true)return;
+        var kb=Keyboard.current;
         if(hand==null || hand.Done)
         {
-            if(Keyboard.current?.enterKey.wasPressedThisFrame==true){Deal();}
+            if(kb?.enterKey.wasPressedThisFrame==true)Deal();
             return;
         }
         if(hand.Actor!=0)return;
         if(autoCheckFold){autoCheckFold=false;PlayerAction(fold:hand.ToCall>0);return;}
-        var kb=Keyboard.current;
         if(kb==null)return;
-        if(kb.leftArrowKey.wasPressedThisFrame)StepAction(-1);
-        if(kb.rightArrowKey.wasPressedThisFrame)StepAction(1);
-        if(dialSelection==2)
+        if(hand.CanRaise)
         {
-            if(kb.upArrowKey.wasPressedThisFrame)AdjustBet(1);
-            if(kb.downArrowKey.wasPressedThisFrame)AdjustBet(-1);
+            if(kb.upArrowKey.wasPressedThisFrame)AdjustRaise(1);
+            if(kb.downArrowKey.wasPressedThisFrame)AdjustRaise(-1);
         }
-        if(kb.enterKey.wasPressedThisFrame)ConfirmAction();
+        if(kb.digit1Key.wasPressedThisFrame)PlayerAction(fold:true);
+        else if(kb.digit2Key.wasPressedThisFrame)PlayerAction();
+        else if(kb.digit3Key.wasPressedThisFrame)PlayerAction(raise:true);
     }
 
-    private void StepAction(int dir)
+    private void AdjustRaise(int direction)
     {
-        int choices=hand.CanRaise?3:2;
-        dialSelection=(dialSelection+dir+choices)%choices;
-    }
-
-    private void AdjustBet(int step)
-    {
-        int increment=1<<betRange;
-        raiseSize=Mathf.Clamp(raiseSize+step*increment,hand.Unit,hand.MaxRaise);
-    }
-
-    private void ConfirmAction()
-    {
-        if(hand==null || hand.Done || hand.Actor!=0 || (dialSelection==2 && !hand.CanRaise))return;
-        PlayerAction(fold:dialSelection==0,raise:dialSelection==2);
-    }
-
-    private void ShadowText(float x,float y,float w,float h,string value,int size,Color color,TextAnchor align=TextAnchor.MiddleLeft)
-    {
-        Text(x+1.5f,y+1.5f,w,h,value,size,Color.black,align);
-        Text(x,y,w,h,value,size,color,align);
-    }
-
-    private bool TabButton(float x,float y,float w,string value,bool lit=false)
-    {
-        var rect=new Rect(x,y,w,29);
-        Panel(rect,GlassInk);Panel(new Rect(x,y+27,w,2),lit?Gold:new Color(.46f,.42f,.34f));
-        Text(x,y,w,27,value,14,lit?Gold:Paper,TextAnchor.MiddleCenter);
-        return Click(rect);
+        int step=Keyboard.current?.shiftKey.isPressed==true ? 5 : 1;
+        raiseSize=Mathf.Clamp(raiseSize+step*direction,hand.Unit,hand.MaxRaise);
     }
 
     private void DrawPoker()
     {
         if(peek)
         {
-            if(!string.IsNullOrEmpty(playerRank))
-                ShadowText(16,uiHeight-89,uiWidth-32,30,playerRank,19,Gold,TextAnchor.MiddleCenter);
-            ShadowText(16,uiHeight-54,uiWidth-32,34,"우클릭을 놓으면 테이블로 돌아갑니다",17,Paper,TextAnchor.MiddleCenter);
+            string info=string.IsNullOrEmpty(playerRank) || hand.Folded[0] ? "우클릭을 놓아 돌아가기" : playerRank+"    ·    우클릭을 놓아 돌아가기";
+            float x=(uiWidth-304)*.5f;
+            Surface(x,uiHeight-44,304,32,Walnut);
+            Label(x,uiHeight-44,304,32,info,15,Cream,TextAnchor.MiddleCenter);
             return;
         }
-        if(TabButton(20,16,64,"조작",pokerHelp))pokerHelp=!pokerHelp;
-        if(TabButton(90,16,86,"자리 뜨기")){CloseTable();return;}
-        ShadowText(uiWidth-294,15,270,26,"도토리 카드클럽  /  노리밋",17,Paper,TextAnchor.MiddleRight);
-        ShadowText(uiWidth-294,41,270,22,"블라인드   1 / 2",14,Gold,TextAnchor.MiddleRight);
-        for(int i=0;i<3;i++)
-        {
-            var at=ScreenPoint(opponents[i].position+Vector3.up*1.18f);
-            float x=Mathf.Clamp(at.x-64,12,uiWidth-140),y=Mathf.Clamp(at.y-43,69,uiHeight-260);
-            bool active=hand!=null && !hand.Done && hand.Actor==i+1;
-            bool folded=hand!=null && hand.Folded[i+1];
-            Panel(new Rect(x,y,128,39),new Color(.06f,.06f,.07f,folded?.44f:.76f));
-            Panel(new Rect(x,y+37,128,2),active?Mint:Gold*.78f);
-            ShadowText(x+5,y,119,19,HoldemHand.Names[i+1]+(hand?.Dealer==i+1?"   Ⓓ":""),15,active?Mint:Paper);
-            string details=hand==null?Profiles[i]:hand.Stack[i+1]+"도토리   "+(active?"생각 중":hand.Last[i+1]);
-            Text(x+5,y+18,120,19,details,12,Paper);
-        }
+        Surface(16,16,196,60,Cream);
+        Label(32,20,168,30,"텍사스 홀덤",21,Ink,TextAnchor.MiddleLeft,true);
+        Label(32,48,168,24,"블라인드  1 / 2",14,Leather);
+        Wallet(Balance);
+        if(ActionButton(uiWidth-192,16,76,"조작",pokerHelp))pokerHelp=!pokerHelp;
+        if(ActionButton(uiWidth-108,16,92,"자리 뜨기")){CloseTable();return;}
+        DrawSeats();
 
-        float left=22,baseY=uiHeight-37;
-        ShadowText(left,baseY-24,240,26,"팟   "+(hand?.Pot??0)+"도토리",19,Gold);
-        ShadowText(left,baseY,255,26,"보유   "+Balance+"도토리",19,Paper);
-        if(hand!=null)
-        {
-            float boardY=baseY-82;
-            for(int i=0;i<hand.Board.Count;i++)Card(left+i*38,boardY,hand.Board[i]);
-            if(!hand.Folded[0])
-                ShadowText(left,boardY-36,360,30,"우클릭 누르기  ·  손패 확대    "+playerRank,16,Paper);
-        }
+        float y=uiHeight-80;
+        Surface(16,y,268,64,Walnut);
+        Label(32,y+4,232,30,$"팟    {hand?.Pot??0:N0} 도토리",20,Cream,TextAnchor.MiddleLeft,true);
+        string hint=hand==null ? "Enter   ·   카드 받기" : hand.Folded[0] && hand.Board.Count==0 ? "폴드" : "우클릭 길게   ·   카드 살펴보기";
+        Label(32,y+34,236,24,hint,14,Tan);
+
         if(hand==null || hand.Done)
         {
             if(hand?.Done==true)DrawShowdown();
-            if(TabButton(uiWidth-220,uiHeight-60,194,Balance==0?"도토리가 부족합니다":hand==null?"카드 받기":"다음 핸드",true))
-            {Deal();}
+            if(ActionButton(uiWidth-188,uiHeight-60,172,Balance<1 ? "도토리 부족" : hand==null ? "카드 받기" : "다음 판",true,Balance>0,44))Deal();
         }
-        else if(hand.Actor==0)DrawBetDial();
-        else
+        else if(hand.Actor==0)DrawBetActions();
+        else if(!hand.Folded[0] && hand.Stack[0]>0)
         {
-            ShadowText(uiWidth-267,uiHeight-102,242,30,HoldemHand.Names[hand.Actor]+" 차례",20,Gold,TextAnchor.MiddleRight);
-            if(!hand.Folded[0] && hand.Stack[0]>0 && TabButton(uiWidth-223,uiHeight-62,198,autoCheckFold?"예약 취소":"체크 / 폴드 예약",autoCheckFold))
-                autoCheckFold=!autoCheckFold;
+            if(ActionButton(uiWidth-192,uiHeight-56,176,autoCheckFold?"예약 취소":"체크 / 폴드 예약",autoCheckFold))autoCheckFold=!autoCheckFold;
         }
         if(pokerHelp)
         {
-            Panel(new Rect(20,54,422,90),GlassInk);
-            Text(31,57,400,27,"원형 메뉴에서 행동 선택 → 중앙에서 확정",16,Gold);
-            Text(31,84,400,24,"← → 선택  ·  Enter 확정  ·  ↑ ↓ 레이즈 조절",14,Paper);
-            Text(31,109,400,25,"베팅 단위는 절반·두 배로 바꿀 수 있습니다.",14,Paper);
+            float x=uiWidth-400;
+            Surface(x,60,384,132,Cream);
+            Label(x+16,68,352,28,"홀덤 조작",20,Ink,TextAnchor.MiddleLeft,true);
+            Label(x+16,100,352,24,"1  폴드     2  체크 / 콜     3  레이즈",16,Ink);
+            Label(x+16,128,352,24,"↑ ↓  인상액 조절     Shift와 함께 누르면 5씩",15,Ink);
+            Label(x+16,156,352,24,"우클릭을 누르고 있으면 카드를 살펴봅니다.",15,Ink);
         }
     }
 
-    private void DrawBetDial()
+    private void DrawSeats()
     {
-        float cx=uiWidth-130,cy=uiHeight-128;
-        var full=new Rect(cx-103,cy-103,206,206);
-        if(dialFaces!=null && dialFaces.Length==3)GUI.DrawTexture(full,dialFaces[dialSelection]);
-        string[] actions={"폴드",hand.ToCall==0?"체크":"콜 "+hand.ToCall,hand.CanRaise?"레이즈":"잠김"};
-        var anchors=new[]{new Vector2(0,-72),new Vector2(63,34),new Vector2(-63,34)};
-        for(int i=0;i<3;i++)
-            ShadowText(cx+anchors[i].x-38,cy+anchors[i].y-14,76,28,actions[i],16,
-                i==dialSelection?Gold:i==2&&!hand.CanRaise?Color.gray:Paper,TextAnchor.MiddleCenter);
-        Text(cx-42,cy-21,84,20,"확정",16,Paper,TextAnchor.MiddleCenter);
-        Text(cx-42,cy-1,84,21,dialSelection==2?"+"+raiseSize:"ENTER",13,Gold,TextAnchor.MiddleCenter);
-        bool pressed=Pressed(out var mouse);
-        var d=mouse-new Vector2(cx,cy);
-        if(pressed && d.sqrMagnitude<103*103)
+        for(int i=0;i<opponents.Length;i++)
         {
-            pointerFrame=-1;
-            if(d.sqrMagnitude<45*45){ConfirmAction();return;}
-            float angle=Mathf.Repeat(Mathf.Atan2(d.y,d.x)*Mathf.Rad2Deg+150,360);
-            int pick=(int)(angle/120);
-            if(pick!=2 || hand.CanRaise)dialSelection=pick;
+            int seat=i+1;
+            var at=ScreenPoint(opponents[i].position+Vector3.up*1.18f);
+            float x=Mathf.Clamp(at.x-76,16,uiWidth-168);
+            float y=Mathf.Clamp(at.y-56,84,uiHeight-204);
+            bool active=hand!=null && !hand.Done && hand.Actor==seat;
+            bool folded=hand!=null && hand.Folded[seat];
+            Surface(x,y,152,48,active?Cream:Walnut);
+            Color main=active?Ink:Cream;
+            Label(x+12,y+2,94,23,HoldemHand.Names[seat],16,main,TextAnchor.MiddleLeft,true);
+            if(hand!=null)Label(x+84,y+2,56,23,hand.Stack[seat].ToString("N0"),15,main,TextAnchor.MiddleRight);
+            string status=hand==null?Profiles[i]:folded?"폴드":active?"베팅 차례":hand.Last[seat];
+            if(hand?.Dealer==seat)status=string.IsNullOrEmpty(status)?"딜러":"딜러 · "+status;
+            Label(x+12,y+24,136,21,status,13,active?Leather:Tan);
         }
-        if(dialSelection!=2 || !hand.CanRaise)return;
-        float x=cx-260,y=cy-75;
-        Panel(new Rect(x,y,144,154),GlassInk);
-        Text(x+7,y+3,130,24,"레이즈  +"+raiseSize,17,Gold,TextAnchor.MiddleCenter);
-        if(TabButton(x+6,y+32,42,"−"))AdjustBet(-1);
-        if(TabButton(x+96,y+32,42,"+"))AdjustBet(1);
-        Text(x+49,y+32,46,28,(1<<betRange).ToString(),15,Paper,TextAnchor.MiddleCenter);
-        if(TabButton(x+6,y+70,61,"단위 ½"))betRange=Mathf.Max(0,betRange-1);
-        if(TabButton(x+75,y+70,63,"단위 ×2"))betRange=Mathf.Min(15,betRange+1);
-        if(TabButton(x+6,y+111,61,"½ 팟"))raiseSize=Mathf.Clamp(hand.Pot/2,hand.Unit,hand.MaxRaise);
-        if(TabButton(x+75,y+111,63,"올인"))raiseSize=hand.MaxRaise;
+    }
+
+    private void DrawBetActions()
+    {
+        float x=uiWidth-436,y=uiHeight-112;
+        Surface(x,y,420,96,Tan);
+        if(hand.CanRaise)
+        {
+            Label(x+12,y+4,96,36,"인상액  "+raiseSize,16,Ink);
+            if(ActionButton(x+108,y+6,36,"−",false,raiseSize>hand.Unit,32))AdjustRaise(-1);
+            if(ActionButton(x+148,y+6,36,"+",false,raiseSize<hand.MaxRaise,32))AdjustRaise(1);
+            if(ActionButton(x+196,y+6,84,"팟의 절반",false,true,32))raiseSize=Mathf.Clamp(hand.Pot/2,hand.Unit,hand.MaxRaise);
+            if(ActionButton(x+288,y+6,68,"올인",false,true,32))raiseSize=hand.MaxRaise;
+        }
+        else Label(x+12,y+6,388,32,"이번 차례에는 추가 인상을 할 수 없습니다.",15,Ink);
+        if(ActionButton(x+8,y+48,96,"폴드",false,true,40)){PlayerAction(fold:true);return;}
+        string call=hand.ToCall==0?"체크":"콜  "+hand.ToCall;
+        if(ActionButton(x+112,y+48,128,call,true,true,40)){PlayerAction();return;}
+        string raise=hand.CanRaise?"레이즈  +"+raiseSize:"레이즈 불가";
+        if(ActionButton(x+248,y+48,164,raise,false,hand.CanRaise,40))PlayerAction(raise:true);
     }
 
     private void DrawShowdown()
     {
-        float x=uiWidth*.5f,y=uiHeight*.52f;
-        Panel(new Rect(x-218,y-38,436,hand.Showdown?155:86),GlassInk);
-        string title=hand.Showdown?HoldemHand.Ranks[hand.WinningRank/HoldemHand.CategoryDivisor]:"폴드 승리";
-        ShadowText(x-212,y-34,424,41,title,30,Paper,TextAnchor.MiddleCenter);
+        float w=408,h=hand.Showdown?148:84,x=(uiWidth-w)*.5f,y=(uiHeight-h)*.5f;
+        Surface(x,y,w,h,Cream);
+        string rank=hand.Showdown?HoldemHand.Ranks[hand.WinningRank/HoldemHand.CategoryDivisor]:"폴드 승리";
+        Label(x+16,y+8,w-32,32,rank,22,Ink,TextAnchor.MiddleCenter,true);
         if(hand.Showdown)
-            for(int i=0;i<5;i++)Card(x-112+i*45,y+13,hand.WinningFive[i]);
-        ShadowText(x-212,y+(hand.Showdown?72:4),424,37,hand.Result,22,Gold,TextAnchor.MiddleCenter);
+            for(int i=0;i<5;i++)PrintedCard(x+86+i*48,y+44,hand.WinningFive[i]);
+        Label(x+12,y+h-44,w-24,36,hand.Result,17,Ink,TextAnchor.MiddleCenter);
     }
 }

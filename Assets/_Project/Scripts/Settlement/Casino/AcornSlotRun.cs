@@ -61,6 +61,8 @@ internal sealed class AcornSlotRun
         BetweenRounds=Spins==0;
     }
 
+    internal static int LineMultiplier(int length)=>length==3?3:length==4?8:20;
+
     private static bool InBounds(int x,int y)=>x>=0 && x<Columns && y>=0 && y<Rows;
     private void ScoreLine(int x,int y,int dx,int dy)
     {
@@ -73,7 +75,7 @@ internal sealed class AcornSlotRun
         for(int i=0;i<length;i++)cells[i]=(y+i*dy)*Columns+x+i*dx;
         Lines.Add(cells);
         int value=Values[symbol]+(symbol==0 && Owned[0]?2:0);
-        Payout+=value*(length==3?3:length==4?8:20)*(dx!=0 && dy!=0 && Owned[1]?2:1);
+        Payout+=value*LineMultiplier(length)*(dx!=0 && dy!=0 && Owned[1]?2:1);
     }
 
     internal void Equip(int charm)

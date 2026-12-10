@@ -10,9 +10,9 @@ public sealed partial class TownCardHall : MonoBehaviour
     [SerializeField] private Renderer wallLettering, idlePrint;
     [SerializeField] private Transform foyer, street, cardTable, reelFace;
     [SerializeField] private Material reelPrint;
-    [SerializeField] private Texture2D[] dialFaces;
+    [SerializeField] private Texture2D acornIcon;
     [SerializeField] private Transform[] opponents;
-    [SerializeField] private Font font;
+    private GamePanelStyle panelSkin;
 
     [SerializeField] private Material cardPrint, brassChip, redChip;
     [SerializeField] private Transform lever;
@@ -34,6 +34,7 @@ public sealed partial class TownCardHall : MonoBehaviour
     private int winnerSeat;
     private Renderer[] hiddenAtSlot=Array.Empty<Renderer>();
     private int pointerFrame=-1;
+    private int lastPokerActionFrame=-1;
     private Vector2 pressedScreen;
 
     private bool Pressed(out Vector2 point)
@@ -53,6 +54,7 @@ public sealed partial class TownCardHall : MonoBehaviour
 
     private void Awake()
     {
+        panelSkin=GamePanelStyle.Current;
         sound=gameObject.AddComponent<AudioSource>();sound.playOnAwake=false;
         if(cardPrint!=null)pieces=new CardTablePieces(cardTable,cardPrint,brassChip,redChip);
         for(int i=0;i<opponents.Length;i++)seatPose[i]=opponents[i].localRotation;
@@ -81,11 +83,7 @@ public sealed partial class TownCardHall : MonoBehaviour
     private Camera tableCamera;
     private Vector3 previousCameraPosition;
     private Quaternion previousCameraRotation;
-    private static readonly string[] Faces={"2","3","4","5","6","7","8","9","10","J","Q","K","A"};
-    private static readonly string[] Suits={"♠","♥","♣","♦"};
     private string playerRank;
-    private static readonly Color Ink=new(.09f,.064f,.074f), Burgundy=new(.32f,.105f,.14f),
-        Felt=new(.055f,.20f,.165f), Gold=new(.92f,.74f,.43f), Paper=new(.98f,.93f,.80f);
 
     private void OnEnable()
     {
@@ -186,16 +184,12 @@ public sealed partial class TownCardHall : MonoBehaviour
             }
             pieces?.Tick(hand!=null && hand.Showdown);
         }
-        peek=cards && !pokerHelp && hand!=null && !hand.Folded[0] && pieces!=null &&
+        peek=cards && !pokerHelp && hand!=null && (!hand.Folded[0] || hand.Board.Count>0) && pieces!=null &&
              Mouse.current?.rightButton.isPressed==true;
         Vector3 center, offset;
         if(peek)
         {
-            center=pieces.HeldCenter;
-            float halfFov=tableCamera.fieldOfView*Mathf.Deg2Rad*.5f;
-            float halfHeight=Mathf.Max(.33f,.38f/Mathf.Max(.1f,tableCamera.aspect));
-            float distance=Mathf.Max(tableCamera.nearClipPlane+.20f,halfHeight/Mathf.Tan(halfFov));
-            offset=pieces.HeldNormal*distance;
+            pieces.InspectionView(tableCamera,!hand.Folded[0],hand.Board.Count,out center,out offset);
         }
         else if(cards)
         {
@@ -217,7 +211,7 @@ public sealed partial class TownCardHall : MonoBehaviour
         float blend=1-Mathf.Exp(-Time.unscaledDeltaTime*(peek?14:9));
         var rig=tableCamera.transform;
         rig.SetPositionAndRotation(Vector3.Lerp(rig.position,center+offset,blend),
-            Quaternion.Slerp(rig.rotation,Quaternion.LookRotation(-offset),blend));
+            Quaternion.Slerp(rig.rotation,Quaternion.LookRotation(-offset,peek?cardTable.forward:Vector3.up),blend));
     }
 
     private void Update()
@@ -256,7 +250,7 @@ public sealed partial class TownCardHall : MonoBehaviour
         button=(button+1)%4;
         hand=new HoldemHand(buyIn,button,random,hand?.Stack??lastStacks);
         pokerWallet.SpendAcorns(hand.Paid[0]);
-        raiseSize=2;dialSelection=1;betRange=0;autoCheckFold=false;
+        raiseSize=hand.Done?0:hand.Unit;autoCheckFold=false;
         playerRank="";
         pieces?.Refresh(hand,true);Cue(dealSound,.85f);
         nextAction=Time.unscaledTime+1.1f;
@@ -276,16 +270,18 @@ public sealed partial class TownCardHall : MonoBehaviour
             winnerSeat=Array.IndexOf(hand.Awards,hand.Awards.Max());
             pieces?.MoveChips(winnerSeat,true);Cue(winSound,.5f);
         }
-        else {raiseSize=hand.Unit;dialSelection=1;betRange=0;}
+        else {raiseSize=hand.Unit;}
         nextAction=Time.unscaledTime+.90f+((actor+4)%3)*.16f;
     }
 
     private void PlayerAction(bool fold=false,bool raise=false)
     {
+        if(lastPokerActionFrame==Time.frameCount || hand==null || hand.Done || hand.Actor!=0 || (raise && !hand.CanRaise))return;
         int cost=fold?0:hand.ToCall;
         if(raise && hand.CanRaise)cost+=Math.Clamp(raiseSize,hand.Unit,hand.MaxRaise);
         if(cost>0 && !pokerWallet.SpendAcorns(cost)){wagerNotice="베팅할 도토리가 부족합니다.";return;}
         wagerNotice="";
+        lastPokerActionFrame=Time.frameCount;
         int pot=hand.Pot;hand.Act(fold,raise,raiseSize);AfterAction(0,pot);
     }
 
@@ -313,25 +309,6 @@ public sealed partial class TownCardHall : MonoBehaviour
         UpdateMeter();
     }
 
-    private GUIStyle style;
-    private void Panel(Rect r,Color color)
-    {
-        var old=GUI.color; GUI.color=color;GUI.DrawTexture(r,Texture2D.whiteTexture);GUI.color=old;
-    }
-    private void Text(float x,float y,float w,float h,string text,int size,Color color,TextAnchor align=TextAnchor.MiddleLeft)
-    {
-        style??=new GUIStyle(GUI.skin.label);
-        style.font=font;style.fontSize=size;style.alignment=align;style.normal.textColor=color;
-        GUI.Label(new Rect(x,y,w,h),text,style);
-    }
-    private void Card(float x,float y,int id)
-    {
-        Panel(new Rect(x,y,43,52),id<0?Burgundy:Paper);
-        if(id<0){Text(x,y,43,52,"◆",16,Gold,TextAnchor.MiddleCenter);return;}
-        Color c=(id/13)%2==1?new Color(.62f,.09f,.13f):Ink;
-        Text(x+4,y,35,27,Faces[id%13],19,c);
-        Text(x+6,y+22,32,25,Suits[id/13],18,c,TextAnchor.MiddleRight);
-    }
     private float uiScale, uiWidth, uiHeight;
 
     private Vector2 ScreenPoint(Vector3 position)
@@ -351,7 +328,12 @@ public sealed partial class TownCardHall : MonoBehaviour
         {
             if(table==Table.Poker)DrawPoker();
             else DrawSlots();
-            if(wagerNotice!="")ShadowText(16,uiHeight-193,uiWidth-32,26,wagerNotice,16,Gold,TextAnchor.MiddleCenter);
+            if(wagerNotice!="")
+            {
+                float x=(uiWidth-384)*.5f;
+                Surface(x,uiHeight-158,384,36,GamePanelStyle.Walnut);
+                Label(x,uiHeight-158,384,36,wagerNotice,15,GamePanelStyle.Cream,TextAnchor.MiddleCenter);
+            }
         }
         finally{GUI.matrix=old;}
     }
