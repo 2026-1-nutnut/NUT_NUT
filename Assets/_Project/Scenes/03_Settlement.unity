@@ -19460,6 +19460,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1313857923}
+  - component: {fileID: 1313857924}
   m_Layer: 0
   m_Name: trees
   m_TagString: Untagged
@@ -19467,6 +19468,22 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!114 &1313857924
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1313857922}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 47c1fae10bac4ccea57e1ad890f30201, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::TownTreeGrove
+  player: {fileID: 1685431267}
+  leaves: {fileID: 1977651424}
+  acornModel: {fileID: 2053358908265926723, guid: 8854183950497794b94b7fb2a74f98f3, type: 3}
+  acornItem: {fileID: 11400000, guid: 72fe7879d1414d51ba981743b3f6305b, type: 2}
 --- !u!4 &1313857923
 Transform:
   m_ObjectHideFlags: 0

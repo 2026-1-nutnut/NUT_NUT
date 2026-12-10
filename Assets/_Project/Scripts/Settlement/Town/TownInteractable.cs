@@ -33,6 +33,23 @@ public class TownInteractable : MonoBehaviour
         verticalRange = height;
     }
     internal void SetLabel(string value) => label = value;
+    private Bounds? footprint;
+    internal bool UsesFootprint => footprint.HasValue;
+    internal void SetFootprint(Bounds bounds) => footprint = bounds;
+
+    internal float HorizontalDistanceSquared(Vector3 origin)
+    {
+        Vector3 closest = footprint?.ClosestPoint(origin) ?? transform.position;
+        float x = closest.x - origin.x;
+        float z = closest.z - origin.z;
+        return x * x + z * z;
+    }
+
+    internal void SetPickupReach(float radius, float height)
+    {
+        interactRadius = radius;
+        verticalRange = height;
+    }
 
     // 0 이하이면 높이를 보지 않는다(기존 동작).
     public float VerticalRange => verticalRange;
