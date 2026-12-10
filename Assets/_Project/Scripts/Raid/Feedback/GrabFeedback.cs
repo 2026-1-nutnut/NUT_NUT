@@ -17,9 +17,9 @@ public sealed class GrabFeedback : MonoBehaviour
     [SerializeField, Min(0.005f)] private float warningWidth = 0.035f;
 
     [Header("Caught")]
-    [SerializeField, Min(0f), Tooltip("Real seconds the game nearly stops when he catches the squirrel.")]
-    private float hitStopDuration = 0.1f;
-    [SerializeField, Range(0f, 1f)] private float hitStopTimeScale = 0.05f;
+    [SerializeField, Min(0f), Tooltip("Real seconds of slowdown when he catches the squirrel.")]
+    private float hitStopDuration = 0.07f;
+    [SerializeField, Range(0f, 1f)] private float hitStopTimeScale = 0.65f;
     [SerializeField, Min(0f)] private float caughtShake = 0.18f;
     [SerializeField, Min(0f)] private float thrownShake = 0.1f;
     [SerializeField, Min(0.05f)] private float shakeDuration = 0.35f;
