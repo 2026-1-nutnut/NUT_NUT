@@ -4,7 +4,8 @@ public enum RaidDifficulty
 {
     Easy,   // 쉬움
     Normal, // 보통
-    Hard    // 어려움
+    Hard,   // 어려움
+    VeryHard // 매우 어려움
 }
 
 public enum RaidProfit
@@ -38,6 +39,7 @@ public class RaidZoneData : ScriptableObject
             case RaidDifficulty.Easy: return "쉬움";
             case RaidDifficulty.Normal: return "보통";
             case RaidDifficulty.Hard: return "어려움";
+            case RaidDifficulty.VeryHard: return "매우 어려움";
             default: return value.ToString();
         }
     }
