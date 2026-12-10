@@ -35,12 +35,15 @@ internal static class TownTreeHarvest
         return true;
     }
 
-    internal static bool TryCollect(int currentDay, Vector3 landing, IInventory inventory)
+    internal static bool TryCollect(int currentDay, Vector3 landing, IInventory inventory, ItemData item)
     {
-        if (day != currentDay || inventory == null || inventory.Acorns == int.MaxValue ||
-            !uncollected.Remove(landing)) return false;
-        inventory.AddAcorns(1);
-        return true;
+        if (day != currentDay || inventory == null || item == null || !uncollected.Remove(landing))
+            return false;
+
+        // Inventory listeners may save synchronously when the bag accepts the item.
+        if (inventory.TryAdd(item)) return true;
+        uncollected.Add(landing);
+        return false;
     }
 }
 
@@ -49,6 +52,7 @@ public sealed class TownTreeGrove : MonoBehaviour
     [SerializeField] private TownInteractor player;
     [SerializeField] private TownFallingLeaves leaves;
     [SerializeField] private Transform acornModel;
+    [SerializeField] private ItemData acornItem;
 
     private readonly List<TownInteractable> trees = new List<TownInteractable>();
     private Transform shakingTree;
@@ -136,7 +140,7 @@ public sealed class TownTreeGrove : MonoBehaviour
     private void Collect(TownInteractable point)
     {
         if (!point.isActiveAndEnabled || !drops.TryGetValue(point, out Vector3 position) ||
-            !TownTreeHarvest.TryCollect(game.CurrentDay, position, InventoryProvider.Current)) return;
+            !TownTreeHarvest.TryCollect(game.CurrentDay, position, InventoryProvider.Current, acornItem)) return;
         point.OnInteracted -= Collect;
         point.enabled = false;
         drops.Remove(point);
