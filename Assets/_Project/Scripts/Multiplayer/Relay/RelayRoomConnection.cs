@@ -67,6 +67,7 @@ namespace NutNut.Multiplayer
             }
         }
 
+#if NUTNUT_MULTIPLAYER
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Register()
         {
@@ -74,6 +75,7 @@ namespace NutNut.Multiplayer
             MultiplayerRoomServices.StartRound = (room, selection) =>
                 ((RelayRoomConnection)room).StartRoundAsync(selection);
         }
+#endif
 
         public Task HostAsync(RoomSelection initial)
         {

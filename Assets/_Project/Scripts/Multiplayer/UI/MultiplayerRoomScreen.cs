@@ -44,7 +44,7 @@ namespace NutNut.Multiplayer
 
         public static void Open(Action onClose)
         {
-            if (visible != null) return;
+            if (visible != null || MultiplayerRoomServices.Create == null) return;
             var root = new GameObject("Multiplayer Room", typeof(RectTransform), typeof(Canvas),
                 typeof(CanvasScaler), typeof(GraphicRaycaster));
             visible = root.AddComponent<MultiplayerRoomScreen>();

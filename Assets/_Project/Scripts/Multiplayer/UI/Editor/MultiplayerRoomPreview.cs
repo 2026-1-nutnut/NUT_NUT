@@ -10,7 +10,8 @@ namespace NutNut.Multiplayer
         private const string MenuPath = "NutNut/Multiplayer/Open Room Screen";
 
         [MenuItem(MenuPath, true)]
-        private static bool CanOpen() => EditorApplication.isPlaying && !MultiplayerRoomScreen.IsVisible;
+        private static bool CanOpen() => EditorApplication.isPlaying &&
+            MultiplayerRoomServices.Create != null && !MultiplayerRoomScreen.IsVisible;
 
         [MenuItem(MenuPath)]
         private static void Open()
