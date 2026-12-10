@@ -22,7 +22,7 @@ public sealed class RaidExtraction : MonoBehaviour
     private bool exitShotPlaying;
     private bool defeatShotPlaying;
     private PlayerController playerController;
-    private GUIStyle promptStyle;
+    private InteractionPrompt doorPrompt;
     private static RaidExtraction returnDialog;
     private Canvas returnCanvas;
     private BoxCollider entryWindowBarrier;
@@ -64,6 +64,7 @@ public sealed class RaidExtraction : MonoBehaviour
 
     private void OnDisable()
     {
+        doorPrompt?.Hide();
         if (returnDialog == this) HideReturnDialog();
     }
 
@@ -110,37 +111,28 @@ public sealed class RaidExtraction : MonoBehaviour
     internal bool TryUseExitPoint() => CanUseExitPoint && Keyboard.current?.escapeKey.wasPressedThisFrame != true &&
         TryReturnToTown(RaidEndReason.Extracted);
 
-    private void OnGUI()
+    private void UpdateDoorPrompt()
     {
-        if (ChoosingReturn) return;
-        if (Event.current.type != EventType.Repaint || !CanOfferInteraction) return;
-        bool atDoor = HasFrontDoor && CanReachClosedFrontDoor(player.position);
-        if (!atDoor && !CanUseExitPoint) return;
-
-        if (promptStyle == null)
+        bool atDoor = HasFrontDoor && CanOfferInteraction && CanReachClosedFrontDoor(player.position);
+        if (ChoosingReturn || (!atDoor && !CanUseExitPoint))
         {
-            promptStyle = new GUIStyle(GUI.skin.label)
-            {
-                alignment = TextAnchor.MiddleCenter,
-                font = promptFont,
-                fontSize = 20,
-                normal = { textColor = new Color32(255, 247, 224, 255) }
-            };
+            doorPrompt?.Hide();
+            return;
         }
 
-        Rect safeArea = Screen.safeArea;
-        float width = Mathf.Clamp(safeArea.width - 32f, 1f, 300f);
-        float top = Mathf.Max(Screen.height - safeArea.yMax, Screen.height - safeArea.yMin - 200f);
-        var rect = new Rect(safeArea.center.x - width * .5f, top, width, 42f);
-        Color previousColor = GUI.color;
-        GUI.color = new Color32(32, 41, 32, 238);
-        GUI.DrawTexture(rect, Texture2D.whiteTexture);
-        GUI.color = Color.white;
-        string key = KeyboardBindings.Current.ShortLabel(atDoor ? KeyboardAction.Interact : KeyboardAction.UseItem);
-        string action = atDoor ? (transform.InverseTransformPoint(player.position).z >= 0 ? "집에 들어가기" : "집 밖으로 나가기")
-                               : (promptFont != null ? "마을로 돌아가기" : "Return to town");
-        GUI.Label(rect, $"[{key}] {action}", promptStyle);
-        GUI.color = previousColor;
+        doorPrompt ??= new InteractionPrompt(transform, 22, UsePrompt);
+        string caption = atDoor
+            ? (transform.InverseTransformPoint(player.position).z >= 0 ? "집에 들어가기" : "집 밖으로 나가기")
+            : "마을로 돌아가기";
+        doorPrompt.Show(caption, atDoor ? KeyboardAction.Interact : KeyboardAction.UseItem,
+            inventoryToggle != null ? inventoryToggle.QuickBarClearance : 0f);
+    }
+
+    private void UsePrompt()
+    {
+        if (ChoosingReturn || !CanOfferInteraction) return;
+        if (HasFrontDoor) TryOpenForPlayer(player.position);
+        else TryUseExitPoint();
     }
 
     private void ShowReturnDialog()
@@ -214,6 +206,7 @@ public sealed class RaidExtraction : MonoBehaviour
 
     private void LateUpdate()
     {
+        UpdateDoorPrompt();
         if (player == null) return;
         if (returnDialog == this && Keyboard.current != null)
         {

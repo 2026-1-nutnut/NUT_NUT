@@ -56,6 +56,8 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
     private int bagRows;
     private int bagColumns;
     private Coroutine statusRoutine;
+    private RectTransform storageCard;
+    private RectTransform bagCard;
 
     public event Action<int> StorageItemClicked;
     public event Action<int> BagItemClicked;
@@ -84,13 +86,36 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
 
     private void Awake()
     {
-        if (font == null)
+        var style = GamePanelStyle.Current;
+        font = style.Body;
+        cellBorderColor = GamePanelStyle.Walnut;
+        cellColor = new Color32(154, 113, 91, 255);
+        if (panelRoot != null)
         {
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            panelRoot.GetComponent<Image>().color = new Color(0, 0, 0, .4f);
+            storageCard = InventoryCard("Storage card");
+            bagCard = InventoryCard("Bag card");
+        }
+        foreach (var title in new[] { storageTitle, bagTitle })
+        {
+            if (title == null) continue;
+            title.font = style.Heading;
+            title.fontSize = 32;
+            title.color = GamePanelStyle.Ink;
+        }
+        if (statusText != null)
+        {
+            statusText.font = font;
+            statusText.color = GamePanelStyle.Cream;
         }
 
         if (closeButton != null)
         {
+            var close = (RectTransform)closeButton.transform;
+            close.sizeDelta = new Vector2(64f, 64f);
+            close.anchoredPosition = new Vector2(-32f, -24f);
+            closeButton.GetComponent<Image>().raycastTarget = true;
+            style.SetCloseIcon(closeButton);
             closeButton.onClick.AddListener(() => CloseClicked?.Invoke());
         }
 
@@ -194,6 +219,7 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
             return;
         }
 
+        if (bagTitle != null) bagTitle.text = $"가방  {bagColumns} × {bagRows}";
         bagContent.sizeDelta = new Vector2(bagColumns * cellSize, bagRows * cellSize);
         EnsureCells(bagContent, new Vector2Int(bagColumns, bagRows), ref bagCellsBuilt);
         RebuildItems(bagContent, items, bagItemObjects, StorageArea.Bag, index => BagItemClicked?.Invoke(index));
@@ -245,12 +271,21 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
             return;
         }
 
-        float bagTop = storageTop + storageRows * cellSize + gridGap;
-        float available = referenceHeight - bagTop - bottomMargin;
-        float minHeight = Mathf.Min(3, Mathf.Max(1, bagRows)) * cellSize;
-        float viewportHeight = Mathf.Max(minHeight, available);
-        bagArea.anchoredPosition = new Vector2(0f, -bagTop);
-        bagArea.sizeDelta = new Vector2(bagColumns * cellSize, viewportHeight);
+        float storageWidth = storageColumns * cellSize;
+        float bagWidth = bagColumns * cellSize;
+        float storageHeight = storageRows * cellSize;
+        var panel = (RectTransform)panelRoot.transform;
+        bool adjacent = panel.rect.width >= storageWidth + bagWidth + 144f;
+        float top = adjacent ? Mathf.Max(storageTop, (panel.rect.height - storageHeight) * .5f) : storageTop;
+        float bagTop = adjacent ? top : top + storageHeight + gridGap + 16f;
+        float viewportHeight = Mathf.Clamp(panel.rect.height - bagTop - bottomMargin,
+            cellSize, Mathf.Max(1, bagRows) * cellSize);
+        const float gap = 72f;
+        storageGrid.anchoredPosition = new Vector2(adjacent ? -(bagWidth + gap) * .5f : 0f, -top);
+        bagArea.anchoredPosition = new Vector2(adjacent ? (storageWidth + gap) * .5f : 0f, -bagTop);
+        bagArea.sizeDelta = new Vector2(bagWidth, viewportHeight);
+        LayoutCard(storageCard, storageGrid);
+        LayoutCard(bagCard, bagArea);
         if (bagScroll != null)
         {
             // 가방이 영역보다 작으면 스크롤하지 않는다.
@@ -263,6 +298,24 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
     }
 
     // ───────── 칸과 물건 ─────────
+
+    private RectTransform InventoryCard(string name)
+    {
+        var rect = Box(name, panelRoot.transform, GamePanelStyle.Cream);
+        var image = rect.GetComponent<Image>();
+        image.sprite = GamePanelStyle.Current.InventoryCard;
+        image.type = Image.Type.Sliced;
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, 1f);
+        rect.SetAsFirstSibling();
+        return rect;
+    }
+
+    private static void LayoutCard(RectTransform card, RectTransform contents)
+    {
+        if (card == null) return;
+        card.anchoredPosition = contents.anchoredPosition + Vector2.up * 56f;
+        card.sizeDelta = contents.sizeDelta + new Vector2(32f, 72f);
+    }
 
     private void EnsureCells(RectTransform grid, Vector2Int dims, ref Vector2Int built)
     {
@@ -291,6 +344,9 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
                 RectTransform border = Box($"Cell_{x}_{y}", cells, cellBorderColor);
                 PlaceTopLeft(border, new Vector2(x * cellSize, -y * cellSize), new Vector2(cellSize, cellSize));
                 RectTransform inner = Box("Inner", border, cellColor);
+                var fill = inner.GetComponent<Image>();
+                fill.sprite = GamePanelStyle.Current.InventoryCell;
+                fill.type = Image.Type.Sliced;
                 Stretch(inner);
                 inner.offsetMin = new Vector2(2f, 2f);
                 inner.offsetMax = new Vector2(-2f, -2f);
@@ -335,7 +391,7 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
             // 바탕: 물건이 차지하는 칸 전체를 이름으로 정한 색으로 칠한다(여러 칸 물건의 크기가 보이게).
             Image image = rect.GetComponent<Image>();
             image.raycastTarget = true;
-            image.color = LabelColor(data.label);
+            GamePanelStyle.Current.Paint(image, GamePanelStyle.Tan);
             if (data.icon != null)
             {
                 // 아이콘은 바탕 위에 비율을 지켜 얹는다.
@@ -412,7 +468,7 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
         dragSourceGroup.alpha = sourceDimAlpha;
 
         // 고스트: 물건 모양, 반투명, 클릭을 받지 않는다. 패널 맨 위에 그린다.
-        dragGhost = Box("DragGhost_TEMP", panel, LabelColor(data.label));
+        dragGhost = Box("DragGhost_TEMP", panel, GamePanelStyle.Tan);
         dragGhost.anchorMin = dragGhost.anchorMax = new Vector2(0.5f, 0.5f);
         dragGhost.pivot = new Vector2(0f, 1f);
         dragGhost.sizeDelta = new Vector2(footprint.x * cellSize - 6f, footprint.y * cellSize - 6f);
@@ -534,22 +590,6 @@ public class StorageView_TEMP : MonoBehaviour, IStorageView
     {
         Vector3 local = target.InverseTransformPoint(world);
         return new Vector2(local.x, local.y);
-    }
-
-    // 이름으로 정한 임시 색(실행마다 같은 색).
-    private static Color LabelColor(string label)
-    {
-        int sum = 0;
-        if (label != null)
-        {
-            foreach (char c in label)
-            {
-                sum = sum * 31 + c;
-            }
-        }
-
-        float hue = Mathf.Abs(sum % 360) / 360f;
-        return Color.HSVToRGB(hue, 0.4f, 0.85f);
     }
 
     // ───────── 고정 요소 만들기 (에디터 셋업 메뉴가 호출) ─────────

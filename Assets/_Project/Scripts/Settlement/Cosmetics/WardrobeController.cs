@@ -24,9 +24,9 @@ public class WardrobeController : MonoBehaviour
     [SerializeField] private Color previewBackground = new Color(0.86f, 0.78f, 0.66f, 1f);
     [SerializeField, Range(10f, 60f)] private float previewFieldOfView = 26f;
     [Tooltip("다람쥐 높이 중 화면에 담을 비율(작을수록 크게 보인다).")]
-    [SerializeField, Range(0.3f, 1.5f)] private float previewFraming = 0.62f;
+    [SerializeField, Range(0.3f, 1.5f)] private float previewFraming = 0.5f;
     [Tooltip("바라보는 높이(다람쥐 높이 비율).")]
-    [SerializeField, Range(0f, 1f)] private float previewLookHeight = 0.62f;
+    [SerializeField, Range(0f, 1f)] private float previewLookHeight = 0.5f;
 
     [Header("화면")]
     [SerializeField] private int sortingOrder = 12;
@@ -256,11 +256,16 @@ public class WardrobeController : MonoBehaviour
         }
 
         forward.Normalize();
-        SkinnedMeshRenderer skin = wearer.Skin;
-        float bottom = skin != null ? skin.bounds.min.y : player.position.y - 1f;
-        float height = skin != null ? Mathf.Max(0.2f, skin.bounds.size.y) : 1.2f;
-        Vector3 target = new Vector3(player.position.x, bottom + height * previewLookHeight, player.position.z);
-        float distance = height * previewFraming / Mathf.Tan(previewFieldOfView * 0.5f * Mathf.Deg2Rad);
+        Bounds bounds = wearer.PreviewBounds;
+        Vector3 target = bounds.center + Vector3.up * bounds.size.y * (previewLookHeight - .5f);
+        Vector3 right = Vector3.Cross(Vector3.up, forward);
+        Vector3 e = bounds.extents;
+        float halfWidth = Mathf.Abs(right.x) * e.x + Mathf.Abs(right.z) * e.z;
+        float depth = Mathf.Abs(forward.x) * e.x + Mathf.Abs(forward.z) * e.z;
+        float halfHeight = Mathf.Max(bounds.size.y * previewFraming,
+            e.y + Mathf.Abs(target.y - bounds.center.y), halfWidth / previewCamera.aspect);
+        float distance = depth + Mathf.Max(.1f, halfHeight) * 1.04f / Mathf.Tan(previewFieldOfView * .5f * Mathf.Deg2Rad);
+        previewCamera.farClipPlane = Mathf.Max(50f, distance + depth + 1f);
         previewCamera.transform.SetPositionAndRotation(target + forward * distance, Quaternion.LookRotation(-forward, Vector3.up));
     }
 
@@ -386,13 +391,13 @@ public class WardrobeController : MonoBehaviour
         }
 
         swatch.raycastTarget = false;
-        PlaceTopCenter(swatch.rectTransform, new Vector2(0f, -16f), new Vector2(112f, 112f));
+        PlaceTopCenter(swatch.rectTransform, new Vector2(0f, -40f), new Vector2(152f, 88f));
 
         Text slot = NewText("Slot", button.transform, CosmeticSlotNames.Korean(item.slot), bodyFont, 20, GamePanelStyle.Leather, TextAnchor.UpperLeft);
         PlaceTopLeft(slot.rectTransform, new Vector2(12f, -8f), new Vector2(80f, 28f));
 
         Text label = NewText("Name", button.transform, item.displayName, bodyFont, 26, GamePanelStyle.Ink, TextAnchor.MiddleCenter);
-        PlaceTopCenter(label.rectTransform, new Vector2(0f, -132f), new Vector2(176f, 36f));
+        PlaceTopCenter(label.rectTransform, new Vector2(0f, -134f), new Vector2(176f, 36f));
 
         // 오른쪽 아래 '착용중'.
         Image badge = NewImage("EquippedBadge", button.transform, GamePanelStyle.Leather);

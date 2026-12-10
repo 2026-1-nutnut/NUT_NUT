@@ -38,12 +38,6 @@ public class RenovationView_TEMP : MonoBehaviour, IRenovationView
     [SerializeField] private Color dimmedTextColor = new Color(0.55f, 0.55f, 0.55f);
     [SerializeField] private Color lackingColor = new Color(0.95f, 0.4f, 0.35f);
 
-    [Header("행 hover 확대")]
-    [Tooltip("행에 마우스를 올렸을 때 행 내용(보이는 부분)의 확대 배율.")]
-    [SerializeField, Min(1f)] private float hoverScale = 1.15f;
-    [Tooltip("확대·복귀에 걸리는 시간(초, unscaled).")]
-    [SerializeField, Min(0f)] private float hoverScaleDuration = 0.1f;
-
     private readonly List<RowWidgets> rows = new List<RowWidgets>();
     private readonly List<RenovationRowData> shownData = new List<RenovationRowData>();
     private readonly StringBuilder builder = new StringBuilder();
@@ -128,7 +122,7 @@ public class RenovationView_TEMP : MonoBehaviour, IRenovationView
             for (int i = 0; i < rows.Count; i++)
             {
                 rows[i].hovered = false;
-                rows[i].visual.localScale = Vector3.one;
+                if (i < shownData.Count) rows[i].background.color = RowColor(shownData[i].maxed, false);
             }
 
             SetGuide(-1);
@@ -193,33 +187,14 @@ public class RenovationView_TEMP : MonoBehaviour, IRenovationView
     private void Update()
     {
         writer.Tick(Time.unscaledDeltaTime);
-        // 짧게 부드럽게(unscaled) 목표 배율로 움직인다.
-        float range = Mathf.Max(0.0001f, hoverScale - 1f);
-        float step = hoverScaleDuration <= 0f ? float.MaxValue : range / hoverScaleDuration * Time.unscaledDeltaTime;
-        for (int i = 0; i < rows.Count; i++)
-        {
-            RowWidgets row = rows[i];
-            if (row.visual == null)
-            {
-                continue;
-            }
-
-            float target = row.hovered && row.root.activeInHierarchy ? hoverScale : 1f;
-            float current = row.visual.localScale.x;
-            if (Mathf.Approximately(current, target))
-            {
-                continue;
-            }
-
-            float next = Mathf.MoveTowards(current, target, step);
-            row.visual.localScale = new Vector3(next, next, 1f);
-        }
     }
 
     private void ApplyRow(RowWidgets row, RenovationRowData data)
     {
         Color main = data.maxed ? dimmedTextColor : textColor;
-        row.background.color = data.maxed ? rowMaxedColor : rowColor;
+        row.background.color = RowColor(data.maxed, row.hovered);
+        row.name.rectTransform.anchoredPosition = new Vector2(data.icon != null ? 100f : 24f, 0f);
+        row.name.font = GamePanelStyle.Current.Heading;
         row.name.text = data.name;
         row.name.color = main;
         row.level.text = data.levelText;
@@ -239,7 +214,13 @@ public class RenovationView_TEMP : MonoBehaviour, IRenovationView
             row.materials.color = main;
         }
 
-        ApplyIcon(row.icon, data.icon, data.name, data.maxed);
+        ApplyIcon(row.icon, data.icon, data.maxed);
+    }
+
+    private Color RowColor(bool maxed, bool hovered)
+    {
+        if (maxed) return rowMaxedColor;
+        return hovered ? Color.Lerp(rowColor, Color.white, .5f) : rowColor;
     }
 
     // 모자라는 재료만 붉은색(rich text).
@@ -272,24 +253,17 @@ public class RenovationView_TEMP : MonoBehaviour, IRenovationView
         return builder.ToString();
     }
 
-    private static void ApplyIcon(Image image, Sprite sprite, string label, bool dimmed)
+    private static void ApplyIcon(Image image, Sprite sprite, bool dimmed)
     {
         if (image == null)
         {
             return;
         }
 
-        if (sprite != null)
-        {
-            image.sprite = sprite;
-            image.color = dimmed ? new Color(1f, 1f, 1f, 0.4f) : Color.white;
-            return;
-        }
-
-        // 아이콘이 없으면 이름으로 정한 임시 색 사각형.
-        image.sprite = null;
-        Color fallback = Color.HSVToRGB(Mathf.Abs((label ?? string.Empty).GetHashCode() % 360) / 360f, 0.45f, 0.85f);
-        image.color = dimmed ? new Color(0.45f, 0.45f, 0.45f) : fallback;
+        image.enabled = sprite != null;
+        image.sprite = sprite;
+        image.preserveAspect = true;
+        image.color = dimmed ? new Color(1f, 1f, 1f, .5f) : Color.white;
     }
 
     // 왼쪽 안내: index가 -1이면 모두 숨긴다. 다른 행으로 바뀌면 대사를 지운다.
@@ -306,9 +280,11 @@ public class RenovationView_TEMP : MonoBehaviour, IRenovationView
         if (visible)
         {
             RenovationRowData data = shownData[index];
-            ApplyIcon(guideIcon, data.icon, data.name, false);
+            ApplyIcon(guideIcon, data.icon, false);
             if (guideDescription != null)
             {
+                guideDescription.alignment = TextAnchor.MiddleCenter;
+                guideDescription.rectTransform.anchoredPosition = new Vector2(0f, data.icon != null ? -10f : 168f);
                 guideDescription.text = data.description;
             }
         }
@@ -349,10 +325,7 @@ public class RenovationView_TEMP : MonoBehaviour, IRenovationView
             {
                 RowWidgets row = rows[i];
                 row.hovered = top != null && row.root.activeInHierarchy && top.transform.IsChildOf(row.root.transform);
-                if (row.hovered)
-                {
-                    row.root.transform.SetAsLastSibling();
-                }
+                if (i < shownData.Count) row.background.color = RowColor(shownData[i].maxed, row.hovered);
             }
         }
 
@@ -411,12 +384,7 @@ public class RenovationView_TEMP : MonoBehaviour, IRenovationView
         hover.HoverChanged += hovering =>
         {
             row.hovered = hovering;
-            if (hovering)
-            {
-                // 커진 행이 이웃 행 위에 그려지게 한다(위치는 offset으로 정하므로 순서와 무관).
-                row.root.transform.SetAsLastSibling();
-            }
-
+            if (index < shownData.Count) row.background.color = RowColor(shownData[index].maxed, hovering);
             RefreshGuideFromHover();
         };
         // 좌클릭 한 번에 1회 구매 시도. 우클릭·가운데 클릭은 무시한다.

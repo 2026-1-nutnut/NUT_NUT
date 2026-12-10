@@ -44,6 +44,22 @@ public class CosmeticWearer : MonoBehaviour
 
     public SkinnedMeshRenderer Skin => skin != null ? skin : skin = GetComponentInChildren<SkinnedMeshRenderer>(true);
 
+
+    internal Bounds PreviewBounds
+    {
+        get
+        {
+            Bounds bounds = Skin != null ? Skin.bounds : new Bounds(transform.position, Vector3.one);
+            foreach (var renderer in previewAccessories)
+            {
+                if (renderer != null) bounds.Encapsulate(renderer.bounds);
+            }
+            return bounds;
+        }
+    }
+
+    private readonly List<Renderer> previewAccessories = new List<Renderer>();
+
     // 이 다람쥐(꾸미기 포함)의 모든 렌더러를 layer로 옮긴다. 원래 레이어는 ClearPreviewLayer로 되돌린다.
     public void SetPreviewLayer(int layer)
     {
@@ -90,6 +106,7 @@ public class CosmeticWearer : MonoBehaviour
 
         glassesAnchor = hatAnchor = null;
         worn.Clear();
+        previewAccessories.Clear();
         measured = false;
         ApplyAll();
     }
@@ -138,6 +155,9 @@ public class CosmeticWearer : MonoBehaviour
         {
             if (old != null)
             {
+                foreach (var renderer in old.GetComponentsInChildren<Renderer>())
+                    previewAccessories.Remove(renderer);
+                old.SetActive(false);
                 Destroy(old);
             }
 
@@ -162,6 +182,7 @@ public class CosmeticWearer : MonoBehaviour
 
         bool glasses = slot == CosmeticSlot.Glasses;
         GameObject visual = Build(item, anchor, glasses ? glassesOffset : hatOffset, glasses ? glassesScale : hatScale);
+        previewAccessories.AddRange(visual.GetComponentsInChildren<Renderer>());
         worn[slot] = visual;
     }
 
@@ -267,6 +288,8 @@ public class CosmeticWearer : MonoBehaviour
         }
 
         Transform[] bones = renderer.bones;
+        Transform leftEye = null;
+        Transform rightEye = null;
         var headSet = new HashSet<int>();
         var regionNames = new HashSet<string>(headRegionBones);
         for (int i = 0; i < bones.Length; i++)
@@ -280,6 +303,9 @@ public class CosmeticWearer : MonoBehaviour
             {
                 headBone = bones[i];
             }
+
+            if (bones[i].name == "L_Eye") leftEye = bones[i];
+            if (bones[i].name == "R_Eye") rightEye = bones[i];
 
             if (regionNames.Contains(bones[i].name))
             {
@@ -302,6 +328,19 @@ public class CosmeticWearer : MonoBehaviour
         forward.Normalize();
         Vector3 up = Vector3.up;
         Vector3 right = Vector3.Cross(up, forward);
+        // Fit across both eyes even when first equipped during a tilted pose.
+        if (leftEye != null && rightEye != null)
+        {
+            Vector3 across = (rightEye.position - leftEye.position).normalized;
+            if (Vector3.Dot(across, right) < 0f) across = -across;
+            Vector3 faceUp = Vector3.Cross(forward, across);
+            if (faceUp.sqrMagnitude > 0.0001f)
+            {
+                right = across;
+                up = faceUp.normalized;
+                forward = Vector3.Cross(right, up);
+            }
+        }
         Vector3 origin = headBone.position;
 
         Mesh mesh = renderer.sharedMesh;
@@ -439,7 +478,6 @@ public class CosmeticWearer : MonoBehaviour
         Debug.Log($"[Cosmetic] 머리 측정: 정점 {points.Count}, 머리 폭 {width:0.###}, 눈 높이 띠 얼굴 폭 {faceHalf * 2f:0.###}, 머리 윗폭 {topHalf * 2f:0.###}", this);
     }
 
-    // 월드 기준으로 놓은 뒤 Head 뼈대 자식으로 붙인다. 1 = width가 되게 크기를 맞춘다.
     private Transform CreateAnchor(string anchorName, Vector3 point, Vector3 forward, Vector3 up, float width)
     {
         var anchor = new GameObject(anchorName).transform;

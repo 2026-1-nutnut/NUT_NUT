@@ -41,7 +41,8 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
     private readonly Vector2[] plankSeats = new Vector2[3];
     private Coroutine entrance;
     private AudioClip woodImpact;
-    private Material squirrelMotion, silverLettering;
+    private Material squirrelMotion;
+    private Material wordmarkPaper;
     private RectTransform hangingAcorn;
     private static readonly int TitleClock = Shader.PropertyToID("_TitleClock");
     private float shownAt;
@@ -78,7 +79,7 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         if (generatedMusic != null) Destroy(generatedMusic);
         if (selectSound != null) Destroy(selectSound);
         if (squirrelMotion != null) Destroy(squirrelMotion);
-        if (silverLettering != null) Destroy(silverLettering);
+        if (wordmarkPaper != null) Destroy(wordmarkPaper);
     }
 
     private void Update()
@@ -94,7 +95,6 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         float clock = Time.unscaledTime - shownAt;
         if (squirrelMotion != null) squirrelMotion.SetFloat(TitleClock, clock);
         if (hangingAcorn != null) hangingAcorn.localRotation = Quaternion.Euler(0f, 0f, 6f * Mathf.Sin(clock * 2.55f));
-        if (silverLettering != null) silverLettering.SetFloat(TitleClock, clock);
         SyncModalInput();
         if (!focusPending || !menu.interactable || EventSystem.current == null) return;
 
@@ -376,16 +376,25 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         fitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
         fitter.aspectRatio = forestSprite.rect.width / forestSprite.rect.height;
 
+        var dust = Rect("Forest Light Dust", backdrop, Vector2.zero, Vector2.zero);
+        Stretch(dust);
+        dust.gameObject.AddComponent<TitleLightDust>().raycastTarget = false;
+
         var panel = Rect("Title Menu", backdrop, scaler.referenceResolution, Vector2.zero);
         menu = panel.gameObject.AddComponent<CanvasGroup>();
         // Artwork centres in the 1920 x 1080 Home frame, expressed relative to its centre.
-        var logo = Rect("Game Name", panel, new Vector2(701f, 234f), new Vector2(-448.5f, 197f));
+        var logo = Rect("Game Name", panel, new Vector2(701f, 234f), new Vector2(-458.5f, 197f));
+        var wordmark = Fill(logo, new Color32(242, 233, 204, 255));
+        wordmark.sprite = Resources.Load<Sprite>("HomeLogo");
         if (illustration != null)
         {
-            silverLettering = new Material(illustration);
-            silverLettering.EnableKeyword("TITLE_LOGO");
+            wordmarkPaper = new Material(illustration);
+            wordmarkPaper.EnableKeyword("TITLE_PAPER");
+            wordmark.material = wordmarkPaper;
         }
-        SilverLetters(logo, "NUTNUT Silver Face", Resources.Load<Sprite>("HomeLogo"), logo.sizeDelta, 1f);
+        var shadow = logo.gameObject.AddComponent<Shadow>();
+        shadow.effectColor = new Color32(42, 38, 42, 180);
+        shadow.effectDistance = new Vector2(4f, -6f);
         var signArt = Resources.Load<Sprite>("HomeSign");
         woodImpact = Resources.Load<AudioClip>("TitleSFX/sfx_titleWoodBoard");
         var signSize = new Vector2(561f, 841f);
@@ -434,33 +443,23 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         {
             float height = fontSize + 6f;
             var size = new Vector2(height * sprite.rect.width / sprite.rect.height, height);
-            button.targetGraphic = SilverLetters(rect, caption, sprite, size, .55f);
+            var lettering = Fill(Rect(caption, rect, size, Vector2.zero), Color.white);
+            lettering.sprite = sprite;
+            button.targetGraphic = lettering;
         }
         else
         {
             button.targetGraphic = Label("Label", rect, caption, fontSize, dimensions, Vector2.zero, Color.white);
         }
         var colors = button.colors;
-        colors.normalColor = Color.white;
-        colors.selectedColor = colors.highlightedColor = new Color32(255, 226, 171, 255);
-        colors.pressedColor = new Color32(243, 184, 115, 255);
-        colors.disabledColor = new Color32(180, 173, 164, 255);
+        colors.normalColor = new Color32(127, 85, 69, 255);
+        colors.selectedColor = new Color32(112, 72, 57, 255);
+        colors.highlightedColor = new Color32(92, 56, 43, 255);
+        colors.pressedColor = new Color32(68, 43, 35, 255);
+        colors.disabledColor = new Color32(151, 125, 111, 255);
         colors.fadeDuration = 0f;
         button.colors = colors;
         return button;
-    }
-
-    private Image SilverLetters(RectTransform parent, string name, Sprite sprite, Vector2 size, float depthScale)
-    {
-        var depth = Rect("Letter Depth", parent, size, new Vector2(1.5f, -4f) * depthScale);
-        Fill(depth, new Color32(151, 163, 174, 255)).sprite = sprite;
-        var shadow = depth.gameObject.AddComponent<Shadow>();
-        shadow.effectColor = new Color32(42, 38, 42, 180);
-        shadow.effectDistance = new Vector2(4f, -6f) * depthScale;
-        var face = Fill(Rect(name, parent, size, Vector2.zero), Color.white);
-        face.sprite = sprite;
-        face.material = silverLettering;
-        return face;
     }
 
     private static void SetNavigation(Button button, Button above, Button below)
@@ -520,5 +519,51 @@ public sealed class TitleMenu_TEMP : MonoBehaviour
         image.color = color;
         image.raycastTarget = raycast;
         return image;
+    }
+}
+
+// Draw the motes over the full illustration and below the menu.
+[RequireComponent(typeof(CanvasRenderer))]
+internal sealed class TitleLightDust : MaskableGraphic
+{
+    private const int MoteCount = 22;
+    private const int Sides = 8;
+    private static readonly Color32 ClearEdge = new Color32(255, 228, 167, 0);
+
+    private void Update() => SetVerticesDirty();
+
+    protected override void OnPopulateMesh(VertexHelper mesh)
+    {
+        mesh.Clear();
+        var bounds = rectTransform.rect;
+        float time = Time.unscaledTime;
+        for (int i = 0; i < MoteCount; i++)
+        {
+            float phase = Mathf.Repeat(time / (7f + i % 5) + i * .618034f, 1f);
+            float x = Mathf.Repeat(.07f + i * .381966f + phase * .11f, 1f);
+            float y = .15f + .68f * Mathf.Repeat(i * .754878f, 1f) + phase * .12f;
+            var center = new Vector2(bounds.xMin + x * bounds.width,
+                bounds.yMin + y * bounds.height + 10f * Mathf.Sin(phase * Mathf.PI * 2f + i));
+            float fade = Mathf.SmoothStep(0f, 1f, Mathf.Min(phase, 1f - phase) * 6f);
+            var light = new Color32(255, 235, 185, (byte)(215f * fade));
+            float radius = 4.8f + (i % 4) * 1.2f;
+            int start = mesh.currentVertCount;
+            mesh.AddVert(center, light, Vector2.zero);
+            for (int side = 0; side < Sides; side++)
+            {
+                float angle = side * (2f * Mathf.PI / Sides);
+                var offset = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius;
+                mesh.AddVert(center + offset * .32f, light, Vector2.zero);
+                mesh.AddVert(center + offset, ClearEdge, Vector2.zero);
+            }
+            for (int side = 0; side < Sides; side++)
+            {
+                int inner = start + 1 + side * 2;
+                int next = start + 1 + ((side + 1) % Sides) * 2;
+                mesh.AddTriangle(start, next, inner);
+                mesh.AddTriangle(inner, next, next + 1);
+                mesh.AddTriangle(inner, next + 1, inner + 1);
+            }
+        }
     }
 }
