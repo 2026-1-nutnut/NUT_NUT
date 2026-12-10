@@ -104,6 +104,9 @@ public sealed partial class NpcBrain : MonoBehaviour
 
     internal bool AlignActivityHips => (IsSleeping || Machine?.Current is PerformState) && Target != null &&
         Target.HasAnimationSpot && (Posture == NpcPosture.Sit || Posture == NpcPosture.Lie);
+    internal bool IsArrivingAtActivity => Machine?.Current is ArriveState;
+
+    internal bool IsFollowingUp(ActivitySpot spot) => spot != null && (pendingFollowUp == spot || Target == spot);
 
     private HouseNavigation House => HouseNavigation.Current;
 
@@ -158,7 +161,8 @@ public sealed partial class NpcBrain : MonoBehaviour
         foreach (var spot in house.Spots)
         {
             if (spot == null || !spot.isActiveAndEnabled || spot.gameObject.scene != scene ||
-                spot.Room == null || spot.Occupied || spot.ActivityId == "Sleep" || RoutineWeight(spot) <= 0f)
+                spot.Room == null || spot.Occupied || spot.FollowUpOnly || spot.ActivityId == "Sleep" ||
+                RoutineWeight(spot) <= 0f)
                 continue;
 
             var position = spot.transform.position;
@@ -535,7 +539,8 @@ public sealed partial class NpcBrain : MonoBehaviour
         int myFloor = CurrentRoom != null ? CurrentRoom.Floor : 1;
         foreach (var spot in House.Spots)
         {
-            if (spot == null || spot == exclude || spot.Occupied || spot.Room == null || spot.ActivityId == "Sleep")
+            if (spot == null || spot == exclude || spot.Occupied || spot.Room == null ||
+                spot.FollowUpOnly || spot.ActivityId == "Sleep")
                 continue;
             if (sameRoomOnly && spot.Room != CurrentRoom) continue;
             if (spot.IsCoolingDown(simTime)) continue;
@@ -596,6 +601,11 @@ public sealed partial class NpcBrain : MonoBehaviour
 
         public override void Tick(float dt)
         {
+            var followUp = Owner.pendingFollowUp;
+            Owner.pendingFollowUp = null;
+            if (followUp != null && !Owner.WantsToSleep && Owner.TryResumeActivity(followUp, asFollowUp: true))
+                return;
+
             wait -= dt;
             if (wait > 0f) return;
             if (Owner.WantsToSleep)
@@ -952,6 +962,7 @@ public sealed partial class NpcBrain : MonoBehaviour
             o.Remember(spot.Room);
             bool chain = o.Rand() < spot.ChainChance * o.chainScale;
             o.Target = null;
+            o.pendingFollowUp = spot.FollowUpActivity;
             o.pendingChain = chain;
             o.pendingPrevious = spot;
             Machine.ChangeState<ThinkState>();
@@ -960,6 +971,7 @@ public sealed partial class NpcBrain : MonoBehaviour
 
     private bool pendingChain;
     private ActivitySpot pendingPrevious;
+    private ActivitySpot pendingFollowUp;
 
     // ---------------------------------------------------------------- debug
     private float displayedNoise;
@@ -1092,6 +1104,7 @@ public sealed partial class NpcBrain : MonoBehaviour
     private void OnDisable()
     {
         acornStunRemaining = 0f;
+        pendingFollowUp = null;
         EndActivityPresentation(Target, false);
         OnDisableHearing();
         if (Target != null) Target.Occupied = false;

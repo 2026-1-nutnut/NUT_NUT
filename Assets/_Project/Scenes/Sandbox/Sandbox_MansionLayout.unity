@@ -25975,6 +25975,37 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 328416269}
   m_Mesh: {fileID: 2672919408889370913, guid: 850c627be68d6caae50ad7514a6089bb, type: 3}
+--- !u!1 &329244786
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 329244787}
+  m_Layer: 0
+  m_Name: Plate On Kitchen Counter
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &329244787
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 329244786}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0.7071068, z: -0, w: 0.7071068}
+  m_LocalPosition: {x: 0.009999693, y: 0.8478667, z: 0.4800015}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 746955446}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &329288665
 GameObject:
   m_ObjectHideFlags: 0
@@ -32351,6 +32382,9 @@ MonoBehaviour:
     perSecond: 3
   cooldown: 48
   chainChance: 0.12
+  followUpActivity: {fileID: 746955447}
+  followUpOnly: 0
+  moveAnimationKey:
   activityEffectPrefab: {fileID: 0}
   effectOrigin: {fileID: 0}
   effectBindings: []
@@ -39679,6 +39713,11 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 526289593}
   m_Mesh: {fileID: -6297007941635429487, guid: 695a937d97eda4c73ec4abe61701ac16, type: 3}
+--- !u!4 &527225506 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 3630787363640431975, guid: f69b29aefc79e8144a930e1da041aaf7, type: 3}
+  m_PrefabInstance: {fileID: 22832740}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &529132718
 GameObject:
   m_ObjectHideFlags: 0
@@ -54135,6 +54174,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 282267633}
+  - {fileID: 329244787}
   m_Father: {fileID: 1165650183}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &746955447
@@ -54159,6 +54199,9 @@ MonoBehaviour:
     perSecond: 3
   cooldown: 48
   chainChance: 0.12
+  followUpActivity: {fileID: 0}
+  followUpOnly: 1
+  moveAnimationKey: CarryDishes
   activityEffectPrefab: {fileID: 0}
   effectOrigin: {fileID: 0}
   effectBindings: []
@@ -137320,6 +137363,7 @@ GameObject:
   - component: {fileID: 1786299812}
   - component: {fileID: 1786299811}
   - component: {fileID: 1786299810}
+  - component: {fileID: 1786299816}
   m_Layer: 0
   m_Name: Mansion Son Routine (Granddaughter Model)
   m_TagString: Untagged
@@ -137357,6 +137401,7 @@ MonoBehaviour:
   animator: {fileID: 22832741}
   crossFade: 0.25
   walkClipSpeed: 0.6
+  useRoutineMovementClips: 1
   rightUpperArm: {fileID: 22832745}
   rightForearm: {fileID: 22832744}
   rightHand: {fileID: 22832743}
@@ -137510,6 +137555,26 @@ Transform:
   - {fileID: 22832742}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1786299816
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1786299809}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fed5d1546eb5ab743a7232e2926f84e6, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::MansionDishCarry
+  resident: {fileID: 1786299813}
+  animator: {fileID: 22832741}
+  pickup: {fileID: 432538815}
+  setDown: {fileID: 746955447}
+  leftHand: {fileID: 527225506}
+  rightHand: {fileID: 22832743}
+  plate: {fileID: 2144564738}
+  counterPose: {fileID: 329244787}
 --- !u!1 &1788098826
 GameObject:
   m_ObjectHideFlags: 0
