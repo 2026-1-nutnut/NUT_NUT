@@ -149,7 +149,20 @@ public class TownTutorialDay1 : MonoBehaviour
     // 튜토리얼이 모두 끝나 둥지 안 아침에서 직접 조작이 시작될 때 한 번 발생한다.
     public event Action TutorialFinished;
 
-    public bool IsRunning { get; private set; }
+    public bool IsRunning
+    {
+        get => isRunning;
+        private set
+        {
+            isRunning = value;
+            InProgress = value;
+        }
+    }
+
+    // 첫날 튜토리얼이 진행 중인지(씬의 튜토리얼 하나 기준). 퀘스트 HUD·게시판·낚시가 이 동안 숨거나 막힌다.
+    public static bool InProgress { get; private set; }
+
+    private bool isRunning;
 
     // 같은 실행 중 튜토리얼을 끝냈는지와 그때의 목표 문구. 나중에 세이브와 연결하기 쉽게 노출해 둔다.
     internal static bool Completed => completedThisRun;
@@ -190,6 +203,7 @@ public class TownTutorialDay1 : MonoBehaviour
     private static void ResetStaticState()
     {
         completedThisRun = false;
+        InProgress = false;
         ObjectiveTitle = string.Empty;
         ObjectiveText = string.Empty;
     }

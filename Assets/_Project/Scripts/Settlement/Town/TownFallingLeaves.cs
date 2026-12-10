@@ -12,6 +12,7 @@ public sealed class TownFallingLeaves : MonoBehaviour
     private ParticleSystem particles;
     private Transform player;
     private NestRoomController nest;
+    private TownCardHall cardHall;
 
     private void Awake()
     {
@@ -25,6 +26,7 @@ public sealed class TownFallingLeaves : MonoBehaviour
         var playerController = FindFirstObjectByType<PlayerController>();
         if (playerController != null) player = playerController.transform;
         nest = FindFirstObjectByType<NestRoomController>();
+        cardHall = FindFirstObjectByType<TownCardHall>();
         particles = gameObject.AddComponent<ParticleSystem>();
 
         var main = particles.main;
@@ -77,7 +79,8 @@ public sealed class TownFallingLeaves : MonoBehaviour
             var controller = FindFirstObjectByType<PlayerController>();
             if (controller != null) player = controller.transform;
         }
-        bool outdoors = player != null && (nest == null || !nest.IsInsideNest);
+        // 둥지 안과 카지노 건물 안에서는 낙엽이 떨어지지 않는다.
+        bool outdoors = player != null && (nest == null || !nest.IsInsideNest) && (cardHall == null || !cardHall.IsPlayerInside);
         if (!outdoors)
         {
             if (particles.isPlaying) particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);

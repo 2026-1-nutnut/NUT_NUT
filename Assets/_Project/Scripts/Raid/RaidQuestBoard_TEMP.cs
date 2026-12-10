@@ -15,6 +15,14 @@ internal sealed class RaidQuestBoard_TEMP : MonoBehaviour
     private readonly Button[] offerButtons = new Button[3];
     private Button acceptButton;
     private bool locked, chasing;
+    private TownInteractable boardPoint;  // 마을 게시판 상호작용 지점(첫날 튜토리얼 중에는 끈다)
+
+    // 퀘스트창(HUD)은 게시판에 한 번 말을 걸기 전까지 보이지 않는다(수락한 퀘스트가 있으면 보인다, 불러온 저장 등).
+    private static bool boardVisited;
+    private static bool QuestHudUnlocked => boardVisited || RaidQuest_TEMP.HasActive;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetBoardVisited() => boardVisited = false;
     private bool hudExpanded = true;
     private CursorLockMode previousCursorLock;
     private bool previousCursorVisible;
@@ -72,7 +80,7 @@ internal sealed class RaidQuestBoard_TEMP : MonoBehaviour
             RaidQuest_TEMP.BeginRaid();
         hudExpanded = true;
         UpdateHudLayout();
-        hud.SetActive(ShowsQuestHud(scene.name));
+        hud.SetActive(ShowsQuestHud(scene.name) && !TownTutorialDay1.InProgress && QuestHudUnlocked);
     }
 
     private void CreateBoard()
@@ -82,6 +90,8 @@ internal sealed class RaidQuestBoard_TEMP : MonoBehaviour
         board = new GameObject("QuestBoard_TEMP");
         board.transform.position = signpost.transform.position + new Vector3(2.2f, 0f, 0f);
         var interact = board.AddComponent<TownInteractable>();
+        boardPoint = interact;
+        interact.enabled = !TownTutorialDay1.InProgress;
         interact.SetLabel("퀘스트 게시판");
         interact.OnInteracted += _ => OpenBoard();
         var asset = Resources.Load<GameObject>("QuestBoard/QuestBoard");
@@ -145,7 +155,10 @@ internal sealed class RaidQuestBoard_TEMP : MonoBehaviour
         if (panel.activeSelf && UnityEngine.InputSystem.Keyboard.current?.escapeKey.wasPressedThisFrame == true) CloseBoard();
         string sceneName = SceneManager.GetActiveScene().name;
         bool isRaid = GameManager.IsRaidScene(sceneName);
-        bool showHud = ShowsQuestHud(sceneName) && !panel.activeSelf;
+        // 첫날 튜토리얼 동안에는 퀘스트 HUD를 숨기고 게시판 상호작용을 막는다(끝나면 되돌린다).
+        bool tutorial = TownTutorialDay1.InProgress;
+        if (boardPoint != null && boardPoint.enabled == tutorial) boardPoint.enabled = !tutorial;
+        bool showHud = ShowsQuestHud(sceneName) && !panel.activeSelf && !tutorial && QuestHudUnlocked;
         if (hud.activeSelf != showHud) hud.SetActive(showHud);
         if (!showHud) return;
         if (!SettingsController.IsOpen && !TitleScreenFade.IsActive &&
@@ -193,6 +206,7 @@ internal sealed class RaidQuestBoard_TEMP : MonoBehaviour
     private void OpenBoard()
     {
         if (locked || TownInputLock.IsLocked || SettingsController.IsOpen) return;
+        boardVisited = true;
         int day = GameManager.Instance != null ? GameManager.Instance.CurrentDay : 1;
         if (!RaidQuest_TEMP.HasPending && RaidQuest_TEMP.BoardDay != day)
         {

@@ -16,6 +16,7 @@ public class CosmeticItemData : ScriptableObject
         public Vector3 position;
         public Vector3 rotation;
         public Vector3 scale = Vector3.one;
+        [Tooltip("알파가 1보다 작으면 반투명 재질로 그린다(안경알 등).")]
         public Color color = Color.white;
     }
 

@@ -3326,6 +3326,7 @@ MonoBehaviour:
   - {fileID: 1617089011}
   - {fileID: 1861859801}
   - {fileID: 685709418}
+  - {fileID: 1056951210}
   blockedBehaviours:
   - {fileID: 583774319}
   markAnchor: {fileID: 788529310}
@@ -33643,6 +33644,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CosmeticWearer
   baseMaterial: {fileID: 2100000, guid: f8860a0d722f4010aad831635423f695, type: 2}
+  glassMaterial: {fileID: 2100000, guid: bd2294cc618544bf9c24600f7d60ecbd, type: 2}
   headBoneName: Head
   headRegionBones:
   - Head
@@ -33657,6 +33659,22 @@ MonoBehaviour:
   glassesScale: 1
   hatOffset: {x: 0, y: 0, z: 0}
   hatScale: 1
+--- !u!1 &1585715647 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6370508421277230220, guid: cc547399117805d42a6e6a502354c3b9, type: 3}
+  m_PrefabInstance: {fileID: 3407227112169268553}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1056951210 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 7960058725812109114, guid: cc547399117805d42a6e6a502354c3b9, type: 3}
+  m_PrefabInstance: {fileID: 3407227112169268553}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1585715647}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fb2ff015e3094d2a8d1a6be1a9137141, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TownInteractable
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

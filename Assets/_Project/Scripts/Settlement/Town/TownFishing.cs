@@ -143,6 +143,14 @@ public sealed class TownFishing : MonoBehaviour
         if (!SettingsController.IsOpen) school.Patrol(Time.deltaTime);
         if (phase == Phase.Shore)
         {
+            // 첫날 튜토리얼 동안에는 낚시 지점을 띄우지 않는다.
+            if (TownTutorialDay1.InProgress)
+            {
+                if (station.gameObject.activeSelf) station.gameObject.SetActive(false);
+                shoreChecked = false;
+                return;
+            }
+
             RefreshQuota(GameManager.Instance.CurrentDay);
             var position = player.transform.position;
             if (shoreChecked && (position - lastShoreCheck).sqrMagnitude < .0025f) return;

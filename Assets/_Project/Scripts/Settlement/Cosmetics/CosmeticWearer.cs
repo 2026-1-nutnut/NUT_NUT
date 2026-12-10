@@ -11,6 +11,8 @@ public class CosmeticWearer : MonoBehaviour
 {
     [Tooltip("기본 도형 아이템에 쓰는 재질(URP Lit). 부품 색으로 복제해 쓴다.")]
     [SerializeField] private Material baseMaterial;
+    [Tooltip("부품 색의 알파가 1보다 작을 때 쓰는 반투명 재질(안경알 등).")]
+    [SerializeField] private Material glassMaterial;
     [SerializeField] private string headBoneName = "Head";
     [Tooltip("머리 부위로 보는 뼈대(정점의 가장 큰 가중치가 이 뼈대면 머리 정점).")]
     [SerializeField] private string[] headRegionBones = { "Head", "FacialBone", "L_Eye", "R_Eye", "L_Eye_end", "R_Eye_end" };
@@ -206,7 +208,12 @@ public class CosmeticWearer : MonoBehaviour
                 piece.transform.localPosition = part.position;
                 piece.transform.localRotation = Quaternion.Euler(part.rotation);
                 piece.transform.localScale = part.scale;
-                piece.GetComponent<Renderer>().sharedMaterial = MaterialFor(part.color);
+                var pieceRenderer = piece.GetComponent<Renderer>();
+                pieceRenderer.sharedMaterial = MaterialFor(part.color);
+                if (part.color.a < 0.99f)
+                {
+                    pieceRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
             }
         }
 
@@ -231,7 +238,8 @@ public class CosmeticWearer : MonoBehaviour
             return material;
         }
 
-        material = baseMaterial != null ? new Material(baseMaterial) : new Material(Shader.Find("Universal Render Pipeline/Lit"));
+        Material template = color.a < 0.99f && glassMaterial != null ? glassMaterial : baseMaterial;
+        material = template != null ? new Material(template) : new Material(Shader.Find("Universal Render Pipeline/Lit"));
         material.name = "Cosmetic " + ColorUtility.ToHtmlStringRGB(color);
         if (material.HasProperty("_BaseColor"))
         {
