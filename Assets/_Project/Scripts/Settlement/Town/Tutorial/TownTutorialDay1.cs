@@ -56,7 +56,7 @@ public class TownTutorialDay1 : MonoBehaviour
     [SerializeField, Min(0f)] private float markBobAmplitude = 0.12f;
     [SerializeField, Min(0f)] private float markBobSpeed = 2.4f;
     [Tooltip("느낌표 높이를 청설모 키의 몇 배로 할지(0.5 = 절반). 청설모 키는 모델 렌더러 크기로 잰다.")]
-    [SerializeField, Range(0.1f, 1.5f)] private float markSizeRatio = 0.5f;
+    [SerializeField, Range(0.1f, 1.5f)] private float markSizeRatio = 0.6f;
     [SerializeField] private Color markColor = new Color32(255, 221, 0, 255);
     [Tooltip("켜면 비버와 대화하기 전, 처음부터 느낌표를 띄운다.")]
     [SerializeField] private bool showMarkFromStart = true;
@@ -149,7 +149,20 @@ public class TownTutorialDay1 : MonoBehaviour
     // 튜토리얼이 모두 끝나 둥지 안 아침에서 직접 조작이 시작될 때 한 번 발생한다.
     public event Action TutorialFinished;
 
-    public bool IsRunning { get; private set; }
+    public bool IsRunning
+    {
+        get => isRunning;
+        private set
+        {
+            isRunning = value;
+            InProgress = value;
+        }
+    }
+
+    // 첫날 튜토리얼이 진행 중인지(씬의 튜토리얼 하나 기준). 퀘스트 HUD·게시판·낚시가 이 동안 숨거나 막힌다.
+    public static bool InProgress { get; private set; }
+
+    private bool isRunning;
 
     // 같은 실행 중 튜토리얼을 끝냈는지와 그때의 목표 문구. 나중에 세이브와 연결하기 쉽게 노출해 둔다.
     internal static bool Completed => completedThisRun;
@@ -190,6 +203,7 @@ public class TownTutorialDay1 : MonoBehaviour
     internal static void ResetSessionProgress()
     {
         completedThisRun = false;
+        InProgress = false;
         ObjectiveTitle = string.Empty;
         ObjectiveText = string.Empty;
     }

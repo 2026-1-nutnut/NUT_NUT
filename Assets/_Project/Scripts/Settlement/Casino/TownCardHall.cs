@@ -104,6 +104,7 @@ public sealed partial class TownCardHall : MonoBehaviour
             poker.OnInteracted-=Interact; slotPoint.OnInteracted-=Interact;
         }
         if(inside)StopInteriorMusic();
+        CancelDoorTransition();
         CloseTable();
     }
 
@@ -137,13 +138,8 @@ public sealed partial class TownCardHall : MonoBehaviour
         if(player==null)return;
         if(point==door || point==exit)
         {
-            inside=point==door;
-            var target=inside?foyer:street;
-            var controller=player.GetComponent<CharacterController>();
-            float pivotHeight=player.transform.position.y-controller.bounds.min.y;
-            player.Teleport(target.position+Vector3.up*pivotHeight,target.rotation);
-            if(inside)StartInteriorMusic(); else StopInteriorMusic();
-            Camera.main?.GetComponent<TownThirdPersonCameraLink_TEMP>()?.SnapBehindTarget();
+            // 암전 → 이동 → 페이드 인(TownCardHall.Transition.cs).
+            StartDoorTransition(point==door);
             return;
         }
         if(!inside)return;
