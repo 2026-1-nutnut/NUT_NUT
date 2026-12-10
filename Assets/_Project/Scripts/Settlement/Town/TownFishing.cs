@@ -234,7 +234,7 @@ public sealed class TownFishing : MonoBehaviour
                         catchModel.transform.localPosition = Vector3.down * .12f;
                         catchModel.transform.localRotation = Quaternion.Euler(-70f, 0f, 0f);
                     }
-                    Finish(stored ? $"{fish.displayName} {length} cm · 가방에 담음"
+                    Finish(stored ? $"{fish.displayName} {length} cm"
                         : $"{fish.displayName} 방생 · 가방에 자리가 없어요");
                 }
                 break;
@@ -327,7 +327,7 @@ public sealed class TownFishing : MonoBehaviour
         phase = Phase.Result;
         remaining = 2.5f;
         hud.Show(message, "", fought);
-        if (fought) hud.Result(landed);
+        if (fought) hud.Result(landed, landed ? fish.icon : null);
     }
 
     private void StopFishing()

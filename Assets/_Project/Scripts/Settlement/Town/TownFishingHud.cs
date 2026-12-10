@@ -8,7 +8,8 @@ public sealed class TownFishingHud : MonoBehaviour
     private static readonly Color Danger = new Color32(208, 121, 91, 255);
     private static readonly Color Track = new Color32(44, 33, 29, 255);
     private GameObject canvas;
-    private Image panel, distance, tensionNeedle, tensionTrack, lineFlash;
+    private Image panel, distance, tensionNeedle, tensionTrack, lineFlash, resultIcon;
+    private TownFishingHudEffects accents;
     private Text title, hint, cancel;
     private RectTransform meters;
     private float lastProgress, pulse, flashTime, resultTime;
@@ -24,10 +25,20 @@ public sealed class TownFishingHud : MonoBehaviour
         title.rectTransform.sizeDelta = new Vector2(result ? 392 : 288, 28);
         title.rectTransform.anchoredPosition = new Vector2(result ? 0 : -52,-24);
         hint.text = result ? "잠시 후 강가로 돌아갑니다" : instruction;
+        hint.rectTransform.sizeDelta = new Vector2(392,24);
+        hint.rectTransform.anchoredPosition = new Vector2(0,-52);
         cancel.text = result ? "" : TownFishing.CancelKey + "  취소";
+        resultIcon.gameObject.SetActive(false);
+        meters.anchoredPosition = new Vector2(0,-100);
         meters.gameObject.SetActive(reeling);
         panel.rectTransform.sizeDelta = new Vector2(424, reeling ? 136 : 76);
-        if (!reeling) meterInitialized = false;
+        if (!reeling)
+        {
+            meterInitialized = false;
+            pulse = flashTime = resultTime = 0f;
+            lineFlash.color = Color.clear;
+            accents.ResetEffects();
+        }
     }
 
     internal void Hide()
@@ -35,6 +46,7 @@ public sealed class TownFishingHud : MonoBehaviour
         if (canvas != null) canvas.SetActive(false);
         meterInitialized = false;
         resultTime = 0f;
+        if (accents != null) accents.ResetEffects();
     }
 
     internal void Meters(float progress, float tension, bool rushing = false, float dt = 0f)
@@ -60,6 +72,7 @@ public sealed class TownFishingHud : MonoBehaviour
             lineFlash.rectTransform.sizeDelta = new Vector2(width, 8);
         }
         FadeFlash(dt);
+        accents.Fight(dt, progress, tension, delta, rushing);
     }
 
     private void FadeFlash(float dt)
@@ -70,15 +83,32 @@ public sealed class TownFishingHud : MonoBehaviour
         lineFlash.color = color;
     }
 
-    internal void Result(bool success)
+    internal void Result(bool success, Sprite icon)
     {
-        resultTime = .8f;
+        resultTime = 1.1f;
         flashColor = success ? Moss : Danger;
         tensionTrack.color = Track;
         distance.color = flashColor;
         lineFlash.rectTransform.anchoredPosition = Vector2.zero;
         lineFlash.rectTransform.sizeDelta = new Vector2(280f, 8);
-        lineFlash.color = flashColor;
+        var flash = flashColor;
+        flash.a = .45f;
+        lineFlash.color = flash;
+        bool showIcon = success && icon != null;
+        if (success) hint.text = "가방에 담음";
+        if (showIcon)
+        {
+            resultIcon.sprite = icon;
+            resultIcon.gameObject.SetActive(true);
+            resultIcon.rectTransform.localScale = Vector3.one * .65f;
+            panel.rectTransform.sizeDelta = new Vector2(424,172);
+            meters.anchoredPosition = new Vector2(0,-136);
+            title.rectTransform.sizeDelta = new Vector2(288,32);
+            title.rectTransform.anchoredPosition = new Vector2(52,-30);
+            hint.rectTransform.sizeDelta = new Vector2(288,24);
+            hint.rectTransform.anchoredPosition = new Vector2(52,-62);
+        }
+        accents.BeginResult(success, showIcon);
     }
 
     internal void AdvanceResult(float dt)
@@ -86,8 +116,15 @@ public sealed class TownFishingHud : MonoBehaviour
         if (resultTime <= 0f) return;
         resultTime = Mathf.Max(0f, resultTime - dt);
         var color = flashColor;
-        color.a *= resultTime / .8f;
+        color.a *= .45f * resultTime / 1.1f;
         lineFlash.color = color;
+        if (resultIcon.gameObject.activeSelf)
+        {
+            float t = Mathf.Clamp01((1.1f-resultTime)/.25f);
+            float scale = Mathf.Lerp(.65f,1f,1f-Mathf.Pow(1f-t,3f));
+            resultIcon.rectTransform.localScale = Vector3.one * scale;
+        }
+        accents.Tick(dt);
     }
 
     private void Build()
@@ -138,6 +175,22 @@ public sealed class TownFishingHud : MonoBehaviour
         Box(track.transform,"적정 장력", new Vector2(((low+high)*.5f-.5f)*280f,0),
             new Vector2((high-low)*280f,12), Moss);
         tensionNeedle = Box(track.transform, "Tension needle", Vector2.zero, new Vector2(4,20), GamePanelStyle.Cream);
+
+        resultIcon = Box(rect, "Caught fish", new Vector2(-160,-48), new Vector2(76,76), Color.white);
+        resultIcon.rectTransform.anchorMin = resultIcon.rectTransform.anchorMax = new Vector2(.5f,1);
+        resultIcon.rectTransform.anchoredPosition = new Vector2(-160,-48);
+        resultIcon.preserveAspect = true;
+        resultIcon.gameObject.SetActive(false);
+
+        var accentObject = new GameObject("Fishing meter effects", typeof(RectTransform), typeof(CanvasRenderer), typeof(TownFishingHudEffects));
+        accentObject.transform.SetParent(rect,false);
+        var accentRect = accentObject.GetComponent<RectTransform>();
+        accentRect.anchorMin = Vector2.zero;
+        accentRect.anchorMax = Vector2.one;
+        accentRect.pivot = new Vector2(.5f,1f);
+        accentRect.offsetMin = accentRect.offsetMax = Vector2.zero;
+        accents = accentObject.GetComponent<TownFishingHudEffects>();
+        accents.raycastTarget = false;
     }
 
     private static Text Label(RectTransform parent, string text, Vector2 position, Vector2 size, int pixels, Color color)
