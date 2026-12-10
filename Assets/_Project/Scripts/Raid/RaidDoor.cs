@@ -32,10 +32,27 @@ public sealed class RaidDoor : MonoBehaviour
         closedRotation = transform.localRotation;
     }
 
+    private bool entryOnly;
+
+    internal void PrepareEntryDoor()
+    {
+        // Keep the full closed doorway solid while the visible leaf rests a quarter open.
+        var stop = new GameObject("Front door crossing");
+        stop.transform.SetParent(transform.parent, false);
+        stop.transform.SetLocalPositionAndRotation(closedPosition, closedRotation);
+        stop.transform.localScale = closedScale;
+        var barrier = stop.AddComponent<BoxCollider>();
+        barrier.center = leaf.center;
+        barrier.size = leaf.size;
+        transform.localRotation = closedRotation * Quaternion.Euler(0, openAngle * .25f, 0);
+        climbable.enabled = false;
+        entryOnly = true;
+    }
+
     internal bool TryGetHandleDistance(Vector3 origin, out float distanceSquared)
     {
         distanceSquared = float.PositiveInfinity;
-        if (!isActiveAndEnabled || leaf == null || opening || opened)
+        if (entryOnly || !isActiveAndEnabled || leaf == null || opening || opened)
             return false;
 
         bool positiveSide = IsOnPositiveSide(origin);

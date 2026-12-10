@@ -160,6 +160,11 @@ public partial class PlayerController : MonoBehaviour
 
     private void Awake()
     {
+        if (GameManager.IsRaidScene(gameObject.scene.name))
+        {
+            moveSpeed = 3f;
+            sneakSpeed = 1.5f;
+        }
         character = GetComponent<CharacterController>();
         character.stepOffset = Mathf.Min(character.stepOffset, automaticStepHeightLimit);
         inputReader = GetComponent<PlayerInputReader>();
@@ -199,7 +204,7 @@ public partial class PlayerController : MonoBehaviour
         if (SupportsRaidLocomotion && Keyboard.current?.f3Key.wasPressedThisFrame == true)
             ToggleRaidLocomotion();
 #endif
-        CurrentInput = IsPlayingAcornShot ? default : inputReader.Read();
+        CurrentInput = IsPlayingAcornShot || RaidExtraction.ChoosingReturn ? default : inputReader.Read();
         // Jump buffer: remember a press briefly so a press just before landing still jumps.
         float dt = Time.deltaTime;
         UpdateDoorGripRecovery(dt);

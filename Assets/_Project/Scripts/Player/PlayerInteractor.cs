@@ -257,7 +257,7 @@ public sealed class PlayerInteractor : MonoBehaviour
             BeginPickup();
     }
 
-    private bool IsInteractionBlocked() => SettingsController.IsOpen ||
+    private bool IsInteractionBlocked() => RaidExtraction.ChoosingReturn || SettingsController.IsOpen ||
         (player != null && (player.IsAcornAiming || player.IsPlayingAcornShot)) || IsInventoryOpen();
 
     private bool IsTownPickupBlocked() => TownInputLock.IsLocked || IsInteractionBlocked();

@@ -342,7 +342,7 @@ public class ThirdPersonCamera : MonoBehaviour
 
     private void UpdateLook()
     {
-        bool uiNeedsCursor = AnyCursorPanelOpen();
+        bool uiNeedsCursor = RaidExtraction.ChoosingReturn || AnyCursorPanelOpen();
         bool canLook;
         if (lookMode == LookMode.MouseMove)
         {

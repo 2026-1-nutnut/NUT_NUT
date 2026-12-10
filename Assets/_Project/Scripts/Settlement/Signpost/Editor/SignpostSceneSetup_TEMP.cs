@@ -119,7 +119,7 @@ public static class SignpostSceneSetup_TEMP
             sphere.radius = 1.5f;
             var interactable = pointObject.AddComponent<TownInteractable>();
             var so = new SerializedObject(interactable);
-            so.FindProperty("label").stringValue = "Raid";
+            so.FindProperty("label").stringValue = "약탈";
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 

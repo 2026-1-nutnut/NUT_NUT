@@ -23,6 +23,49 @@ public sealed class RaidExtraction : MonoBehaviour
     private bool defeatShotPlaying;
     private PlayerController playerController;
     private GUIStyle promptStyle;
+    private static RaidExtraction returnDialog;
+    private Canvas returnCanvas;
+    private BoxCollider entryWindowBarrier;
+    internal static bool ChoosingReturn => returnDialog != null;
+    internal bool EnteredHouse { get; private set; }
+    private float entryTime;
+    internal float EntryTime => entryTime;
+
+    private void Start()
+    {
+        if (!HasFrontDoor || player == null) return;
+        frontDoor.PrepareEntryDoor();
+        if (openWindow != null)
+        {
+            var gate = new GameObject("Window before first entry");
+            gate.transform.SetParent(openWindow.transform, false);
+            entryWindowBarrier = gate.AddComponent<BoxCollider>();
+            entryWindowBarrier.center = openWindow.center;
+            entryWindowBarrier.size = openWindow.size;
+        }
+        PlaceAtDoor(5f);
+    }
+
+    private void PlaceAtDoor(float distance)
+    {
+        var feet = transform.position + transform.forward * distance;
+        if (Physics.Raycast(feet + Vector3.up * .65f, Vector3.down, out var hit, 1.65f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            feet.y = hit.point.y;
+        var controller = player.GetComponent<CharacterController>();
+        var offset = player.position - playerController.FeetPosition;
+        controller.enabled = false;
+        player.SetPositionAndRotation(feet + offset + Vector3.up * .035f,
+            Quaternion.LookRotation(distance > 1f || distance < 0 ? -Outward : Outward));
+        controller.enabled = true;
+        Physics.SyncTransforms();
+        previousPosition = player.position;
+    }
+
+    private void OnDisable()
+    {
+        if (returnDialog == this) HideReturnDialog();
+    }
 
     internal bool HasFrontDoor => frontDoor != null;
     internal Vector3 Outward => transform.forward;
@@ -42,14 +85,26 @@ public sealed class RaidExtraction : MonoBehaviour
         previousPosition = player.position;
     }
 
-    internal bool TryOpenForPlayer(Vector3 feet) =>
-        CanReachClosedFrontDoor(feet) && frontDoor.TryOpenFrom(feet);
+    internal bool TryOpenForPlayer(Vector3 feet)
+    {
+        if (!CanOfferInteraction || ChoosingReturn || !CanReachClosedFrontDoor(feet)) return false;
+        bool entering = transform.InverseTransformPoint(feet).z >= 0;
+        PlaceAtDoor(entering ? -.95f : .95f);
+        if (entering && !EnteredHouse)
+        {
+            EnteredHouse = true;
+            entryTime = Time.time;
+            if (entryWindowBarrier != null) entryWindowBarrier.enabled = false;
+        }
+        if (!entering) ShowReturnDialog();
+        return true;
+    }
 
     internal bool CanReachClosedFrontDoor(Vector3 feet)
     {
         Vector3 local = transform.InverseTransformPoint(feet);
-        return HasFrontDoor && !frontDoor.IsOpenOrOpening && Mathf.Abs(local.x) <= crossingHalfWidth + .1f &&
-            Mathf.Abs(local.z) <= 0.8f && Mathf.Abs(local.y) <= 0.45f;
+        return HasFrontDoor && Mathf.Abs(local.x) <= crossingHalfWidth + .1f &&
+            Mathf.Abs(local.z) <= 1.15f && Mathf.Abs(local.y) <= 0.45f;
     }
 
     internal bool TryUseExitPoint() => CanUseExitPoint && Keyboard.current?.escapeKey.wasPressedThisFrame != true &&
@@ -57,6 +112,7 @@ public sealed class RaidExtraction : MonoBehaviour
 
     private void OnGUI()
     {
+        if (ChoosingReturn) return;
         if (Event.current.type != EventType.Repaint || !CanOfferInteraction) return;
         bool atDoor = HasFrontDoor && CanReachClosedFrontDoor(player.position);
         if (!atDoor && !CanUseExitPoint) return;
@@ -81,28 +137,109 @@ public sealed class RaidExtraction : MonoBehaviour
         GUI.DrawTexture(rect, Texture2D.whiteTexture);
         GUI.color = Color.white;
         string key = KeyboardBindings.Current.ShortLabel(atDoor ? KeyboardAction.Interact : KeyboardAction.UseItem);
-        string action = atDoor ? (promptFont != null ? "현관문 열기" : "Open front door")
+        string action = atDoor ? (transform.InverseTransformPoint(player.position).z >= 0 ? "집에 들어가기" : "집 밖으로 나가기")
                                : (promptFont != null ? "마을로 돌아가기" : "Return to town");
         GUI.Label(rect, $"[{key}] {action}", promptStyle);
         GUI.color = previousColor;
     }
 
+    private void ShowReturnDialog()
+    {
+        if (returnCanvas == null)
+        {
+            var root = new GameObject("Raid Return Dialog", typeof(RectTransform), typeof(Canvas),
+                typeof(UnityEngine.UI.CanvasScaler), typeof(UnityEngine.UI.GraphicRaycaster));
+            root.transform.SetParent(transform, false);
+            returnCanvas = root.GetComponent<Canvas>();
+            returnCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            returnCanvas.sortingOrder = 500;
+            var scaler = root.GetComponent<UnityEngine.UI.CanvasScaler>();
+            scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1280, 720);
+            scaler.matchWidthOrHeight = .5f;
+            var plate = DialogRect("Return question", root.transform, Vector2.zero, new Vector2(320, 128));
+            plate.gameObject.AddComponent<UnityEngine.UI.Image>().color = new Color32(52, 42, 35, 248);
+            DialogLabel(plate, "마을로 돌아갈까?", new Vector2(0, 27), new Vector2(300, 52));
+            DialogButton(plate, "Yes", -69, true);
+            DialogButton(plate, "No", 69, false);
+        }
+        returnCanvas.gameObject.SetActive(true);
+        returnDialog = this;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+    }
+
+    private static RectTransform DialogRect(string name, Transform parent, Vector2 position, Vector2 size)
+    {
+        var rect = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
+        rect.SetParent(parent, false);
+        rect.anchoredPosition = position;
+        rect.sizeDelta = size;
+        return rect;
+    }
+
+    private void DialogLabel(RectTransform parent, string caption, Vector2 position, Vector2 size)
+    {
+        var text = DialogRect(caption, parent, position, size).gameObject.AddComponent<UnityEngine.UI.Text>();
+        text.text = caption;
+        text.font = promptFont != null ? promptFont : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        text.fontSize = 22;
+        text.alignment = TextAnchor.MiddleCenter;
+        text.raycastTarget = false;
+    }
+
+    private void DialogButton(RectTransform parent, string caption, float x, bool leave)
+    {
+        var rect = DialogRect(caption, parent, new Vector2(x, -27), new Vector2(124, 42));
+        var face = rect.gameObject.AddComponent<UnityEngine.UI.Image>();
+        face.color = new Color32(132, 93, 63, 255);
+        var button = rect.gameObject.AddComponent<UnityEngine.UI.Button>();
+        button.targetGraphic = face;
+        button.onClick.AddListener(() => ChooseReturn(leave));
+        DialogLabel(rect, caption, Vector2.zero, rect.sizeDelta);
+    }
+
+    private void HideReturnDialog()
+    {
+        returnDialog = null;
+        if (returnCanvas != null) returnCanvas.gameObject.SetActive(false);
+    }
+
+    private void ChooseReturn(bool leave)
+    {
+        if (returnDialog != this || (leave && !CanStartTransition())) return;
+        HideReturnDialog();
+        if (leave) BeginExit();
+    }
+
     private void LateUpdate()
     {
         if (player == null) return;
+        if (returnDialog == this && Keyboard.current != null)
+        {
+            if (Keyboard.current.yKey.wasPressedThisFrame) ChooseReturn(true);
+            else if (Keyboard.current.nKey.wasPressedThisFrame) ChooseReturn(false);
+        }
         Vector3 currentPosition = player.position;
         Vector3 previous = previousPosition;
         previousPosition = currentPosition;
 
         if (transitionRequested || exitShotPlaying || defeatShotPlaying) return;
+        if (HasFrontDoor && currentPosition.y < transform.position.y - 4f &&
+            player.GetComponent<PlayerCaptureResponse>()?.IsCaptured != true)
+        {
+            PlaceAtDoor(5f);
+            return;
+        }
         bool throughWindow = openWindow != null && CrossedOutward(openWindow.transform,
             new Bounds(openWindow.center, openWindow.size), previous, currentPosition);
-        bool throughDoor = HasFrontDoor && frontDoor.IsOpenOrOpening && CrossedOutward(transform,
-            new Bounds(new Vector3(0, .85f, 0), new Vector3(crossingHalfWidth * 2, 2.1f, .44f)),
-            previous, currentPosition);
-        if (!throughWindow && !throughDoor) return;
-        if (player.GetComponent<PlayerCaptureResponse>()?.IsCaptured == true) return;
-        if (!throughWindow && exitCutscene != null && CanStartTransition())
+        if (throughWindow && EnteredHouse && player.GetComponent<PlayerCaptureResponse>()?.IsCaptured != true)
+            ShowReturnDialog();
+    }
+
+    private void BeginExit()
+    {
+        if (exitCutscene != null && CanStartTransition())
         {
             exitShotPlaying = exitCutscene.TryPlay(() =>
             {
@@ -176,6 +313,7 @@ public sealed class RaidExtraction : MonoBehaviour
         if (TitleScreenFade.IsActive || manager == null || loader == null ||
             manager.CurrentPhase != DayPhase.NightRaid) return false;
 
+        if (returnDialog == this) HideReturnDialog();
         transitionRequested = true;
         StartCoroutine(ReturnToTown(manager, loader, reason, onRequested, onFailure, fadeDuration));
         return true;
