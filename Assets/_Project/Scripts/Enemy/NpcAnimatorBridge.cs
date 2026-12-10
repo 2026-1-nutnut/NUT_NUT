@@ -11,9 +11,14 @@ public sealed class NpcAnimatorBridge : MonoBehaviour
     [SerializeField, Min(0f)] private float crossFade = 0.25f;
     [SerializeField, Tooltip("Speed the Walk clip was authored for (m/s).")]
     private float walkClipSpeed = 1.35f;
+    [Header("Generic rig bones")]
+    [SerializeField] private Transform rightUpperArm;
+    [SerializeField] private Transform rightForearm;
+    [SerializeField] private Transform rightHand;
+    [SerializeField] private Transform head;
 
     private string current;
-    private Transform rightUpperArm, rightForearm, rightHand, hips, head;
+    private Transform hips;
     private Vector3 modelRestPosition;
 
     public Vector3 HandPosition => rightHand != null ? rightHand.position :

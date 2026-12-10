@@ -12,6 +12,8 @@ internal enum MansionResident
 
 internal static class MansionNpcRoutine
 {
+    private const string SonActivityPrefix = "MansionSon/";
+
     private enum DoorUse
     {
         Shared,
@@ -87,8 +89,12 @@ internal static class MansionNpcRoutine
             (room.Residents & resident) == 0)
             return false;
 
-        return !string.IsNullOrEmpty(spot.ActivityId) &&
-            (!ActivityResidents.TryGetValue(spot.ActivityId, out var residents) || (residents & resident) != 0);
+        string activityId = spot.ActivityId;
+        if (string.IsNullOrEmpty(activityId)) return false;
+        if (activityId.StartsWith(SonActivityPrefix, StringComparison.Ordinal))
+            return resident == MansionResident.Son;
+
+        return !ActivityResidents.TryGetValue(activityId, out var residents) || (residents & resident) != 0;
     }
 
     internal static DoorPolicy? DoorAfterPassage(RoomZone from, RoomZone to, ActivitySpot target)
@@ -121,7 +127,9 @@ internal static class MansionNpcRoutine
         return $"{room.Floor}층 {name}";
     }
 
-    internal static string ActivityName(string id) => id switch
+    internal static string ActivityName(string id) =>
+        (id != null && id.StartsWith(SonActivityPrefix, StringComparison.Ordinal)
+            ? id.Substring(SonActivityPrefix.Length) : id) switch
     {
         "Sleep" => "잠자기",
         "Cook" or "PrepareMansionMeal" => "요리",
