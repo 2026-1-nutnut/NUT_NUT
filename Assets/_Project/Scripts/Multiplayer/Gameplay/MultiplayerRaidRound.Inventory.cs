@@ -134,15 +134,21 @@ namespace NutNut.Multiplayer
             if (generation == epoch && pawns.TryGetValue(user, out var p)) PlayTool(p, type, point, direction);
         }
 
-        private void InventorySnapshot(RaidParticipant p)
-        {
-            selectedSlot = p.Slot;
-            for (int i = 0; i < quickItems.Length; i++)
-                quickItems[i] = (byte)(DropIndex(p.Bag?.QuickItem(i)) + 1);
-            bagCells = p.Bag?.Entries().Select(entry => new BagCell {
+        private byte QuickIndex(RaidParticipant p, int slot) => (byte)(DropIndex(p.Bag?.QuickItem(slot)) + 1);
+
+        private BagCell[] Cells(RaidParticipant p) =>
+            p.Bag?.Entries().Select(entry => new BagCell {
                 Item = (byte)(DropIndex(entry.Item) + 1), X = entry.X, Y = entry.Y,
-                Width = entry.Width, Height = entry.Height, Count = entry.Count, Pocket = entry.Pocket, Id = entry.Id, Rotated = entry.Rotated
+                Width = entry.Width, Height = entry.Height, Count = entry.Count, Pocket = entry.Pocket,
+                Id = entry.Id, Rotated = entry.Rotated
             }).ToArray() ?? Array.Empty<BagCell>();
+
+        private void RefreshHostInventory()
+        {
+            if (!pawns.TryGetValue(net.LocalClientId, out var p) || drops == null) return;
+            selectedSlot = p.Slot;
+            for (int i = 0; i < quickItems.Length; i++) quickItems[i] = QuickIndex(p, i);
+            bagCells = Cells(p);
         }
 
         private void WriteInventory(ulong id, FastBufferWriter data)
@@ -150,11 +156,11 @@ namespace NutNut.Multiplayer
             bool present = pawns.TryGetValue(id, out var p) && p.Bag != null && drops != null;
             data.WriteValueSafe(present);
             if (!present) return;
-            InventorySnapshot(p);
-            data.WriteValueSafe(selectedSlot);
-            foreach (var slot in quickItems) data.WriteValueSafe(slot);
-            data.WriteValueSafe((byte)bagCells.Length);
-            foreach (var cell in bagCells) data.WriteValueSafe(cell);
+            data.WriteValueSafe(p.Slot);
+            for (int i = 0; i < quickItems.Length; i++) data.WriteValueSafe(QuickIndex(p, i));
+            var cells = Cells(p);
+            data.WriteValueSafe((byte)cells.Length);
+            foreach (var cell in cells) data.WriteValueSafe(cell);
         }
 
         private void ReadInventory(FastBufferReader data)
@@ -171,7 +177,6 @@ namespace NutNut.Multiplayer
         private void DrawInventory(RaidParticipant local)
         {
             if (drops == null) return;
-            if (net.IsServer) InventorySnapshot(local);
             float cell = Mathf.Min(66f, Screen.width / 10f);
             float left = (Screen.width - cell * 5) / 2;
             for (int i = 0; i < 5; i++)

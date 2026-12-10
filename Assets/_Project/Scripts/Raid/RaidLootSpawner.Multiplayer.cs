@@ -39,6 +39,8 @@ public sealed partial class RaidLootSpawner : IRoundLootSource
 
     ScriptableObject IRoundLootSource.Item(ushort type) => items[type].prefab.Item;
 
+    Vector3 IRoundLootSource.PickupPoint(GameObject drop) => drop.GetComponent<WorldItem>().PickupPoint;
+
     string IRoundLootSource.Label(ushort type) => items[type].prefab.Item.displayName;
     Sprite IRoundLootSource.Icon(ushort type) => items[type].prefab.Item.icon;
     RaidTool IRoundLootSource.Tool(ushort type)

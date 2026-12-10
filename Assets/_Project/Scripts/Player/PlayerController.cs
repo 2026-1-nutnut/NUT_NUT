@@ -200,13 +200,16 @@ public partial class PlayerController : MonoBehaviour
         TickMovement(IsPlayingAcornShot ? default : inputReader.Read(), Time.deltaTime);
     }
 
-    internal byte TickRaidInput(Vector2 input, float yaw, bool jump, bool held, bool sneak, float dt)
+    private float? networkLoad;
+
+    internal byte TickRaidInput(Vector2 input, float yaw, bool jump, bool held, bool sneak, float load, float dt)
     {
         if (movementReference == null)
         {
             movementReference = new GameObject("Network input heading").transform;
             movementReference.SetParent(transform, false);
         }
+        networkLoad = load;
         movementReference.rotation = Quaternion.Euler(0f, yaw, 0f);
         TickMovement(new MoveInput { Move = input, JumpPressed = jump,
             JumpHeld = held || jump, SneakHeld = sneak }, dt);
@@ -252,7 +255,7 @@ public partial class PlayerController : MonoBehaviour
     {
         AirborneSpeed = GroundedSpeed;
         carryingRaidJumpMomentum = IsRunning && RaidInteractionCamera != null;
-        VerticalVelocity = Mathf.Sqrt(jumpHeight * CarriedWeightEffects.JumpHeight * -2f * JumpGravity);
+        VerticalVelocity = Mathf.Sqrt(jumpHeight * (networkLoad.HasValue ? 1f - .5f * networkLoad.Value : CarriedWeightEffects.JumpHeight) * -2f * JumpGravity);
         if (VerticalVelocity > 0f)
         {
             jumpAwaitingLanding = true;
@@ -480,7 +483,7 @@ public partial class PlayerController : MonoBehaviour
         var activeEquipment = equipment != null && equipment.isActiveAndEnabled ? equipment : null;
         if (applyEquipmentSpeed && activeEquipment != null)
             horizontalVelocity *= activeEquipment.SpeedMultiplier;
-        if (applyEquipmentSpeed) horizontalVelocity *= CarriedWeightEffects.Speed;
+        if (applyEquipmentSpeed) horizontalVelocity *= networkLoad.HasValue ? 1f - .5f * networkLoad.Value : CarriedWeightEffects.Speed;
         var before = transform.position;
         var flags = character.Move((horizontalVelocity + Vector3.up * verticalMoveVelocity) * deltaTime);
         if (activeEquipment != null)

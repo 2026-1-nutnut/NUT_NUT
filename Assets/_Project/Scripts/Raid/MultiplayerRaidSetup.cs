@@ -23,8 +23,9 @@ public sealed class MultiplayerRaidSetup : MonoBehaviour
         if (footprint.HasValue)
         {
             var bounds = footprint.Value;
-            MultiplayerRoomServices.IsOutside = feet => feet.x < bounds.min.x - .2f || feet.x > bounds.max.x + .2f ||
-                feet.z < bounds.min.z - .2f || feet.z > bounds.max.z + .2f;
+            MultiplayerRoomServices.IsOutside = (feet, grounded) => feet.x < bounds.min.x - .2f || feet.x > bounds.max.x + .2f ||
+                feet.z < bounds.min.z - .2f || feet.z > bounds.max.z + .2f ||
+                grounded && feet.y > bounds.max.y + .2f || feet.y < bounds.min.y - 1.5f;
         }
         foreach (var root in gameObject.scene.GetRootGameObjects())
         {

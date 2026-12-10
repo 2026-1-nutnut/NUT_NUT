@@ -14,6 +14,7 @@ namespace NutNut.Multiplayer
 
         private void PublishState()
         {
+            RefreshHostInventory();
             foreach (var id in net.ConnectedClientsIds)
                 if (id != NetworkManager.ServerClientId) SendState(id);
         }

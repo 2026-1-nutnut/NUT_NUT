@@ -66,6 +66,7 @@ namespace NutNut.Multiplayer
         bool Consume(ScriptableObject item);
         bool Move(long id, int cell, bool rotate);
         int Value { get; }
+        float Load { get; }
         bool TogglePouch();
         int PouchValue { get; }
     }
@@ -99,6 +100,7 @@ namespace NutNut.Multiplayer
         RoundDrop[] Plan(int goal, int seed);
         GameObject Spawn(RoundDrop drop, Transform parent);
         ScriptableObject Item(ushort type);
+        Vector3 PickupPoint(GameObject drop);
         string Label(ushort type);
         Sprite Icon(ushort type);
         RaidTool Tool(ushort type);
@@ -106,7 +108,7 @@ namespace NutNut.Multiplayer
 
     }
 
-    public delegate byte SquirrelMovement(Vector2 input, float yaw, bool jump, bool held, bool sneak, float dt);
+    public delegate byte SquirrelMovement(Vector2 input, float yaw, bool jump, bool held, bool sneak, float load, float dt);
 
     public static class MultiplayerRoomServices
     {
@@ -121,7 +123,7 @@ namespace NutNut.Multiplayer
         public static Action<IRoomConnection, RoomSelection> RoundLoaded { get; set; }
         public static Func<GameObject, SquirrelMovement> CreateMovement { get; set; }
         public static Func<RaidControls> ReadControls { get; set; }
-        public static Func<Vector3, bool> IsOutside { get; set; }
+        public static Func<Vector3, bool, bool> IsOutside { get; set; }
         public static Func<IRoundBag> CreateBag { get; set; }
         public static Func<Vector3, string> TryOpenDoor { get; set; }
         public static Action<string> ReplayOpenDoor { get; set; }

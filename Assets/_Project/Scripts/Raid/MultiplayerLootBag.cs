@@ -11,6 +11,8 @@ internal sealed class MultiplayerLootBag : IRoundBag
     public int PouchValue => inventory.PouchPlacement is InventoryPlacement pocket
         ? pocket.Item.baseValue * pocket.Count : 0;
 
+    public float Load => CarriedWeightEffects.LoadFor(inventory);
+
     public int Value
     {
         get
@@ -62,7 +64,8 @@ internal sealed class MultiplayerLootBag : IRoundBag
         if (!(asset is ItemData item)) return false;
         if (!inventory.Remove(item))
         {
-            if (inventory.PouchPlacement?.Item != item || !TogglePouch() || !inventory.Remove(item)) return false;
+            if (inventory.GetPouch() != item) return false;
+            inventory.ClearPouch();
         }
         if (!Entries().Any(e => e.Item == asset))
             for (int i = 0; i < quick.Length; i++) if (quick[i] == item) quick[i] = null;

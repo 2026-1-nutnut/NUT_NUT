@@ -102,7 +102,7 @@ namespace NutNut.Multiplayer
                 if (VaultEnds != 0) return;
                 var before = Root.transform.position;
                 bool active = unlocked && now >= StunnedUntil && now - LastInputTime < .25;
-                AirPhase = moveSquirrel(input, Yaw, JumpRequested && active, JumpHeld && active, Sneak && active, dt);
+                AirPhase = moveSquirrel(input, Yaw, JumpRequested && active, JumpHeld && active, Sneak && active, Bag?.Load ?? 0f, dt);
                 JumpRequested = false;
                 Animate((Root.transform.position - before).sqrMagnitude > .000001f);
                 return;

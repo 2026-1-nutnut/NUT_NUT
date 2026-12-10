@@ -11,17 +11,21 @@ internal static class CarriedWeightEffects
     {
         get
         {
-            var inventory = InventoryProvider.Current;
-            if (inventory == null) return 0f;
-            float total = Weight(inventory.GetPouch());
-            foreach (var item in inventory.GetItems()) total += Weight(item);
-            if (inventory is PlayerInventory player)
-            {
-                total += Weight(player.EquippedFootwear);
-                total += Weight(player.CurrentBag != null ? player.CurrentBag.item : null);
-            }
-            return Mathf.Clamp01(total / 5f);
+            return LoadFor(InventoryProvider.Current);
         }
+    }
+
+    internal static float LoadFor(IInventory inventory)
+    {
+        if (inventory == null) return 0f;
+        float total = Weight(inventory.GetPouch());
+        foreach (var item in inventory.GetItems()) total += Weight(item);
+        if (inventory is PlayerInventory player)
+        {
+            total += Weight(player.EquippedFootwear);
+            total += Weight(player.CurrentBag != null ? player.CurrentBag.item : null);
+        }
+        return Mathf.Clamp01(total / 5f);
     }
 
     internal static float Speed => 1f - 0.5f * Load;

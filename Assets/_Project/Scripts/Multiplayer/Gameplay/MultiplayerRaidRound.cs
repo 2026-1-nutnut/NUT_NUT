@@ -200,7 +200,7 @@ namespace NutNut.Multiplayer
                 var previous = p.Root.transform.position;
                 if (!IsHidden(p.Id)) p.Move(Now, !p.Human || Now >= startAt + 10, Time.fixedDeltaTime);
                 if (p.IsSquirrelInside && p.VaultEnds == 0 &&
-                    (MultiplayerRoomServices.IsOutside?.Invoke(p.Root.transform.position) == true ||
+                    (MultiplayerRoomServices.IsOutside?.Invoke(p.Root.transform.position, p.Motor.isGrounded) == true ||
                      CrossedDoorway(layout.window, previous, p.Root.transform.position) ||
                      CrossedDoorway(layout.frontDoor, previous, p.Root.transform.position)))
                 {
@@ -445,7 +445,7 @@ namespace NutNut.Multiplayer
             for (int i = 0; i < loot.Length; i++)
             {
                 if ((taken & (1u << i)) != 0) continue;
-                Vector3 item = loot[i].transform.position + Vector3.up * .12f;
+                Vector3 item = source != null ? source.PickupPoint(loot[i]) : loot[i].transform.position + Vector3.up * .12f;
                 float d = (item - feet).sqrMagnitude;
                 if (d >= distance || !HasLineOfSight(p, item)) continue;
                 nearest = i;
