@@ -32,6 +32,7 @@ public sealed class TownFishing : MonoBehaviour
     private TownFishItem fish;
     private int length;
     private bool locked;
+    private GameManager dayManager;
     internal static Key CancelKey => KeyboardBindings.Control(KeyboardAction.Interact)?.keyCode == Key.Backspace
         ? Key.Delete : Key.Backspace;
 
@@ -68,6 +69,27 @@ public sealed class TownFishing : MonoBehaviour
         station.Configure("낚시하기", Reach, 3.2f);
         station.OnInteracted += Cast;
         hud = gameObject.AddComponent<TownFishingHud>();
+        dayManager = GameManager.Instance;
+        if (dayManager != null)
+        {
+            dayManager.OnDayChanged += OnDayChanged;
+            RefreshQuota(dayManager.CurrentDay);
+        }
+    }
+
+    private void OnDayChanged(int day)
+    {
+        FishingDay.BeginDay(day);
+        shoreChecked = false;
+        RefreshQuota(day);
+    }
+
+    private void RefreshQuota(int day)
+    {
+        int remainingCasts = FishingDay.Limit - FishingDay.UsedOn(day);
+        if (displayedRemaining == remainingCasts) return;
+        displayedRemaining = remainingCasts;
+        station.SetLabel(remainingCasts > 0 ? $"낚시하기 · 오늘 {remainingCasts}회 남음" : "오늘 낚시 종료 · 자고 일어나면 3회 충전");
     }
 
     private bool FindWater(out Vector3 water)
@@ -101,12 +123,7 @@ public sealed class TownFishing : MonoBehaviour
         if (!SettingsController.IsOpen) school.Patrol(Time.deltaTime);
         if (phase == Phase.Shore)
         {
-            int remainingCasts = FishingDay.Limit - FishingDay.UsedOn(GameManager.Instance.CurrentDay);
-            if (displayedRemaining != remainingCasts)
-            {
-                displayedRemaining = remainingCasts;
-                station.SetLabel(remainingCasts > 0 ? $"낚시하기 · 오늘 {remainingCasts}회 남음" : "오늘 낚시 종료 · 내일 다시 오세요");
-            }
+            RefreshQuota(GameManager.Instance.CurrentDay);
             var position = player.transform.position;
             if (shoreChecked && (position - lastShoreCheck).sqrMagnitude < .0025f) return;
             lastShoreCheck = position;
@@ -185,7 +202,7 @@ public sealed class TownFishing : MonoBehaviour
                 hud.Meters(progress, tension);
                 break;
             case Phase.Reeling:
-                TickFight(dt, pressed, held, KeyboardBindings.ReadMovement().x);
+                TickFight(dt, pressed, held);
                 if (tension >= 1) Finish("장력이 너무 높아 줄이 끊어졌어요");
                 else if (progress <= 0 || slackTime > 1f) Finish("줄이 느슨해져 물고기가 달아났어요");
                 else if (progress >= 1)
@@ -220,7 +237,7 @@ public sealed class TownFishing : MonoBehaviour
             key + "로 감고 떼기 · 장력을 초록 구간에 유지", true);
     }
 
-    private void TickFight(float dt, bool pressed, bool held, float steer)
+    private void TickFight(float dt, bool pressed, bool held)
     {
         fightTime += dt;
         if (remaining <= 0)
@@ -231,23 +248,23 @@ public sealed class TownFishing : MonoBehaviour
                 rushing = true;
                 burstSide = Random.value < .5f ? -1 : 1;
                 remaining = Random.Range(1.05f, 1.65f) + strength * .35f;
-                string counter = KeyboardBindings.Current.Label(burstSide > 0 ? KeyboardAction.MoveLeft : KeyboardAction.MoveRight);
+                string key = KeyboardBindings.Current.Label(KeyboardAction.Interact);
                 hud.Show(burstSide > 0 ? "오른쪽으로 달아나요!" : "왼쪽으로 달아나요!",
-                    counter + "로 반대로 당기세요 · 팽팽하면 릴 풀기", true);
+                    "장력이 높으면 " + key + "를 떼고, 낮으면 다시 감기", true);
             }
         }
-        float countering = rushing ? Mathf.Clamp01(-steer * burstSide) : 0f;
-        float drag = rushing ? .32f + strength * .18f - .39f * countering : 0f;
-        tension = Mathf.Clamp01(tension + dt * (drag + (held ? .31f : -.43f)));
+        // During a run, the line tightens quickly but releasing the reel always lowers tension.
+        float drag = rushing ? .22f + strength * .12f : 0f;
+        tension = Mathf.Clamp01(tension + dt * (drag + (held ? .31f : -.56f)));
         bool inBand = tension >= GoodTensionMin && tension <= GoodTensionMax;
         slackTime = tension < .12f ? slackTime + dt : 0f;
         if (pressed && fightTime <= bonusUntil && inBand) { progress += .075f; bonusUntil = -1f; }
         float gain = held && inBand ? .23f - strength * .055f : -.027f;
-        if (rushing) gain = gain * .45f - .095f * (1f - countering);
+        if (rushing) gain = gain * .45f - (inBand ? 0f : .045f);
         progress = Mathf.Clamp01(progress + gain * dt);
         hud.Meters(progress, tension);
 
-        burstOffset = Mathf.MoveTowards(burstOffset, rushing ? burstSide * (1.25f - .5f * countering) : 0f, dt * 1.6f);
+        burstOffset = Mathf.MoveTowards(burstOffset, rushing ? burstSide * 1.25f : 0f, dt * 1.6f);
         Vector3 center = Vector3.Lerp(target, shore, progress);
         Vector3 across = Vector3.Cross(Vector3.up, castDirection);
         Vector3 goal = school.Reachable(center, center + across * (burstOffset + .15f * Mathf.Sin(fightTime * 3f)));
@@ -307,7 +324,11 @@ public sealed class TownFishing : MonoBehaviour
         if (station != null) station.gameObject.SetActive(false);
     }
 
-    private void OnDestroy() => school?.Dispose();
+    private void OnDestroy()
+    {
+        if (dayManager != null) dayManager.OnDayChanged -= OnDayChanged;
+        school?.Dispose();
+    }
 }
 
 internal static class FishingDay
@@ -316,6 +337,11 @@ internal static class FishingDay
     private static int day, casts;
 
     internal static int UsedOn(int gameDay) => gameDay == day ? casts : 0;
+
+    internal static void BeginDay(int gameDay)
+    {
+        if (day != gameDay) Restore(gameDay, 0);
+    }
 
     internal static bool TryCast(int gameDay)
     {
