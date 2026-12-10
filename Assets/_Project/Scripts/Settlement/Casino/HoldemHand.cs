@@ -5,7 +5,7 @@ using System.Linq;
 // Four-seat no-limit hold'em. Card IDs are suit * 13 + rank (deuce = 0).
 internal sealed class HoldemHand
 {
-    internal static readonly string[] Names = { "나", "밤송이", "잣돌", "단풍" };
+    internal static readonly string[] Names = { "나", "청설모", "비버", "단풍" };
     internal readonly int[][] Hole = new int[4][];
     internal readonly List<int> Board = new();
     internal readonly int[] Stack, Paid = new int[4], StreetBet = new int[4];
