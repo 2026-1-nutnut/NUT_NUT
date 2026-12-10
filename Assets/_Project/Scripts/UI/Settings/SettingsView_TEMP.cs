@@ -66,8 +66,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     private Button[] screenModeButtons;
     private Button[] graphicsPresetButtons;
     private Text graphicsPresetLabel;
-    private Text resolutionLabel;
-    private int resolutionIndex;
+    private SettingsResolutionDropdown resolutionDropdown;
     private SettingsSwitch muteSwitch;
     private readonly Text[] keyLabels = new Text[KeyboardBindings.ActionCount];
     private readonly Button[] keyButtons = new Button[KeyboardBindings.ActionCount];
@@ -116,6 +115,8 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
 
     private void OnDisable() => Hide();
 
+    public bool TryDismissPopup() => resolutionDropdown != null && resolutionDropdown.TryDismiss();
+
     private void OnDestroy()
     {
         if (cloud != null) cloud.Changed -= RefreshCloud;
@@ -147,10 +148,9 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         if (!resolutions.Contains(resolution))
         {
             resolutions.Add(resolution);
-            SortResolutions();
+            RefreshResolutionOptions();
         }
-        resolutionIndex = resolutions.IndexOf(resolution);
-        resolutionLabel.text = $"{resolution.x} × {resolution.y}";
+        resolutionDropdown.SetValueWithoutNotify(resolutions.IndexOf(resolution));
     }
 
     public void RefreshGraphics(int preset)
@@ -308,20 +308,13 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
             new[] { "전체화면", "테두리 없는 창", "창 모드" }, index => ScreenModeChanged?.Invoke(ScreenModes[index]));
 
         var row = GraphicsGroup(page, 1, "Resolution", "해상도");
-        const float arrowWidth = 52f;
-        Surface(Rect("Resolution Field", row, 0f, 36f, ContentWidth, 44f), Field);
-        var previous = ButtonAt(row, "Previous Resolution", "◀", 0f, 36f, arrowWidth, 44f, Field, Ink, out _);
-        var next = ButtonAt(row, "Next Resolution", "▶", ContentWidth - arrowWidth, 36f, arrowWidth,
-            44f, Field, Ink, out _);
-        resolutionLabel = Label("Current Resolution", row, "", 18, arrowWidth, 36f,
-            ContentWidth - 2f * arrowWidth, 44f, TextAnchor.MiddleCenter);
+        resolutionDropdown = BuildResolutionDropdown(row);
         resolutions.AddRange(Screen.resolutions.Select(value => new Vector2Int(value.width, value.height))
             .Where(value => value.x > 0 && value.y > 0).Distinct());
         var current = CurrentResolution();
         if (!resolutions.Contains(current)) resolutions.Add(current);
-        SortResolutions();
-        previous.onClick.AddListener(() => StepResolution(-1));
-        next.onClick.AddListener(() => StepResolution(1));
+        RefreshResolutionOptions();
+        resolutionDropdown.onValueChanged.AddListener(index => ResolutionChanged?.Invoke(resolutions[index]));
 
         var qualityRow = GraphicsGroup(page, 2, "Graphics Preset", "그래픽 품질");
         graphicsPresetLabel = qualityRow.GetComponentInChildren<Text>();
@@ -329,10 +322,63 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
             index => GraphicsPresetChanged?.Invoke(index));
     }
 
-    private void StepResolution(int direction)
+    private SettingsResolutionDropdown BuildResolutionDropdown(Transform parent)
     {
-        int index = (resolutionIndex + direction + resolutions.Count) % resolutions.Count;
-        ResolutionChanged?.Invoke(resolutions[index]);
+        const float itemHeight = 36f;
+        var field = Rect("Resolution Dropdown", parent, 0f, 36f, ContentWidth, 44f);
+        var background = Surface(field, Field);
+        background.raycastTarget = true;
+        var dropdown = field.gameObject.AddComponent<SettingsResolutionDropdown>();
+        dropdown.targetGraphic = background;
+        dropdown.captionText = Label("Current Resolution", field, "", 18, 16f, 0f, ContentWidth - 68f, 44f);
+        Label("Arrow", field, "▼", 16, ContentWidth - 44f, 0f, 36f, 44f, TextAnchor.MiddleCenter);
+
+        var menu = Rect("Template", field, 0f, 0f, 0f, itemHeight * 5 + 4f);
+        menu.anchorMin = Vector2.zero;
+        menu.anchorMax = Vector2.right;
+        menu.anchoredPosition = new Vector2(0f, -2f);
+        Surface(menu, Walnut, false).raycastTarget = true;
+        var scroll = menu.gameObject.AddComponent<ScrollRect>();
+        scroll.horizontal = false;
+        scroll.movementType = ScrollRect.MovementType.Clamped;
+        scroll.scrollSensitivity = itemHeight;
+        var viewport = Rect("Viewport", menu, 0f, 0f, 0f, 0f);
+        Stretch(viewport);
+        viewport.offsetMin = new Vector2(2f, 2f);
+        viewport.offsetMax = new Vector2(-12f, -2f);
+        Surface(viewport, Paper, false).raycastTarget = true;
+        viewport.gameObject.AddComponent<RectMask2D>();
+        var content = Rect("Content", viewport, 0f, 0f, 0f, itemHeight);
+        content.anchorMax = Vector2.one;
+        scroll.viewport = viewport;
+        scroll.content = content;
+
+        var item = Rect("Option", content, 0f, 0f, 0f, itemHeight);
+        item.anchorMax = Vector2.one;
+        var itemBackground = Surface(item, Paper, false);
+        itemBackground.raycastTarget = true;
+        var toggle = item.gameObject.AddComponent<Toggle>();
+        toggle.targetGraphic = itemBackground;
+        toggle.graphic = Surface(Rect("Selected", item, 4f, 6f, 4f, itemHeight - 12f), Leather);
+        dropdown.itemText = Label("Resolution", item, "", 17, 16f, 0f, ContentWidth - 48f, itemHeight);
+
+        var bar = Rect("Scrollbar", menu, 0f, 0f, 10f, -4f);
+        bar.anchorMin = Vector2.right;
+        bar.anchorMax = bar.pivot = Vector2.one;
+        bar.anchoredPosition = new Vector2(-2f, -2f);
+        Surface(bar, Field, false).raycastTarget = true;
+        var thumb = Rect("Handle", bar, 0f, 0f, 0f, 0f);
+        Stretch(thumb);
+        var scrollbar = bar.gameObject.AddComponent<Scrollbar>();
+        scrollbar.targetGraphic = Surface(thumb, Leather);
+        scrollbar.handleRect = thumb;
+        scrollbar.direction = Scrollbar.Direction.BottomToTop;
+        scroll.verticalScrollbar = scrollbar;
+
+        dropdown.template = menu;
+        dropdown.alphaFadeSpeed = .06f;
+        menu.gameObject.SetActive(false);
+        return dropdown;
     }
 
     private void BuildSound(Transform page)
@@ -591,7 +637,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         return image;
     }
 
-    private void SortResolutions()
+    private void RefreshResolutionOptions()
     {
         resolutions.Sort((left, right) =>
         {
@@ -600,6 +646,8 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
             int width = right.x.CompareTo(left.x);
             return width != 0 ? width : right.y.CompareTo(left.y);
         });
+        resolutionDropdown.ClearOptions();
+        resolutionDropdown.AddOptions(resolutions.Select(size => $"{size.x} × {size.y}").ToList());
     }
 
     private static Vector2Int CurrentResolution() =>
