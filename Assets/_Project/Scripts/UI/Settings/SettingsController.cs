@@ -129,7 +129,7 @@ public sealed class SettingsController : MonoBehaviour
 
         if (isOpen)
         {
-            if (!DebugPanel_TEMP.BlocksEscape) Close();
+            if (!DebugPanel_TEMP.BlocksEscape && !view.TryDismissPopup()) Close();
         }
         else if (!cachePending && !otherUiWasOpen)
         {
@@ -181,6 +181,8 @@ public sealed class SettingsController : MonoBehaviour
 
     private void Open()
     {
+        // A script reload during Play clears the display and audio change subscriptions.
+        SettingsApplier.Initialize();
         var eventSystem = EventSystem.current;
         if (eventSystem == null) eventSystem = FindFirstObjectByType<EventSystem>();
         previousSelection = eventSystem == null ? null : eventSystem.currentSelectedGameObject;

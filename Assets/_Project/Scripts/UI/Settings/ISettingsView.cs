@@ -22,6 +22,7 @@ public interface ISettingsView
 
     void Show();
     void Hide();
+    bool TryDismissPopup();
     void Refresh(float master, float bgm, float sfx, float sensitivity, FullScreenMode mode, Vector2Int resolution);
     void RefreshGraphics(int preset);
     void RefreshSound(bool muted, float alertVolume);
