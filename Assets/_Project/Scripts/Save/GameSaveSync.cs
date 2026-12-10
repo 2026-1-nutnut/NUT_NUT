@@ -83,6 +83,7 @@ internal sealed class GameSaveSync : MonoBehaviour
             RememberInitial();
             var json = Read(profile);
             if (json == null) {
+                FishingDay.Restore(day, 0);
                 TownIntroCutscene.RestoreProgress(false, 0);
                 startedFromTitle = true;
                 return true;

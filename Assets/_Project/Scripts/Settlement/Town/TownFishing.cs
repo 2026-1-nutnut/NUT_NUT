@@ -19,6 +19,7 @@ public sealed class TownFishing : MonoBehaviour
     private float castTime;
     private Vector3 lastShoreCheck;
     private bool shoreChecked;
+    private int displayedRemaining = -1;
     private Phase phase;
     private float remaining, tension, progress, fightTime, rhythm;
     private TownFishItem[] species;
@@ -92,6 +93,12 @@ public sealed class TownFishing : MonoBehaviour
         if (station == null) return;
         if (phase == Phase.Shore)
         {
+            int remainingCasts = FishingDay.Limit - FishingDay.UsedOn(GameManager.Instance.CurrentDay);
+            if (displayedRemaining != remainingCasts)
+            {
+                displayedRemaining = remainingCasts;
+                station.SetLabel(remainingCasts > 0 ? $"낚시하기 · 오늘 {remainingCasts}회 남음" : "오늘 낚시 종료 · 내일 다시 오세요");
+            }
             var position = player.transform.position;
             if (shoreChecked && (position - lastShoreCheck).sqrMagnitude < .0025f) return;
             lastShoreCheck = position;
@@ -109,6 +116,7 @@ public sealed class TownFishing : MonoBehaviour
     private void Cast(TownInteractable point)
     {
         if (phase != Phase.Shore || TownInputLock.IsLocked || !FindWater(out target)) return;
+        if (!FishingDay.TryCast(GameManager.Instance.CurrentDay)) return;
         castDirection = Vector3.ProjectOnPlane(target - player.transform.position, Vector3.up).normalized;
         if (castDirection.sqrMagnitude < .01f) castDirection = player.transform.forward;
         shore = target;
@@ -139,6 +147,7 @@ public sealed class TownFishing : MonoBehaviour
         station.gameObject.SetActive(false);
         TownInputLock.Lock();
         locked = true;
+        GameSaveSync.Current?.SaveTown();
         hud.Show("찌를 바라보세요", "찌가 잠기면 챔질하세요", false);
     }
 
@@ -235,4 +244,29 @@ public sealed class TownFishing : MonoBehaviour
         StopFishing();
         if (station != null) station.gameObject.SetActive(false);
     }
+}
+
+internal static class FishingDay
+{
+    internal const int Limit = 3;
+    private static int day, casts;
+
+    internal static int UsedOn(int gameDay) => gameDay == day ? casts : 0;
+
+    internal static bool TryCast(int gameDay)
+    {
+        int used = UsedOn(gameDay);
+        if (used >= Limit) return false;
+        Restore(gameDay, used + 1);
+        return true;
+    }
+
+    internal static void Restore(int gameDay, int used)
+    {
+        day = gameDay;
+        casts = used;
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void Reset() => Restore(0, 0);
 }
