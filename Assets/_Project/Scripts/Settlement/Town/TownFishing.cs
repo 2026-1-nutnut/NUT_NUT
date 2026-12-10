@@ -205,7 +205,7 @@ public sealed class TownFishing : MonoBehaviour
         TownInputLock.Lock();
         locked = true;
         GameSaveSync.Current?.SaveTown();
-        hud.Show("입질 기다리기", "찌가 잠길 때까지 기다리세요", false);
+        hud.Show("입질 기다리는 중", "찌가 잠기면 챔질할 때예요", false);
         hud.SetTensionBand(goodTensionMin, goodTensionMax);
     }
 
@@ -229,7 +229,7 @@ public sealed class TownFishing : MonoBehaviour
                 if (remaining > 0 || Vector3.Distance(swimmer.Body.position, target + Vector3.down * TownRiverSchool.Depth) > .085f) break;
                 phase = Phase.Bite;
                 remaining = Mathf.Lerp(1.25f, .65f, strength);
-                hud.Show("입질", key + "를 눌러 챔질", false);
+                hud.Show("입질", key + "  지금 눌러 챔질", false);
                 break;
             case Phase.Bite:
                 if (remaining <= 0) { Finish("물고기가 미끼를 놓쳤어요"); break; }
@@ -276,7 +276,7 @@ public sealed class TownFishing : MonoBehaviour
         remaining = Random.Range(1.9f, 2.7f) * Mathf.Lerp(1.1f, .82f, strength);
         string key = KeyboardBindings.Current.Label(KeyboardAction.Interact);
         hud.Show(bonus ? "물고기가 지쳤어요" : "릴 감기",
-            key + "로 감고 떼기 · 장력을 초록 구간에 유지", true);
+            key + "  길게 눌러 감기 · 초록 구간에서 유지", true);
     }
 
     private void TickFight(float dt, bool pressed, bool held)
@@ -292,7 +292,7 @@ public sealed class TownFishing : MonoBehaviour
                 remaining = Random.Range(1f, 1.6f) + strength * .5f;
                 string key = KeyboardBindings.Current.Label(KeyboardAction.Interact);
                 hud.Show(burstSide > 0 ? "오른쪽으로 달아나요" : "왼쪽으로 달아나요",
-                    "장력이 높으면 " + key + "를 떼고, 낮으면 다시 감기", true);
+                    key + "  장력이 높으면 떼고, 낮으면 눌러 감기", true);
                 effects.BeginRush(swimmer.Body.position + Vector3.up * TownRiverSchool.Depth);
             }
         }
@@ -310,7 +310,7 @@ public sealed class TownFishing : MonoBehaviour
         float gain = held && inBand ? Mathf.Lerp(.29f, .17f, strength) : -Mathf.Lerp(.018f, .04f, strength);
         if (rushing) gain = gain * Mathf.Lerp(.60f, .35f, strength) - (inBand ? 0f : Mathf.Lerp(.025f, .075f, strength));
         progress = Mathf.Clamp01(progress + gain * dt);
-        hud.Meters(progress, tension, rushing, dt);
+        hud.Meters(progress, tension);
 
         burstOffset = Mathf.MoveTowards(burstOffset, rushing ? burstSide * 1.25f : 0f, dt * 1.6f);
         Vector3 center = Vector3.Lerp(target, shore, progress);

@@ -174,7 +174,9 @@ public class TownIntroCutscene : MonoBehaviour
             }
 
             IntroDialogueSet.Line line = lines[i];
-            yield return box.Say(line.Speaker, line.Text, line.Style == IntroDialogueSet.LineStyle.Notice);
+            yield return line.Style == IntroDialogueSet.LineStyle.Notice
+                ? box.Say(line.Speaker, line.Text, true)
+                : box.Think(line.Speaker, line.Text);
             NextLine = i + 1;
         }
 

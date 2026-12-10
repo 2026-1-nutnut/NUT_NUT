@@ -60,7 +60,16 @@ Label { margin: 0; padding: 0; -unity-text-align: middle-center; }
 .day-row { flex-direction: row; justify-content: space-between; align-items: center; }
 .day-row Button { background-color: #dabda1; width: 44px; height: 38px; border-radius: 19px; font-size: 24px; }
 #day { font-size: 24px; } #trend { font-size: 21px; margin-top: 4px; }
-#speech { left: 1494px; top: 768px; width: 337px; height: 172px; border-radius: 56px; background-color: #f4dfc2; justify-content: center; padding: 22px; }
-#line { white-space: normal; font-size: 24px; color: #4e352e; }
-.speaker { position: absolute; left: -18px; top: -4px; width: 134px; height: 46px; rotate: -9.74deg; border-radius: 28px; background-color: #77513d; color: white; font-size: 28px; }
+#speech {
+    right: 32px; bottom: 96px; width: 416px; min-height: 136px; padding: 16px 24px 20px;
+    border-radius: 12px; background-color: #f4dfc2;
+}
+#speech .speaker {
+    font-size: 24px; color: #7f5545; -unity-text-align: middle-left;
+    padding-bottom: 8px; border-bottom-width: 1px; border-bottom-color: #dabda1;
+}
+#line {
+    margin-top: 12px; white-space: normal; font-size: 26px; color: #4e352e;
+    -unity-text-align: upper-left; -unity-font: url("../Paperlogy-5Medium.ttf");
+}
 #toast { left: 660px; top: 710px; width: 600px; height: 76px; border-radius: 38px; background-color: #674432; color: #f4dfc2; font-size: 32px; }
