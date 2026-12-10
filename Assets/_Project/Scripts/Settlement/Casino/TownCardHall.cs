@@ -7,7 +7,7 @@ public sealed partial class TownCardHall : MonoBehaviour
 {
     [SerializeField] private TownInteractable door, exit, poker;
     [SerializeField] private TownInteractable slotPoint;
-    [SerializeField] private Renderer wallLettering, idlePrint;
+    [SerializeField] private Renderer idlePrint;
     [SerializeField] private Transform foyer, street, cardTable, reelFace;
     [SerializeField] private Material reelPrint;
     [SerializeField] private Texture2D acornIcon;
@@ -133,7 +133,7 @@ public sealed partial class TownCardHall : MonoBehaviour
             pieces?.SeatPlayer(player.transform.Find("Model"),opponents);
         else
         {
-            hiddenAtSlot=player.GetComponentsInChildren<Renderer>(true).Append(wallLettering)
+            hiddenAtSlot=player.GetComponentsInChildren<Renderer>(true)
                 .Where(r=>r && !r.forceRenderingOff).ToArray();
             foreach(var renderer in hiddenAtSlot)renderer.forceRenderingOff=true;
         }
