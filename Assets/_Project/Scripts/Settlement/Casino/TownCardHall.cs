@@ -68,7 +68,7 @@ public sealed partial class TownCardHall : MonoBehaviour
     private void UpdateMeter()
     {
         if(!readout)return;
-        readout.text=spinning?"•   •   •":slot.Failed?"금고 마감":slot.Payout>0?"+"+slotAward+"   /   "+slot.Lines.Count+" 패턴":
+        readout.text=spinning?"•   •   •":slot.Failed?"기한 만료":slot.Payout>0?"+"+slotAward+"   /   "+slot.Lines.Count+" 패턴":
             "목표  "+slot.Progress+" / "+slot.Goal;
     }
 

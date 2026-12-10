@@ -7,8 +7,6 @@ internal sealed class AcornSlotRun
     internal const int Columns=5, Rows=3, StripLength=16;
     internal static readonly string[] Symbols={"도토리","버섯","단풍잎","밤","종","보석","일곱"};
     internal static readonly int[] Values={1,2,3,4,6,9,15};
-    internal static readonly string[] Charms={"참나무 잎","황동 나침반","딱따구리"};
-    internal static readonly string[] Effects={"도토리 배당 +2","대각선 배당 ×2","빨간 단추로 다음 릴에 도토리 3개"};
     // Every consecutive horizontal, vertical, or diagonal line of three or more pays once.
     private static readonly int[,] Directions={{1,0},{0,1},{1,1},{1,-1}};
     private static readonly int[,] Strips={
@@ -19,7 +17,6 @@ internal sealed class AcornSlotRun
         {0,5,2,0,1,1,1,0,6,4,2,0,4,3,3,2}};
     internal readonly int[] Stops={2,5,8,11,14};
     internal readonly List<int[]> Lines=new();
-    internal readonly bool[] Owned=new bool[3];
     internal long Progress {get;private set;}
     internal const int SpinsPerRound=5;
     internal int Deadline {get;private set;}=1;
@@ -28,30 +25,15 @@ internal sealed class AcornSlotRun
     internal long Payout {get;private set;}
     internal int Goal=>36+(Deadline-1)*24;
     internal bool BetweenRounds {get;private set;}
-    internal bool Armed {get;private set;}
-    internal bool Charged {get;private set;}
     internal bool Failed {get;private set;}
-    internal const int CharmPrice=8;
 
     internal static int Symbol(int col,int stop)=>Strips[col,(stop%StripLength+StripLength)%StripLength];
     internal int At(int x,int y)=>Symbol(x,Stops[x]+y-1);
-
-    internal void Arm()
-    {
-        if(Spins>0 && Charged){Charged=false;Armed=true;}
-    }
 
     internal void Draw(Random random,int stake)
     {
         if(Spins<=0 || Failed || stake<=0)throw new InvalidOperationException("Round is not spinning.");
         for(int i=0;i<Columns;i++)Stops[i]=random.Next(StripLength);
-        if(Armed)
-        {
-            int first=random.Next(3);
-            for(int i=first;i<first+3;i++)
-                while(Symbol(i,Stops[i])!=0)Stops[i]=(Stops[i]+1)%StripLength;
-            Armed=false;
-        }
         Spins--;Lines.Clear();Payout=0;
         for(int y=0;y<Rows;y++)
             for(int x=0;x<Columns;x++)
@@ -74,14 +56,7 @@ internal sealed class AcornSlotRun
         int[] cells=new int[length];
         for(int i=0;i<length;i++)cells[i]=(y+i*dy)*Columns+x+i*dx;
         Lines.Add(cells);
-        int value=Values[symbol]+(symbol==0 && Owned[0]?2:0);
-        Payout+=value*LineMultiplier(length)*(dx!=0 && dy!=0 && Owned[1]?2:1);
-    }
-
-    internal void Equip(int charm)
-    {
-        if(!BetweenRounds || charm<0 || charm>=Owned.Length || Owned[charm])return;
-        Owned[charm]=true;
+        Payout+=Values[symbol]*LineMultiplier(length);
     }
 
     internal void Advance()
@@ -94,8 +69,6 @@ internal sealed class AcornSlotRun
         }
         else Round++;
         Spins=SpinsPerRound;
-        Charged=Owned[2];
-        Armed=false;
         Lines.Clear();
         Payout=0;
         BetweenRounds=false;
