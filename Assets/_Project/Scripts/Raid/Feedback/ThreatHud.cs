@@ -211,10 +211,11 @@ public sealed class ThreatHud : MonoBehaviour
             if (level == ThreatLevel.Alert && w.Shown != ThreatLevel.Alert)
             {
                 w.PopAt = Time.unscaledTime;
-                if (w.Source is NpcBrain)
+                if (w.Source is NpcBrain resident)
                 {
-                    if (residentAlertClip != null)
-                        residentAlertSource.PlayOneShot(residentAlertClip, 0.25f * GameSettings.AlertVolume);
+                    float volume = 0.25f * GameSettings.AlertVolume;
+                    if (residentAlertClip != null && !resident.TryPlayResidentVoice(residentAlertClip, volume))
+                        residentAlertSource.PlayOneShot(residentAlertClip, volume);
                     if (foundMusicSource.clip != null)
                     {
                         if (!foundMusicSource.isPlaying) foundMusicGain = FoundMusicVolume;

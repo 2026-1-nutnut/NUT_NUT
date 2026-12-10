@@ -30,8 +30,15 @@ internal sealed class RaidSfx : MonoBehaviour
 
     private static void CreateFor(Scene scene)
     {
-        if (!GameManager.IsRaidScene(scene.name) || current != null) return;
-        new GameObject("Raid SFX").AddComponent<RaidSfx>();
+        if (GameManager.IsRaidScene(scene.name)) EnsureInScene(scene);
+    }
+
+    internal static void EnsureInScene(Scene scene)
+    {
+        if (!scene.IsValid() || (current != null && current.gameObject.scene == scene)) return;
+        var owner = new GameObject("Raid SFX");
+        SceneManager.MoveGameObjectToScene(owner, scene);
+        owner.AddComponent<RaidSfx>();
     }
 
     private void Awake()
@@ -113,8 +120,14 @@ internal sealed class RaidSfx : MonoBehaviour
     private void OnPickedUp(ItemData item) => Play(pickup, 0.55f);
     private void OnGrabMoment(NpcBrain npc, NpcBrain.GrabMoment moment, Vector3 point)
     {
-        if (moment == NpcBrain.GrabMoment.Caught) Play(caught, 0.7f);
-        else if (moment == NpcBrain.GrabMoment.Thrown) Play(thrown, 0.7f);
+        if (npc == null || npc.gameObject.scene != gameObject.scene) return;
+        var clip = moment switch
+        {
+            NpcBrain.GrabMoment.Caught => caught,
+            NpcBrain.GrabMoment.Thrown => thrown,
+            _ => null
+        };
+        if (clip != null && !npc.TryPlayResidentVoice(clip, 0.7f)) Play(clip, 0.7f);
     }
     internal static void PlayWarning() { if (current != null) Play(current.warning, 0.6f); }
 

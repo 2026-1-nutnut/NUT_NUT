@@ -433,6 +433,23 @@ public sealed class HouseNavigation : MonoBehaviour
         return length;
     }
 
+    internal int StairTravelDirection(Vector3 from, Vector3 to)
+    {
+        var movement = to - from;
+        if (Mathf.Abs(movement.y) < 0.0005f || movement.sqrMagnitude > 0.25f) return 0;
+
+        foreach (var ramp in stairs)
+        {
+            if (ramp == null || !ramp.enabled || !ramp.gameObject.activeInHierarchy ||
+                (!OnStairs(ramp, from) && !OnStairs(ramp, to))) continue;
+
+            var uphill = Vector3.ProjectOnPlane(ramp.transform.forward, Vector3.up);
+            float along = Vector3.Dot(movement, uphill);
+            if (along * movement.y > 0f) return movement.y > 0f ? 1 : -1;
+        }
+        return 0;
+    }
+
     private static bool OnStairs(BoxCollider ramp, Vector3 point)
     {
         var local = ramp.transform.InverseTransformPoint(point) - ramp.center;

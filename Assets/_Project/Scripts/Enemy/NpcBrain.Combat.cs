@@ -305,6 +305,7 @@ public sealed partial class NpcBrain
             Target.Occupied = false;
         }
         Target = null;
+        pendingFollowUp = null;
         pendingChain = false;
         pendingPrevious = null;
     }
@@ -326,9 +327,11 @@ public sealed partial class NpcBrain
             Machine.ChangeState<ThinkState>();
     }
 
-    private bool TryResumeActivity(ActivitySpot spot)
+    private bool TryResumeActivity(ActivitySpot spot, bool asFollowUp = false)
     {
-        if (spot == null || spot.Occupied || !BuildPath(spot.transform.position)) return false;
+        if (spot == null || !spot.isActiveAndEnabled || spot.Occupied || spot.Room == null ||
+            spot.gameObject.scene != gameObject.scene || (spot.FollowUpOnly && !asFollowUp) ||
+            !BuildPath(spot.transform.position)) return false;
 
         Target = spot;
         spot.Occupied = true;
