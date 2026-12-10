@@ -51,6 +51,7 @@ internal sealed class TownCheckpoint
     }
 
     public int version, day, acorns, extraRows, selectedSlot;
+    public int fishingCasts;
     public CasinoPlayDay casino;
     public bool tutorialCompleted;
     public int tutorialNextLine;
@@ -72,6 +73,7 @@ internal sealed class TownCheckpoint
         var catalog = Catalog;
         var store = NestStorageProvider.Current;
         var save = new TownCheckpoint { version = 3, day = game.CurrentDay, phase = game.CurrentPhase,
+            fishingCasts = FishingDay.UsedOn(game.CurrentDay),
             casino = CasinoPlayDay.Capture(game.CurrentDay),
             tutorialCompleted = TownIntroCutscene.Completed, tutorialNextLine = TownIntroCutscene.NextLine,
             extraRows = store.Rows - NestStorageProvider.BaseRows,
@@ -92,7 +94,8 @@ internal sealed class TownCheckpoint
             (s.version == 3 && (s.casino == null || !s.casino.ValidFor(s.day))) ||
             s.phase is not (DayPhase.MorningNest or DayPhase.EveningSort) || s.items == null ||
             s.storage == null || s.upgrades == null || s.purchases == null || s.decorations == null ||
-            s.shortcuts?.Length != PlayerInventory.QuickSlotCount || s.acorns < 0 || s.extraRows < 0 || s.extraRows > 1000)
+            s.shortcuts?.Length != PlayerInventory.QuickSlotCount || s.acorns < 0 || s.extraRows < 0 || s.extraRows > 1000 ||
+            s.fishingCasts < 0 || s.fishingCasts > FishingDay.Limit)
             throw new InvalidDataException("지원하지 않거나 손상된 세이브입니다.");
         if (s.version == 1)
             s.tutorialCompleted = s.day > 1 || s.phase == DayPhase.EveningSort;
@@ -125,6 +128,7 @@ internal sealed class TownCheckpoint
             NestStorageProvider.Restore(store);
             NestStateProvider.Restore(nest);
             ShopState.Restore(day, purchases);
+            FishingDay.Restore(day, fishingCasts);
             CasinoPlayDay.Restore(day, casino);
             furniture();
             TownIntroCutscene.RestoreProgress(tutorialCompleted, tutorialNextLine);
