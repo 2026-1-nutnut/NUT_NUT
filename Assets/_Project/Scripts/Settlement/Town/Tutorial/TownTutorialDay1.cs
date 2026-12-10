@@ -492,6 +492,9 @@ public class TownTutorialDay1 : MonoBehaviour
         talkFinished = true;
     }
 
+    private IEnumerator ShowTutorialLine(TutorialDialogueSet.Line line, string text) =>
+        line.Thought ? box.Think(line.Speaker, text) : box.Say(line.Speaker, text);
+
     private IEnumerator NestLine(TutorialDialogueSet.Line line)
     {
         if (!string.IsNullOrEmpty(line.CamPoint))
@@ -499,7 +502,7 @@ public class TownTutorialDay1 : MonoBehaviour
             MoveCameraToKey(line.CamPoint);
         }
 
-        yield return box.Say(line.Speaker, line.Text.Replace("{rent}", rentAmount.ToString()));
+        yield return ShowTutorialLine(line, line.Text.Replace("{rent}", rentAmount.ToString()));
 
         if (line.Action == "LandlordExit")
         {
@@ -652,7 +655,7 @@ public class TownTutorialDay1 : MonoBehaviour
 
         foreach (TutorialDialogueSet.Line line in landlordDialogue.Before)
         {
-            yield return box.Say(line.Speaker, line.Text);
+            yield return ShowTutorialLine(line, line.Text);
         }
 
         var choices = landlordDialogue.Choices;
@@ -669,13 +672,13 @@ public class TownTutorialDay1 : MonoBehaviour
             Debug.Log($"[TownTutorialDay1] 선택: {labels[picked]}", this);
             foreach (TutorialDialogueSet.Line line in choices[picked].Lines)
             {
-                yield return box.Say(line.Speaker, line.Text);
+                yield return ShowTutorialLine(line, line.Text);
             }
         }
 
         foreach (TutorialDialogueSet.Line line in landlordDialogue.After)
         {
-            yield return box.Say(line.Speaker, line.Text);
+            yield return ShowTutorialLine(line, line.Text);
         }
     }
 

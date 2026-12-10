@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // TEMP: 마을(03_Settlement)의 목표 표시. 첫날 튜토리얼이 끝날 때 화면 위쪽 가운데에 목표 카드를 크게 띄웠다가
-// 화면 상단 가로 전체를 채우는 얇은 띠로 줄여 남긴다. 같은 실행 중 튜토리얼을 이미 끝냈으면(TownTutorialDay1.Completed)
+// 화면 상단의 작은 목표 카드로 줄여 남긴다. 같은 실행 중 튜토리얼을 이미 끝냈으면(TownTutorialDay1.Completed)
 // 씬이 열릴 때 바로 그 띠로 보인다. 마을 씬에만 있다(상시 서비스·다른 씬에는 없다). 진행 저장은 아직 없다.
 public class TownObjectiveHud_TEMP : MonoBehaviour
 {
@@ -13,7 +13,7 @@ public class TownObjectiveHud_TEMP : MonoBehaviour
     [SerializeField] private Vector2 cardSize = new Vector2(900f, 200f);
     [Tooltip("큰 카드 위치: 화면 위쪽 가운데에서 아래로 내린 거리.")]
     [SerializeField] private float cardTopOffset = 150f;
-    [Tooltip("줄어든 띠의 배율(글자 크기도 함께 줄어든다). 띠는 이 배율로도 화면 가로를 꽉 채운다.")]
+    [Tooltip("줄어든 띠의 배율(글자 크기도 함께 줄어든다). 상단 가운데에 유지한다.")]
     [SerializeField, Range(0.2f, 1f)] private float barScale = 0.5f;
     [SerializeField, Min(0f)] private float shrinkSeconds = 0.6f;
 
@@ -35,7 +35,7 @@ public class TownObjectiveHud_TEMP : MonoBehaviour
         }
     }
 
-    // 큰 카드를 holdSeconds 동안 보여 준 뒤 화면 상단 전체를 채우는 띠로 줄인다. 줄어든 띠는 그대로 남는다.
+    // 큰 카드를 holdSeconds 동안 보여 준 뒤 상단의 작은 카드로 줄인다. 줄어든 띠는 그대로 남는다.
     public IEnumerator PlayCard(string title, string body, float holdSeconds)
     {
         EnsureUi();
@@ -58,12 +58,12 @@ public class TownObjectiveHud_TEMP : MonoBehaviour
         card.localScale = Vector3.one;
         yield return new WaitForSecondsRealtime(holdSeconds);
 
-        // 화면 상단에 붙으며 가로로 꽉 차는 띠가 된다(위치·크기·배율을 함께 옮긴다).
+        // 같은 카드를 상단 요약으로 접는다.
         Vector2 barSize = BarSize();
         for (float elapsed = 0f; elapsed < shrinkSeconds; elapsed += Time.unscaledDeltaTime)
         {
             float t = Mathf.SmoothStep(0f, 1f, elapsed / shrinkSeconds);
-            card.anchoredPosition = Vector2.Lerp(bigPosition, Vector2.zero, t);
+            card.anchoredPosition = Vector2.Lerp(bigPosition, new Vector2(0f,-16f), t);
             card.sizeDelta = Vector2.Lerp(cardSize, barSize, t);
             card.localScale = Vector3.one * Mathf.Lerp(1f, barScale, t);
             yield return null;
@@ -80,20 +80,15 @@ public class TownObjectiveHud_TEMP : MonoBehaviour
 
     private void PlaceBar()
     {
-        card.anchoredPosition = Vector2.zero;
+        card.anchoredPosition = new Vector2(0f,-16f);
         card.sizeDelta = BarSize();
         card.localScale = Vector3.one * barScale;
     }
 
-    // 배율을 적용한 뒤에도 화면 가로를 꽉 채우도록 너비를 배율로 나눈다. 높이는 카드 높이(배율 적용 후 절반 등).
-    private Vector2 BarSize() => new Vector2(canvasRect.rect.width / barScale, cardSize.y);
+    private Vector2 BarSize() => new Vector2(Mathf.Min(canvasRect.rect.width / barScale - 48f,
+        Mathf.Max(titleText.preferredWidth, bodyText.preferredWidth) + 80f), cardSize.y);
 
-    // 카드는 왼쪽 위 기준(anchor·pivot)으로 둔다. 큰 카드는 가로 가운데.
-    private Vector2 BigPosition()
-    {
-        float width = canvasRect.rect.width;
-        return new Vector2((width - cardSize.x) * 0.5f, -cardTopOffset);
-    }
+    private Vector2 BigPosition() => new Vector2(0f,-cardTopOffset);
 
     private void EnsureUi()
     {
@@ -116,12 +111,11 @@ public class TownObjectiveHud_TEMP : MonoBehaviour
         GamePanelStyle style = GamePanelStyle.Current;
         Font fallback = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         Font body = style != null && style.Body != null ? style.Body : fallback;
-        Font heading = style != null && style.Heading != null ? style.Heading : body;
 
         var cardObject = new GameObject("ObjectiveCard", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
         cardObject.transform.SetParent(canvasObject.transform, false);
         card = (RectTransform)cardObject.transform;
-        card.anchorMin = card.anchorMax = card.pivot = new Vector2(0f, 1f);
+        card.anchorMin = card.anchorMax = card.pivot = new Vector2(.5f, 1f);
         card.sizeDelta = cardSize;
         Image surface = cardObject.GetComponent<Image>();
         surface.raycastTarget = false;
@@ -129,7 +123,7 @@ public class TownObjectiveHud_TEMP : MonoBehaviour
         if (style != null)
         {
             style.Paint(surface, GamePanelStyle.Cream);
-            surface.pixelsPerUnitMultiplier = 24f / 56f;
+            surface.pixelsPerUnitMultiplier = 2f;
         }
 
         cardGroup = cardObject.GetComponent<CanvasGroup>();
@@ -137,14 +131,14 @@ public class TownObjectiveHud_TEMP : MonoBehaviour
         cardGroup.blocksRaycasts = false;
         cardGroup.interactable = false;
 
-        titleText = CreateText("Title", card, heading, 44, GamePanelStyle.Leather);
+        titleText = CreateText("Title", card, body, 32, GamePanelStyle.Leather);
         var titleRect = titleText.rectTransform;
         titleRect.anchorMin = new Vector2(0f, 0.55f);
         titleRect.anchorMax = new Vector2(1f, 1f);
         titleRect.offsetMin = new Vector2(32f, 0f);
         titleRect.offsetMax = new Vector2(-32f, -14f);
 
-        bodyText = CreateText("Body", card, body, 38, GamePanelStyle.Ink);
+        bodyText = CreateText("Body", card, DialoguePanel.ReadingFont, 38, GamePanelStyle.Ink);
         var bodyRect = bodyText.rectTransform;
         bodyRect.anchorMin = new Vector2(0f, 0f);
         bodyRect.anchorMax = new Vector2(1f, 0.58f);

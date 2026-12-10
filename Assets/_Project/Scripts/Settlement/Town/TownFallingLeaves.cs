@@ -40,7 +40,7 @@ public sealed class TownFallingLeaves : MonoBehaviour
         main.startRotationX = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
         main.startRotationY = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
         main.startRotationZ = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-        main.maxParticles = 48;
+        main.maxParticles = 128;
 
         var emission = particles.emission;
         emission.rateOverTime = leavesPerSecond;
@@ -69,6 +69,20 @@ public sealed class TownFallingLeaves : MonoBehaviour
         renderer.sharedMaterial = leafMaterial;
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         renderer.receiveShadows = false;
+    }
+
+    internal void EmitShake(Vector3 branch)
+    {
+        if (particles == null) return;
+        for (int i = 0; i < 7; i++)
+        {
+            Vector2 spread = Random.insideUnitCircle * 0.5f;
+            particles.Emit(new ParticleSystem.EmitParams {
+                position = branch + new Vector3(spread.x, Random.Range(-0.1f, 0.15f), spread.y),
+                velocity = new Vector3(spread.x, 0.1f, spread.y),
+                startLifetime = Random.Range(0.8f, 1.6f)
+            }, 1);
+        }
     }
 
     private void LateUpdate()

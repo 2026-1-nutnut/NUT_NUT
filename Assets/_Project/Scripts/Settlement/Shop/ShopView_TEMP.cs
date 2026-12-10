@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text.RegularExpressions;
 using UnityEngine;
 using UnityEngine.UIElements;
 using PointerType = UnityEngine.UIElements.PointerType;
@@ -283,8 +282,7 @@ public class ShopView_TEMP : MonoBehaviour, IShopView
 
     public void ShowDialogue(string line)
     {
-        string formatted = Regex.Replace(line ?? string.Empty, @"(!+)[ \t]*(?=[^!\s])", "$1\n");
-        writer.Begin(formatted, text => lineLabel.text = text);
+        writer.Begin(line, text => lineLabel.text = text);
         speech.style.display = string.IsNullOrEmpty(line) ? DisplayStyle.None : DisplayStyle.Flex;
     }
 

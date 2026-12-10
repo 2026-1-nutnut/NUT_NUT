@@ -51,6 +51,8 @@ internal sealed class TownCheckpoint
     }
 
     public int version, day, acorns, extraRows, selectedSlot;
+    public int treeAcornsHarvested;
+    public Vector3[] fallenTreeAcorns;
     public int fishingCasts;
     public CasinoPlayDay casino;
     public bool tutorialCompleted;
@@ -73,6 +75,8 @@ internal sealed class TownCheckpoint
         var catalog = Catalog;
         var store = NestStorageProvider.Current;
         var save = new TownCheckpoint { version = 3, day = game.CurrentDay, phase = game.CurrentPhase,
+            treeAcornsHarvested = TownTreeHarvest.CountOn(game.CurrentDay),
+            fallenTreeAcorns = TownTreeHarvest.DropsOn(game.CurrentDay),
             fishingCasts = FishingDay.UsedOn(game.CurrentDay),
             casino = CasinoPlayDay.Capture(game.CurrentDay),
             tutorialCompleted = TownIntroCutscene.Completed, tutorialNextLine = TownIntroCutscene.NextLine,
@@ -93,6 +97,9 @@ internal sealed class TownCheckpoint
         if (s == null || s.version is not (1 or 2 or 3) || s.tutorialNextLine < 0 || s.day < 1 || s.day == int.MaxValue ||
             (s.version == 3 && (s.casino == null || !s.casino.ValidFor(s.day))) ||
             s.phase is not (DayPhase.MorningNest or DayPhase.EveningSort) || s.items == null ||
+            s.treeAcornsHarvested < 0 || s.treeAcornsHarvested > TownTreeHarvest.DailyLimit ||
+            (s.fallenTreeAcorns != null && (s.fallenTreeAcorns.Length > s.treeAcornsHarvested ||
+                s.fallenTreeAcorns.Any(p => !float.IsFinite(p.x) || !float.IsFinite(p.y) || !float.IsFinite(p.z)))) ||
             s.storage == null || s.upgrades == null || s.purchases == null || s.decorations == null ||
             s.shortcuts?.Length != PlayerInventory.QuickSlotCount || s.acorns < 0 || s.extraRows < 0 || s.extraRows > 1000 ||
             s.fishingCasts < 0 || s.fishingCasts > FishingDay.Limit)
@@ -124,6 +131,7 @@ internal sealed class TownCheckpoint
         }
         var furniture = NestInteriorPlacement.PrepareDecorations(decorations, assets);
         return () => {
+            TownTreeHarvest.Restore(day, treeAcornsHarvested, fallenTreeAcorns);
             restoreInventory();
             NestStorageProvider.Restore(store);
             NestStateProvider.Restore(nest);
