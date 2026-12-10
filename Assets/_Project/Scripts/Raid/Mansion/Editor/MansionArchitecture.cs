@@ -96,7 +96,8 @@ public static class MansionArchitecture
         hinged.localPosition = new Vector3(-.69f,0,-6);
         Vector3 leafCenter = new Vector3(.69f,1.25f,0);
         // DoorLeaf_10 has its handle on local -X. Put it opposite the west hinge.
-        Model(hinged, Doors + "DoorLeaf_10", leafCenter, new Vector3(1.38f,2.50f,.19f), 180, isStatic:false);
+        // Seat the visual leaf behind both jambs to cover the closed-door seam.
+        Model(hinged, Doors + "DoorLeaf_10", leafCenter, new Vector3(1.46f,2.50f,.19f), 180, isStatic:false);
         var leaf = hinged.gameObject.AddComponent<BoxCollider>();
         leaf.center = leafCenter;
         leaf.size = new Vector3(1.38f,2.50f,.10f);
