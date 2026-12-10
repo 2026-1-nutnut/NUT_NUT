@@ -75,6 +75,12 @@ public sealed partial class NpcBrain : MonoBehaviour
     internal bool IsAcornStunned => acornStunRemaining > 0f;
     public float SimTime => simTime;
     public string StateName => Machine?.CurrentStateName ?? "";
+    internal System.Func<ActivitySpot, float> RoutineWeight { get; set; }
+    internal ActivitySpot RoutineBed { get; set; }
+    internal System.Func<RoomZone, RoomZone, ActivitySpot, DoorPolicy?> RoutineDoorPolicy { get; set; }
+    internal bool StartWithRoutineActivity { get; set; }
+    internal bool IsInStartingRoutineActivity =>
+        StartWithRoutineActivity && Machine is { Current: PerformState, Previous: null };
 
     // Verification counters / log.
     public readonly List<string> Log = new List<string>();
@@ -98,6 +104,9 @@ public sealed partial class NpcBrain : MonoBehaviour
 
     internal bool AlignActivityHips => (IsSleeping || Machine?.Current is PerformState) && Target != null &&
         Target.HasAnimationSpot && (Posture == NpcPosture.Sit || Posture == NpcPosture.Lie);
+    internal bool IsArrivingAtActivity => Machine?.Current is ArriveState;
+
+    internal bool IsFollowingUp(ActivitySpot spot) => spot != null && (pendingFollowUp == spot || Target == spot);
 
     private HouseNavigation House => HouseNavigation.Current;
 
@@ -119,11 +128,14 @@ public sealed partial class NpcBrain : MonoBehaviour
     private void Start()
     {
         ThreatHud.Register(this, gameObject);
+        if (StartWithRoutineActivity && TryStartRoutineActivity())
+            return;
+
 #if UNITY_EDITOR
         startingBed = RaidDebugStart.Enabled && GameManager.IsRaidScene(gameObject.scene.name)
-            ? null : FindStartingBed();
+            ? null : ResolveStartingBed();
 #else
-        startingBed = FindStartingBed();
+        startingBed = ResolveStartingBed();
 #endif
         if (startingBed != null)
         {
@@ -136,6 +148,52 @@ public sealed partial class NpcBrain : MonoBehaviour
         SnapToNavMesh();
         SetAlertLevel(NpcAlertLevel.Awake);
         Machine.Start<ThinkState>();
+    }
+
+    private bool TryStartRoutineActivity()
+    {
+        var house = House;
+        var scene = gameObject.scene;
+        if (RoutineWeight == null || house == null || !house.IsBuilt || house.gameObject.scene != scene)
+            return false;
+
+        var candidates = new List<(ActivitySpot spot, Vector3 walkingPosition)>();
+        foreach (var spot in house.Spots)
+        {
+            if (spot == null || !spot.isActiveAndEnabled || spot.gameObject.scene != scene ||
+                spot.Room == null || spot.Occupied || spot.FollowUpOnly || spot.ActivityId == "Sleep" ||
+                RoutineWeight(spot) <= 0f)
+                continue;
+
+            var position = spot.transform.position;
+            if (NavMesh.SamplePosition(position, out var hit, 0.6f, NavMesh.AllAreas) &&
+                Mathf.Abs(hit.position.y - position.y) < 0.4f)
+                candidates.Add((spot, hit.position));
+        }
+
+        if (candidates.Count == 0) return false;
+
+        var (selected, walkingPosition) = candidates[rng.Next(candidates.Count)];
+        transform.position = walkingPosition;
+        var facing = selected.FacingDirection;
+        if (facing.sqrMagnitude >= 0.0001f)
+            transform.rotation = Quaternion.LookRotation(facing, Vector3.up);
+
+        Target = selected;
+        selected.Occupied = true;
+        SetAlertLevel(NpcAlertLevel.Awake);
+        Machine.Start<PerformState>();
+        return true;
+    }
+
+    private ActivitySpot ResolveStartingBed()
+    {
+        if (RoutineWeight == null) return FindStartingBed();
+
+        var bed = RoutineBed;
+        return bed != null && bed.gameObject.scene == gameObject.scene && bed.Room != null &&
+            bed.isActiveAndEnabled && !bed.Occupied && bed.ActivityId == "Sleep" &&
+            bed.Posture == NpcPosture.Lie && bed.HasAnimationSpot ? bed : null;
     }
 
     private void Update() => Tick(Time.deltaTime);
@@ -481,10 +539,13 @@ public sealed partial class NpcBrain : MonoBehaviour
         int myFloor = CurrentRoom != null ? CurrentRoom.Floor : 1;
         foreach (var spot in House.Spots)
         {
-            if (spot == null || spot == exclude || spot.Occupied || spot.Room == null || spot.ActivityId == "Sleep")
+            if (spot == null || spot == exclude || spot.Occupied || spot.Room == null ||
+                spot.FollowUpOnly || spot.ActivityId == "Sleep")
                 continue;
             if (sameRoomOnly && spot.Room != CurrentRoom) continue;
             if (spot.IsCoolingDown(simTime)) continue;
+            float routineWeight = RoutineWeight?.Invoke(spot) ?? 1f;
+            if (routineWeight <= 0f) continue;
             float len = PathLength(here, spot.transform.position, out int doors);
             if (len < 0f) continue;
             if (spot.Room.Floor != myFloor) len += floorChangeCost;
@@ -496,7 +557,7 @@ public sealed partial class NpcBrain : MonoBehaviour
             // Only the room he just did something in counts (not one he is merely passing, e.g. the stair landing).
             if (!sameRoomOnly && spot.Room == lastActivityRoom) value *= 1f - currentRoomPenalty;
             else if (!sameRoomOnly && recentRooms.Contains(spot.Room)) value *= 1f - recentRoomPenalty;
-            float score = value / (1f + len * distanceCost);
+            float score = value / (1f + len * distanceCost) * routineWeight;
             score *= 1f + (Rand() * 2f - 1f) * randomness;
             candidates.Add((spot, score));
         }
@@ -540,6 +601,11 @@ public sealed partial class NpcBrain : MonoBehaviour
 
         public override void Tick(float dt)
         {
+            var followUp = Owner.pendingFollowUp;
+            Owner.pendingFollowUp = null;
+            if (followUp != null && !Owner.WantsToSleep && Owner.TryResumeActivity(followUp, asFollowUp: true))
+                return;
+
             wait -= dt;
             if (wait > 0f) return;
             if (Owner.WantsToSleep)
@@ -689,6 +755,12 @@ public sealed partial class NpcBrain : MonoBehaviour
         public override void Tick(float dt)
         {
             var o = Owner;
+            if ((phase is Phase.TurnBack or Phase.Close or Phase.StepBack) && ShouldSkipRoutineClose())
+            {
+                phase = Phase.Done;
+                o.DoorsLeftOpen++;
+            }
+
             switch (phase)
             {
                 case Phase.Approach:
@@ -793,10 +865,15 @@ public sealed partial class NpcBrain : MonoBehaviour
 
         private bool DecideClose()
         {
-            if (Owner.doorResume != 0) return false;
+            if (Owner.doorResume != 0 || ShouldSkipRoutineClose()) return false;
             DoorPolicy policy;
             float chance;
             if (door.HasPolicyOverride) { policy = door.PolicyOverride; chance = 0.5f; }
+            else if (Owner.RoutineDoorPolicy?.Invoke(fromRoom, toRoom, Owner.Target) is DoorPolicy routinePolicy)
+            {
+                policy = routinePolicy;
+                chance = 0.5f;
+            }
             else if (toRoom != null && !toRoom.IsHall) { policy = toRoom.EnterPolicy; chance = toRoom.CloseChance; }
             else if (fromRoom != null) { policy = fromRoom.ExitPolicy; chance = fromRoom.CloseChance; }
             else { policy = DoorPolicy.LeaveOpen; chance = 0f; }
@@ -804,6 +881,9 @@ public sealed partial class NpcBrain : MonoBehaviour
             Owner.Note($"door policy {policy} ({(toRoom != null && !toRoom.IsHall ? "enter " + toRoom.RoomId : "exit " + (fromRoom != null ? fromRoom.RoomId : "?"))}) -> {(close ? "close" : "leave open")}");
             return close;
         }
+
+        private bool ShouldSkipRoutineClose() => Owner.RoutineDoorPolicy != null &&
+            (Owner.doorResume != 0 || Owner.ThreatLevel != ThreatLevel.None);
 
         private string Describe() => $"{(fromRoom != null ? fromRoom.RoomId : "?")} -> {(toRoom != null ? toRoom.RoomId : "?")}";
     }
@@ -882,6 +962,7 @@ public sealed partial class NpcBrain : MonoBehaviour
             o.Remember(spot.Room);
             bool chain = o.Rand() < spot.ChainChance * o.chainScale;
             o.Target = null;
+            o.pendingFollowUp = spot.FollowUpActivity;
             o.pendingChain = chain;
             o.pendingPrevious = spot;
             Machine.ChangeState<ThinkState>();
@@ -890,6 +971,7 @@ public sealed partial class NpcBrain : MonoBehaviour
 
     private bool pendingChain;
     private ActivitySpot pendingPrevious;
+    private ActivitySpot pendingFollowUp;
 
     // ---------------------------------------------------------------- debug
     private float displayedNoise;
@@ -1022,6 +1104,7 @@ public sealed partial class NpcBrain : MonoBehaviour
     private void OnDisable()
     {
         acornStunRemaining = 0f;
+        pendingFollowUp = null;
         EndActivityPresentation(Target, false);
         OnDisableHearing();
         if (Target != null) Target.Occupied = false;

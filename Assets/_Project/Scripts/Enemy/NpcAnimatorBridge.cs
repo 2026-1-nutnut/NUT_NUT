@@ -11,10 +11,19 @@ public sealed class NpcAnimatorBridge : MonoBehaviour
     [SerializeField, Min(0f)] private float crossFade = 0.25f;
     [SerializeField, Tooltip("Speed the Walk clip was authored for (m/s).")]
     private float walkClipSpeed = 1.35f;
+    [SerializeField, Tooltip("Allow authored stair states and per-activity travel states.")]
+    private bool useRoutineMovementClips;
+    [Header("Generic rig bones")]
+    [SerializeField] private Transform rightUpperArm;
+    [SerializeField] private Transform rightForearm;
+    [SerializeField] private Transform rightHand;
+    [SerializeField] private Transform head;
 
     private string current;
-    private Transform rightUpperArm, rightForearm, rightHand, hips, head;
+    private string stairClip;
+    private Transform hips;
     private Vector3 modelRestPosition;
+    private Vector3 lastPosition;
 
     public Vector3 HandPosition => rightHand != null ? rightHand.position :
         transform.position + transform.forward * 0.5f + Vector3.up;
@@ -42,6 +51,8 @@ public sealed class NpcAnimatorBridge : MonoBehaviour
 
     private void OnEnable()
     {
+        lastPosition = transform.position;
+        stairClip = null;
         if (brain != null) brain.OnAnimationKeyChanged += Play;
     }
 
@@ -58,14 +69,37 @@ public sealed class NpcAnimatorBridge : MonoBehaviour
     private void Update()
     {
         if (animator == null || brain == null) return;
+        Vector3 from = lastPosition;
+        lastPosition = brain.transform.position;
         if (brain.IsAcornStunned)
         {
             animator.speed = 0f;
             return;
         }
-        animator.speed = current == "Walk" && walkClipSpeed > 0f
-            ? brain.IsPausingForAttention ? 0f : Mathf.Clamp(brain.Speed / walkClipSpeed, 0.5f, 2.3f)
-            : 1f;
+        if (useRoutineMovementClips)
+        {
+            string key = brain.AnimationKey;
+            if (key is not ("Walk" or "Run")) stairClip = null;
+            else if (brain.Speed > 0.01f)
+            {
+                int direction = HouseNavigation.Current != null
+                    ? HouseNavigation.Current.StairTravelDirection(from, lastPosition) : 0;
+                stairClip = direction > 0 ? "StairUp" : direction < 0 ? "StairDown" : null;
+            }
+            Play(key);
+        }
+
+        float authoredSpeed = current switch
+        {
+            "Walk" => walkClipSpeed,
+            "StairUp" => 0.55f,
+            "StairDown" => 0.50f,
+            "CarryDishes" => 0.46f,
+            _ => 0f
+        };
+        if (authoredSpeed <= 0f) animator.speed = 1f;
+        else if (brain.IsPausingForAttention || (current != "Walk" && brain.Speed <= 0.01f)) animator.speed = 0f;
+        else animator.speed = Mathf.Clamp(brain.Speed / authoredSpeed, 0.5f, current == "Walk" ? 2.3f : 3f);
     }
 
     private void LateUpdate()
@@ -106,18 +140,36 @@ public sealed class NpcAnimatorBridge : MonoBehaviour
         if (animator == null || animator.runtimeAnimatorController == null) return;
         string state = Resolve(key);
         if (state == current) return;
+        bool startInPose = current == null && brain != null && brain.IsInStartingRoutineActivity;
         current = state;
+        if (startInPose)
+        {
+            animator.Play(state, 0, 0f);
+            return;
+        }
+
         float blend = key == "Attack" ? Mathf.Min(crossFade, AttackCrossFade) : crossFade;
         animator.CrossFadeInFixedTime(state, blend, 0);
     }
 
     private string Resolve(string key)
     {
-        if (!string.IsNullOrEmpty(key) && animator.HasState(0, Animator.StringToHash(key))) return key;
+        if (useRoutineMovementClips && brain != null)
+        {
+            if (key == "Walk" || (key == "Idle" && brain.IsArrivingAtActivity))
+            {
+                string travel = brain.Target != null ? brain.Target.MoveAnimationKey : null;
+                if (HasState(travel)) return travel;
+            }
+            if ((key is "Walk" or "Run") && HasState(stairClip)) return stairClip;
+        }
+        if (HasState(key)) return key;
         if (key == "Run") return "Walk";
         if (key == "Attack" || key == "HoldSquirrel" || key == "ThrowSquirrel") return "Stand_Tools";
         if (key == "LookAround") return "Stand_LookWindow";
         var posture = brain != null ? brain.Posture : NpcPosture.Stand;
         return posture == NpcPosture.Sit ? "Sit_TV" : posture == NpcPosture.Lie ? "Lie_Sleep" : "Idle";
     }
+
+    private bool HasState(string key) => !string.IsNullOrEmpty(key) && animator.HasState(0, Animator.StringToHash(key));
 }

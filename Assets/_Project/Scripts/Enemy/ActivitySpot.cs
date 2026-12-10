@@ -17,6 +17,13 @@ public sealed class ActivitySpot : MonoBehaviour
     [SerializeField, Range(0f, 1f), Tooltip("Chance to do another activity in the same room afterwards.")]
     private float chainChance = 0.5f;
 
+    [Header("Activity sequence")]
+    [SerializeField] private ActivitySpot followUpActivity;
+    [SerializeField, Tooltip("Only approached as the follow-up to another activity.")]
+    private bool followUpOnly;
+    [SerializeField, Tooltip("Optional Animator state for travel and arrival at this activity.")]
+    private string moveAnimationKey;
+
     [Header("Activity effects")]
     [SerializeField] private GameObject activityEffectPrefab;
     [SerializeField] private Transform effectOrigin;
@@ -41,6 +48,9 @@ public sealed class ActivitySpot : MonoBehaviour
     public NeedEffect[] Effects => effects;
     public float ChainChance => chainChance;
     public bool Occupied { get; internal set; }
+    internal ActivitySpot FollowUpActivity => followUpActivity;
+    internal bool FollowUpOnly => followUpOnly;
+    internal string MoveAnimationKey => moveAnimationKey;
     // True while a resident is visibly performing this activity (its effect is showing). Props such as a fridge
     // door read this to open and close with the activity.
     public bool IsPresenting => presentingCount > 0;

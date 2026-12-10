@@ -6,6 +6,17 @@ using UnityEngine;
 //                 the last place he saw the squirrel
 public sealed partial class NpcBrain : IThreatSource
 {
+    internal AudioSource ResidentVoiceSource { get; set; }
+
+    internal bool TryPlayResidentVoice(AudioClip clip, float volume)
+    {
+        if (clip == null || ResidentVoiceSource == null || !ResidentVoiceSource.isActiveAndEnabled)
+            return false;
+
+        ResidentVoiceSource.PlayOneShot(clip, volume);
+        return true;
+    }
+
     public bool ThreatActive => isActiveAndEnabled && Machine != null;
 
     public ThreatLevel ThreatLevel
