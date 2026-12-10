@@ -70,10 +70,10 @@ public sealed partial class TownCardHall
 
     private void DrawPaytable()
     {
-        float x=(uiWidth-464)*.5f,y=(uiHeight-392)*.5f;
-        Surface(x,y,464,392,Cream);
+        float x=(uiWidth-464)*.5f,y=(uiHeight-420)*.5f;
+        Surface(x,y,464,420,Cream);
         Label(x+24,y+12,416,36,"슬롯 배당표",24,Ink,TextAnchor.MiddleLeft,true);
-        Label(x+24,y+52,416,28,"가로·세로·대각선으로 이어진 같은 기호",16,Ink);
+        Label(x+24,y+52,416,28,"가로·대각선으로 이어진 같은 기호",16,Ink);
         Label(x+24,y+88,148,24,"기호",15,Leather);
         for(int col=0;col<3;col++)Label(x+164+col*92,y+88,80,24,(col+3)+"개",15,Leather,TextAnchor.MiddleRight);
         for(int i=0;i<AcornSlotRun.Symbols.Length;i++)
@@ -82,11 +82,12 @@ public sealed partial class TownCardHall
             Label(x+24,row,132,28,AcornSlotRun.Symbols[i],16,Ink);
             for(int col=0;col<3;col++)
             {
-                int payout=AcornSlotRun.Values[i]*AcornSlotRun.LineMultiplier(col+3);
+                int payout=AcornSlotRun.LineMultiplier(i,col+3);
                 Label(x+164+col*92,row,80,28,payout+"배",16,Ink,TextAnchor.MiddleRight);
             }
         }
-        Label(x+24,y+316,416,24,"각 당첨 줄의 배당에 1회 베팅액을 곱해 지급합니다.",14,Leather);
-        if(ActionButton(x+296,y+348,144,"돌아가기",true))paytable=false;
+        Label(x+24,y+316,416,24,$"세로로 같은 기호 3개는 {AcornSlotRun.VerticalTriplePrize}배",16,Ink);
+        Label(x+24,y+344,416,24,"각 줄의 배당을 합산해 지급합니다. 이론 환수율 100%.",14,Leather);
+        if(ActionButton(x+296,y+376,144,"돌아가기",true))paytable=false;
     }
 }

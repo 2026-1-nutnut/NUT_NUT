@@ -5,8 +5,15 @@ using System.Collections.Generic;
 internal sealed class AcornSlotRun
 {
     internal const int Columns=5, Rows=3, StripLength=16;
+    private const int OutcomeCount=StripLength*StripLength*StripLength*StripLength*StripLength;
     internal static readonly string[] Symbols={"도토리","버섯","단풍잎","밤","종","보석","일곱"};
-    internal static readonly int[] Values={1,2,3,4,6,9,15};
+    // Rows follow Symbols, columns are runs of 3, 4 and 5. Across all 16^5 stops
+    // these prizes (including verticals) return 1,048,576 per 1,048,576 wagered.
+    private static readonly int[,] LinePrizes={
+        {1,2,6}, {1,3,8}, {2,5,10}, {2,5,12}, {3,7,20}, {4,12,36}, {7,20,50}};
+    internal const int VerticalTriplePrize=2;
+    // Largest total for a single board, including overlapping winning lines.
+    private const int MaximumBoardPrize=50;
     // Every consecutive horizontal, vertical, or diagonal line of three or more pays once.
     private static readonly int[,] Directions={{1,0},{0,1},{1,1},{1,-1}};
     private static readonly int[,] Strips={
@@ -33,7 +40,16 @@ internal sealed class AcornSlotRun
     internal void Draw(Random random,int stake)
     {
         if(Spins<=0 || Failed || stake<=0)throw new InvalidOperationException("Round is not spinning.");
-        for(int i=0;i<Columns;i++)Stops[i]=random.Next(StripLength);
+        // Random.Next() has int.MaxValue possible results. Discard the incomplete
+        // last group so every combination of stops has precisely the same weight.
+        int sample;
+        do { sample=random.Next(); } while(sample>=int.MaxValue-int.MaxValue%OutcomeCount);
+        int outcome=sample%OutcomeCount;
+        for(int i=0;i<Columns;i++)
+        {
+            Stops[i]=outcome%StripLength;
+            outcome/=StripLength;
+        }
         Spins--;Lines.Clear();Payout=0;
         for(int y=0;y<Rows;y++)
             for(int x=0;x<Columns;x++)
@@ -43,7 +59,10 @@ internal sealed class AcornSlotRun
         BetweenRounds=Spins==0;
     }
 
-    internal static int LineMultiplier(int length)=>length==3?3:length==4?8:20;
+    internal static int LineMultiplier(int symbol,int length)=>LinePrizes[symbol,length-3];
+
+    internal static int MaximumStake(int balance)=>
+        Math.Min(balance,(int.MaxValue-balance)/(MaximumBoardPrize-1));
 
     private static bool InBounds(int x,int y)=>x>=0 && x<Columns && y>=0 && y<Rows;
     private void ScoreLine(int x,int y,int dx,int dy)
@@ -56,7 +75,7 @@ internal sealed class AcornSlotRun
         int[] cells=new int[length];
         for(int i=0;i<length;i++)cells[i]=(y+i*dy)*Columns+x+i*dx;
         Lines.Add(cells);
-        Payout+=Values[symbol]*LineMultiplier(length);
+        Payout+=dx==0?VerticalTriplePrize:LineMultiplier(symbol,length);
     }
 
     internal void Advance()

@@ -9,6 +9,9 @@ public sealed partial class TownCardHall
     private string wagerNotice="";
     private static int Balance=>InventoryProvider.Current?.Acorns??0;
 
+    // Three opponents can each match the player's entire stack.
+    private static int PokerBuyIn(int balance)=>Math.Min(120,Math.Min(balance,(int.MaxValue-balance)/3));
+
     // Inventory currency is an int with saturating addition. Keep payout math in long.
     private static int Credit(IInventory owner,long amount)
     {
@@ -23,7 +26,7 @@ public sealed partial class TownCardHall
         Label(x,y,64,36,"1회 베팅",16,Ink);
         if(ActionButton(x+72,y,144,editingStake?amount+" |":amount.ToString("N0"),editingStake))
         {editingStake=true;replaceDigits=true;wagerNotice="";}
-        if(ActionButton(x+224,y,64,"최대")){amount=Balance;editingStake=false;wagerNotice="";}
+        if(ActionButton(x+224,y,64,"최대")){amount=AcornSlotRun.MaximumStake(Balance);editingStake=false;wagerNotice="";}
         if(editingStake)
         {
             Surface(x,y-56,264,36,Walnut);

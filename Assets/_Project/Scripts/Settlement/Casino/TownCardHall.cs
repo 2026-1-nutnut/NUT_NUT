@@ -245,8 +245,8 @@ public sealed partial class TownCardHall : MonoBehaviour
     private void Deal()
     {
         pokerWallet=InventoryProvider.Current;
-        if(pokerWallet==null || pokerWallet.Acorns<1)return;
-        int buyIn=Math.Min(120,pokerWallet.Acorns);
+        int buyIn=PokerBuyIn(pokerWallet?.Acorns??0);
+        if(buyIn<1)return;
         button=(button+1)%4;
         hand=new HoldemHand(buyIn,button,random,hand?.Stack??lastStacks);
         pokerWallet.SpendAcorns(hand.Paid[0]);
@@ -289,6 +289,10 @@ public sealed partial class TownCardHall : MonoBehaviour
     {
         if(spinning || slot.Spins==0 || slot.Failed)return;
         var wallet=InventoryProvider.Current;
+        int balance=wallet?.Acorns??0;
+        int maximumStake=AcornSlotRun.MaximumStake(balance);
+        if(slotStake>maximumStake && slotStake<=balance)
+        {wagerNotice=$"지갑 한도에 따른 최대 베팅은 {maximumStake:N0} 도토리입니다.";return;}
         if(slotStake<1 || wallet==null || !wallet.SpendAcorns(slotStake))
         {wagerNotice="보유 도토리 안에서 1 이상을 입력하세요.";return;}
         editingStake=false;wagerNotice="";

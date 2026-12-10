@@ -61,7 +61,11 @@ public sealed partial class TownCardHall
         if(hand==null || hand.Done)
         {
             if(hand?.Done==true)DrawShowdown();
-            if(ActionButton(uiWidth-188,uiHeight-60,172,Balance<1 ? "도토리 부족" : hand==null ? "카드 받기" : "다음 판",true,Balance>0,44))Deal();
+            int balance=Balance;
+            bool canDeal=PokerBuyIn(balance)>0;
+            string action=hand==null?"카드 받기":"다음 판";
+            if(!canDeal)action=balance==0?"도토리 부족":"지갑 한도 도달";
+            if(ActionButton(uiWidth-188,uiHeight-60,172,action,true,canDeal,44))Deal();
         }
         else if(hand.Actor==0)DrawBetActions();
         else if(!hand.Folded[0] && hand.Stack[0]>0)
