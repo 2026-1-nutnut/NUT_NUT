@@ -14,4 +14,24 @@ public class TownRiverWater : MonoBehaviour
     [Min(0)] public int edgeExpand = 2;
     [Tooltip("이보다 작은 웅덩이(높이맵 칸 수)는 물을 채우지 않는다.")]
     [Min(1)] public int minRegionCells = 40;
+
+    private MeshCollider riverbed;
+
+    private void Awake()
+    {
+        if (terrain != null)
+            riverbed = terrain.transform.Find("LowPolySurface")?.GetComponent<MeshCollider>();
+    }
+
+    internal bool HasDepth(Vector3 surface, float depth)
+    {
+        if (riverbed != null && riverbed.enabled)
+        {
+            // The visible low-poly banks can sit higher than the source heightmap.
+            var ray = new Ray(new Vector3(surface.x, riverbed.bounds.max.y + 1f, surface.z), Vector3.down);
+            if (riverbed.Raycast(ray, out var hit, Mathf.Infinity))
+                return hit.point.y <= surface.y - depth;
+        }
+        return terrain.SampleHeight(surface) + terrain.transform.position.y <= surface.y - depth;
+    }
 }

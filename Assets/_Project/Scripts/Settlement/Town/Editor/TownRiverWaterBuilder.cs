@@ -252,7 +252,7 @@ public static class TownRiverWaterBuilder
         }
 
         material = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "M_env_town_water" };
-        material.SetColor("_BaseColor", new Color(0.16f, 0.52f, 0.58f, 0.78f));
+        material.SetColor("_BaseColor", new Color(0.16f, 0.52f, 0.58f, 0.55f));
         material.SetFloat("_Smoothness", 0.8f);
         material.SetFloat("_Metallic", 0f);
         material.SetFloat("_Surface", 1f);
