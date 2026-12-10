@@ -10,11 +10,16 @@ public class TownThirdPersonCameraLink_TEMP : MonoBehaviour
 {
     private static readonly FieldInfo InitializedField =
         typeof(ThirdPersonCamera).GetField("initialized", BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly FieldInfo YawField =
+        typeof(ThirdPersonCamera).GetField("yaw", BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly FieldInfo TargetField =
+        typeof(ThirdPersonCamera).GetField("target", BindingFlags.Instance | BindingFlags.NonPublic);
 
     private ThirdPersonCamera thirdPerson;
     private bool pausedByLock;
     private bool wasInitialized;
     private bool framingEntry;
+    private bool facePending; // 다시 잡힌 뒤 시점을 다람쥐 앞쪽으로 돌린다
 
     private void Awake()
     {
@@ -23,6 +28,17 @@ public class TownThirdPersonCameraLink_TEMP : MonoBehaviour
 
     private void Update()
     {
+        // SnapInFrontOfTarget: ThirdPersonCamera가 다람쥐 뒤로 초기화된 다음 프레임에 방향만 180도 돌린다.
+        if (facePending && InitializedField != null && (bool)InitializedField.GetValue(thirdPerson))
+        {
+            facePending = false;
+            var target = TargetField?.GetValue(thirdPerson) as Transform;
+            if (target != null && YawField != null)
+            {
+                YawField.SetValue(thirdPerson, Mathf.Repeat(target.eulerAngles.y + 180f, 360f));
+            }
+        }
+
         bool locked = TownInputLock.IsLocked;
         if (!locked) framingEntry = false;
         // The title fade and first-day intro can lock input before the first LateUpdate.
@@ -62,8 +78,17 @@ public class TownThirdPersonCameraLink_TEMP : MonoBehaviour
         InitializedField?.SetValue(thirdPerson, false);
     }
 
+    // SnapBehindTarget과 같지만, 카메라가 다람쥐 앞에서 다람쥐(얼굴)를 바라보게 잡는다(기상 연출).
+    // 입력이 잠긴 동안(암전 중) 부르면 화면이 밝아지기 전에 자리를 잡는다.
+    public void SnapInFrontOfTarget()
+    {
+        SnapBehindTarget();
+        facePending = true;
+    }
+
     private void OnDisable()
     {
+        facePending = false;
         framingEntry = false;
         if (thirdPerson != null) thirdPerson.OrbitInputLocked = false;
         if (pausedByLock && thirdPerson != null)
