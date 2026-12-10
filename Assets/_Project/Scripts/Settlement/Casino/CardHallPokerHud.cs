@@ -46,7 +46,7 @@ public sealed partial class TownCardHall
         }
         Surface(16,16,196,60,Cream);
         Label(32,20,168,30,"텍사스 홀덤",21,Ink,TextAnchor.MiddleLeft,true);
-        Label(32,48,168,24,"블라인드  1 / 2",14,Leather);
+        Label(32,48,172,24,"블라인드 1 / 2 · 수수료 10%",14,Leather);
         Wallet(Balance);
         if(ActionButton(uiWidth-192,16,76,"조작",pokerHelp))pokerHelp=!pokerHelp;
         if(ActionButton(uiWidth-108,16,92,"자리 뜨기")){CloseTable();return;}
@@ -55,7 +55,7 @@ public sealed partial class TownCardHall
         float y=uiHeight-80;
         Surface(16,y,268,64,Walnut);
         Label(32,y+4,232,30,$"팟    {hand?.Pot??0:N0} 도토리",20,Cream,TextAnchor.MiddleLeft,true);
-        string hint=hand==null ? "Enter   ·   카드 받기" : hand.Folded[0] && hand.Board.Count==0 ? "폴드" : "우클릭 길게   ·   카드 살펴보기";
+        string hint=hand==null ? "Enter   ·   카드 받기" : hand.Done ? $"수수료 {hand.HouseFee:N0} 도토리" : hand.Folded[0] && hand.Board.Count==0 ? "폴드" : "우클릭 길게   ·   카드 살펴보기";
         Label(32,y+34,236,24,hint,14,Tan);
 
         if(hand==null || hand.Done)
@@ -75,11 +75,12 @@ public sealed partial class TownCardHall
         if(pokerHelp)
         {
             float x=uiWidth-400;
-            Surface(x,60,384,132,Cream);
+            Surface(x,60,384,160,Cream);
             Label(x+16,68,352,28,"홀덤 조작",20,Ink,TextAnchor.MiddleLeft,true);
             Label(x+16,100,352,24,"1  폴드     2  체크 / 콜     3  레이즈",16,Ink);
             Label(x+16,128,352,24,"↑ ↓  인상액 조절     Shift와 함께 누르면 5씩",15,Ink);
             Label(x+16,156,352,24,"우클릭을 누르고 있으면 카드를 살펴봅니다.",15,Ink);
+            Label(x+16,184,352,24,"수수료는 팟의 10%이며 미콜 금액은 전액 반환됩니다.",14,Ink);
         }
     }
 

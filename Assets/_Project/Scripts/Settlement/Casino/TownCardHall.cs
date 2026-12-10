@@ -18,7 +18,9 @@ public sealed partial class TownCardHall : MonoBehaviour
     [SerializeField] private Transform lever;
     [SerializeField] private TextMesh readout;
     [SerializeField] private AudioClip dealSound, betSound, tickSound, winSound;
+    [SerializeField] private AudioClip interiorMusic;
     private AudioSource sound;
+    private AudioSource music;
     private CardTablePieces pieces;
     private AcornSlotRun slot=new();
     private ForestReelDisplay drums;
@@ -68,7 +70,7 @@ public sealed partial class TownCardHall : MonoBehaviour
     private void UpdateMeter()
     {
         if(!readout)return;
-        readout.text=spinning?"•   •   •":slot.Failed?"기한 만료":slot.Payout>0?"+"+slotAward+"   /   "+slot.Lines.Count+" 패턴":
+        readout.text=spinning?"•   •   •":slot.Failed?"기한 만료":slot.Lines.Count>0?"+"+slotAward+"   /   "+slot.Lines.Count+" 패턴":
             "목표  "+slot.Progress+" / "+slot.Goal;
     }
 
@@ -90,6 +92,7 @@ public sealed partial class TownCardHall : MonoBehaviour
         if(door==null)return;
         door.OnInteracted+=Interact; exit.OnInteracted+=Interact;
         poker.OnInteracted+=Interact; slotPoint.OnInteracted+=Interact;
+        if(inside)StartInteriorMusic();
     }
 
     private void OnDisable()
@@ -99,7 +102,31 @@ public sealed partial class TownCardHall : MonoBehaviour
             door.OnInteracted-=Interact; exit.OnInteracted-=Interact;
             poker.OnInteracted-=Interact; slotPoint.OnInteracted-=Interact;
         }
+        if(inside)StopInteriorMusic();
         CloseTable();
+    }
+
+    private void StartInteriorMusic()
+    {
+        if(!interiorMusic)return;
+        if(!music)
+        {
+            music=gameObject.AddComponent<AudioSource>();
+            music.playOnAwake=false;
+            music.loop=true;
+            music.spatialBlend=0f;
+            music.clip=interiorMusic;
+            SettingsAudioGain.Bind(music,SettingsAudioChannel.Bgm);
+        }
+        SoundManager.Instance?.PauseBgm();
+        if(!music.isPlaying)music.Play();
+    }
+
+    private void StopInteriorMusic()
+    {
+        if(!music)return;
+        music.Stop();
+        SoundManager.Instance?.ResumeBgm();
     }
 
     private void Interact(TownInteractable point)
@@ -114,6 +141,7 @@ public sealed partial class TownCardHall : MonoBehaviour
             var controller=player.GetComponent<CharacterController>();
             float pivotHeight=player.transform.position.y-controller.bounds.min.y;
             player.Teleport(target.position+Vector3.up*pivotHeight,target.rotation);
+            if(inside)StartInteriorMusic(); else StopInteriorMusic();
             Camera.main?.GetComponent<TownThirdPersonCameraLink_TEMP>()?.SnapBehindTarget();
             return;
         }
@@ -171,6 +199,8 @@ public sealed partial class TownCardHall : MonoBehaviour
 
     private void LateUpdate()
     {
+        // SceneMusic can start a new village track when the day phase changes indoors.
+        if(inside && music)SoundManager.Instance?.PauseBgm();
         if(tableCamera==null || table==Table.None)return;
         bool cards=table==Table.Poker;
         if(cards)

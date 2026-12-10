@@ -8,12 +8,12 @@ internal sealed class AcornSlotRun
     private const int OutcomeCount=StripLength*StripLength*StripLength*StripLength*StripLength;
     internal static readonly string[] Symbols={"도토리","버섯","단풍잎","밤","종","보석","일곱"};
     // Rows follow Symbols, columns are runs of 3, 4 and 5. Across all 16^5 stops
-    // these prizes (including verticals) return 1,048,576 per 1,048,576 wagered.
+    // gross prizes return 1,048,576 per 1,048,576 wagered before the house fee.
     private static readonly int[,] LinePrizes={
         {1,2,6}, {1,3,8}, {2,5,10}, {2,5,12}, {3,7,20}, {4,12,36}, {7,20,50}};
     internal const int VerticalTriplePrize=2;
-    // Largest total for a single board, including overlapping winning lines.
-    private const int MaximumBoardPrize=50;
+    // The largest gross prize including overlaps is 50x, which settles at exactly 45x.
+    private const int MaximumBoardPrize=45;
     // Every consecutive horizontal, vertical, or diagonal line of three or more pays once.
     private static readonly int[,] Directions={{1,0},{0,1},{1,1},{1,-1}};
     private static readonly int[,] Strips={
@@ -54,7 +54,8 @@ internal sealed class AcornSlotRun
         for(int y=0;y<Rows;y++)
             for(int x=0;x<Columns;x++)
                 for(int dir=0;dir<4;dir++)ScoreLine(x,y,Directions[dir,0],Directions[dir,1]);
-        Payout*=stake;
+        long gross=Payout*stake;
+        Payout=gross-CasinoRake.Fee(gross,gross%10==0?0:CasinoRake.DrawOffset(random));
         Progress+=Payout;
         BetweenRounds=Spins==0;
     }

@@ -22,6 +22,7 @@ internal sealed class HoldemHand
     internal static readonly string[] Ranks={"하이 카드","원 페어","투 페어","트리플","스트레이트","플러시","풀 하우스","포 카드","스트레이트 플러시"};
     internal const int CategoryDivisor=759375;
     internal readonly int[] Awards=new int[4];
+    internal int HouseFee { get; private set; }
     internal int Pot => Paid.Sum();
     internal int ToCall => Math.Min(Stack[Actor], high - StreetBet[Actor]);
     internal int MaxRaise => Stack[Actor]-ToCall;
@@ -146,14 +147,25 @@ internal sealed class HoldemHand
                 }
         }
         ResultDetail=Showdown?string.Join("   ·   ",Enumerable.Range(0,4).Where(i=>!Folded[i]).Select(i=>Names[i]+" "+Ranks[score[i]/CategoryDivisor])):"다른 플레이어가 모두 폴드했습니다.";
-        int previous=0;
+        int previous=0, contested=0;
+        int feeOffset=CasinoRake.DrawOffset(random);
         foreach(int level in Paid.Where(p=>p>0).Distinct().OrderBy(p=>p))
         {
             var contributors=Enumerable.Range(0,4).Where(i=>Paid[i]>=level).ToArray();
             int amount=(level-previous)*contributors.Length;
             previous=level;
+            if(contributors.Length==1)
+            {
+                awards[contributors[0]]+=amount;
+                continue;
+            }
+            // Use the same rounding offset across the whole hand so splitting the pot
+            // into side pots cannot change the total fee.
+            contested+=amount;
+            int cumulativeFee=(int)CasinoRake.Fee(contested,feeOffset);
+            amount-=cumulativeFee-HouseFee;
+            HouseFee=cumulativeFee;
             var eligible=contributors.Where(i=>!Folded[i]).ToArray();
-            // An unmatched contribution goes back to its owner.
             if(eligible.Length==0) eligible=contributors;
             int best=eligible.Max(i=>score[i]);
             var winners=eligible.Where(i=>score[i]==best).OrderBy(i=>(i-Dealer+3)%4).ToArray();

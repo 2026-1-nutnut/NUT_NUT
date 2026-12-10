@@ -47,7 +47,7 @@ public sealed partial class TownCardHall
         float bottom=uiHeight-84;
         Surface(16,bottom,228,68,Walnut);
         Label(32,bottom+4,200,32,$"남은 회전    {slot.Spins} / {AcornSlotRun.SpinsPerRound}",19,Cream,TextAnchor.MiddleLeft,true);
-        string result=spinning?"회전 중":slot.Payout>0?$"{slot.Lines.Count}줄 당첨   +{slotAward:N0} 도토리":"같은 기호 3개부터 당첨";
+        string result=spinning?"회전 중":slot.Lines.Count>0?$"{slot.Lines.Count}줄 당첨   +{slotAward:N0} 도토리":"같은 기호 3개부터 당첨";
         Label(32,bottom+36,204,24,result,15,Tan);
         if(spinning)return;
         float xBet=uiWidth-508;
@@ -70,8 +70,8 @@ public sealed partial class TownCardHall
 
     private void DrawPaytable()
     {
-        float x=(uiWidth-464)*.5f,y=(uiHeight-420)*.5f;
-        Surface(x,y,464,420,Cream);
+        float x=(uiWidth-464)*.5f,y=(uiHeight-444)*.5f;
+        Surface(x,y,464,444,Cream);
         Label(x+24,y+12,416,36,"슬롯 배당표",24,Ink,TextAnchor.MiddleLeft,true);
         Label(x+24,y+52,416,28,"가로·대각선으로 이어진 같은 기호",16,Ink);
         Label(x+24,y+88,148,24,"기호",15,Leather);
@@ -87,7 +87,8 @@ public sealed partial class TownCardHall
             }
         }
         Label(x+24,y+316,416,24,$"세로로 같은 기호 3개는 {AcornSlotRun.VerticalTriplePrize}배",16,Ink);
-        Label(x+24,y+344,416,24,"각 줄의 배당을 합산해 지급합니다. 이론 환수율 100%.",14,Leather);
-        if(ActionButton(x+296,y+376,144,"돌아가기",true))paytable=false;
+        Label(x+24,y+344,416,24,"합산 배당에서 수수료 10% 공제 · 이론 환수율 90%",14,Leather);
+        Label(x+24,y+368,416,24,"수수료의 소수점 이하는 그 비율만큼의 확률로 1개를 뗍니다.",14,Leather);
+        if(ActionButton(x+296,y+400,144,"돌아가기",true))paytable=false;
     }
 }
