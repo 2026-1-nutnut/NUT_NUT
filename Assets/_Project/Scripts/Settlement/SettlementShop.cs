@@ -70,6 +70,9 @@ public class SettlementShop : MonoBehaviour
             return 0;
         }
 
+        // The village shop pays a fixed number of acorns for each river species.
+        if (item is TownFishItem) return item.baseValue;
+
         if (item.category == ItemCategory.Gear)
         {
             return catalog != null && catalog.TryGetEntry(item, out ShopCatalogEntry entry)

@@ -53,6 +53,7 @@ internal sealed class TownCheckpoint
     public int version, day, acorns, extraRows, selectedSlot;
     public int treeAcornsHarvested;
     public Vector3[] fallenTreeAcorns;
+    public int fishingCasts;
     public CasinoPlayDay casino;
     public bool tutorialCompleted;
     public int tutorialNextLine;
@@ -76,6 +77,7 @@ internal sealed class TownCheckpoint
         var save = new TownCheckpoint { version = 3, day = game.CurrentDay, phase = game.CurrentPhase,
             treeAcornsHarvested = TownTreeHarvest.CountOn(game.CurrentDay),
             fallenTreeAcorns = TownTreeHarvest.DropsOn(game.CurrentDay),
+            fishingCasts = FishingDay.UsedOn(game.CurrentDay),
             casino = CasinoPlayDay.Capture(game.CurrentDay),
             tutorialCompleted = TownIntroCutscene.Completed, tutorialNextLine = TownIntroCutscene.NextLine,
             extraRows = store.Rows - NestStorageProvider.BaseRows,
@@ -99,7 +101,8 @@ internal sealed class TownCheckpoint
             (s.fallenTreeAcorns != null && (s.fallenTreeAcorns.Length > s.treeAcornsHarvested ||
                 s.fallenTreeAcorns.Any(p => !float.IsFinite(p.x) || !float.IsFinite(p.y) || !float.IsFinite(p.z)))) ||
             s.storage == null || s.upgrades == null || s.purchases == null || s.decorations == null ||
-            s.shortcuts?.Length != PlayerInventory.QuickSlotCount || s.acorns < 0 || s.extraRows < 0 || s.extraRows > 1000)
+            s.shortcuts?.Length != PlayerInventory.QuickSlotCount || s.acorns < 0 || s.extraRows < 0 || s.extraRows > 1000 ||
+            s.fishingCasts < 0 || s.fishingCasts > FishingDay.Limit)
             throw new InvalidDataException("지원하지 않거나 손상된 세이브입니다.");
         if (s.version == 1)
             s.tutorialCompleted = s.day > 1 || s.phase == DayPhase.EveningSort;
@@ -133,6 +136,7 @@ internal sealed class TownCheckpoint
             NestStorageProvider.Restore(store);
             NestStateProvider.Restore(nest);
             ShopState.Restore(day, purchases);
+            FishingDay.Restore(day, fishingCasts);
             CasinoPlayDay.Restore(day, casino);
             furniture();
             TownIntroCutscene.RestoreProgress(tutorialCompleted, tutorialNextLine);

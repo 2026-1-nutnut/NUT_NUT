@@ -262,6 +262,22 @@ public class GameManager : MonoBehaviour
         return true;
     }
 
+    // 디버그용 마을 시간 전환. 날짜 진행이나 약탈 씬 전환 없이 실제 단계만 변경한다.
+    internal bool TrySetDebugTownPhase(bool evening)
+    {
+        if (!Debug.isDebugBuild || Instance != this || !isActiveAndEnabled || !hasStarted ||
+            SceneManager.GetActiveScene().name != settlementSceneName ||
+            phase is not (DayPhase.MorningNest or DayPhase.EveningSort))
+            return false;
+
+        DayPhase next = evening ? DayPhase.EveningSort : DayPhase.MorningNest;
+        if (phase == next) return true;
+        phase = next;
+        Debug.Log($"[GameManager] Debug town time: Day {currentDay}, Phase {phase}", this);
+        OnPhaseChanged?.Invoke(phase);
+        return true;
+    }
+
     // 디버그용. 현재 단계에서 다음 단계로 가는 API를 그대로 부른다.
     [ContextMenu("Advance Phase")]
     public void AdvancePhase()

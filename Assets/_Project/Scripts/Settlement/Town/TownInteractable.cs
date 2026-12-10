@@ -26,6 +26,12 @@ public class TownInteractable : MonoBehaviour
 
     public string Label => label;
 
+    internal void Configure(string prompt, float radius, float height)
+    {
+        label = prompt;
+        interactRadius = radius;
+        verticalRange = height;
+    }
     internal void SetLabel(string value) => label = value;
     private Bounds? footprint;
     internal bool UsesFootprint => footprint.HasValue;

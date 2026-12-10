@@ -143,6 +143,11 @@ public sealed class InventoryWorldDropper : MonoBehaviour
 
     internal bool TryFindPrefab(ItemData item, out WorldItem prefab)
     {
+        if (item is TownFishItem fish && fish.pickup != null && fish.pickup.Item == item)
+        {
+            prefab = fish.pickup;
+            return true;
+        }
         if (item is RaidUtilityItemData utility && utility.pickup != null && utility.pickup.Item == item)
         {
             prefab = utility.pickup;
