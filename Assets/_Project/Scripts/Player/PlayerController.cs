@@ -193,6 +193,8 @@ public partial class PlayerController : MonoBehaviour
 
     private void Update()
     {
+        if (RaidTutorial.IsOpen) return;
+
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         if (SupportsRaidLocomotion && Keyboard.current?.f3Key.wasPressedThisFrame == true)
             ToggleRaidLocomotion();

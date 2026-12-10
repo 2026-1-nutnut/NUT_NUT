@@ -199,6 +199,8 @@ public class ThirdPersonCamera : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (RaidTutorial.IsOpen) return;
+
         if (target == null)
         {
             if (!reportedMissingTarget)
