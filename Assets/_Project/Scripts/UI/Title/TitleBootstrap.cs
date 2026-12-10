@@ -1,6 +1,5 @@
 using Action = System.Action;
 using System.Collections;
-using NutNut.Multiplayer;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
@@ -32,7 +31,7 @@ internal static class TitleBootstrap
         }
 
         loader.OnSceneLoaded += OnSceneLoaded;
-        if (showInitialTitle) ShowTitle(game, loader, showSplash: MultiplayerRoomServices.PendingRoom == null);
+        if (showInitialTitle) ShowTitle(game, loader, showSplash: true);
     }
 
     private static void OnSceneLoaded(string sceneName)
@@ -66,8 +65,6 @@ internal static class TitleBootstrap
             if (root == null || game == null || titleLoader == null) return;
             var menu = root.AddComponent<TitleMenu_TEMP>();
             menu.ConfigureSceneStart(game.BeginFromTitle, titleLoader);
-            if (MultiplayerRoomServices.PendingRoom != null || MultiplayerRoomServices.ReturnNotice != null)
-                menu.ShowMultiplayerRoom();
             if (showSplash && !TitleScreenFade.IsActive)
                 TitleScreenFade.Begin().Reveal();
         }

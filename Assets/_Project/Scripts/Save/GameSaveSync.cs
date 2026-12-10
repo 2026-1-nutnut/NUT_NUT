@@ -4,7 +4,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using NutNut.Multiplayer;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -22,7 +21,7 @@ internal sealed class GameSaveSync : MonoBehaviour
     private bool finishing, readyToQuit, resumeLoadedGame;
     private float nextLocal, nextCloud;
     private string loadingDestination;
-    internal bool Busy => busy || returning || resumeLoadedGame || finishing || MultiplayerRoomServices.ActiveRound.HasValue;
+    internal bool Busy => busy || returning || resumeLoadedGame || finishing;
     internal bool CanCancelSignIn => signIn != null && !changingSlot;
     internal bool Linked => drive != null;
     internal bool AccountSlot => profile != Guest;
@@ -133,7 +132,6 @@ internal sealed class GameSaveSync : MonoBehaviour
 
     private bool TrySaveTown(bool manual, bool enteringTown = false)
     {
-        if (MultiplayerRoomServices.ActiveRound.HasValue) return false;
         var game = GameManager.Instance;
         if (!startedFromTitle || returning || unreadable || game == null || Player == null || !Player.IsSessionInventory ||
             (!enteringTown && SceneManager.GetActiveScene().name != GameManager.DefaultSettlementSceneName) ||
@@ -206,7 +204,6 @@ internal sealed class GameSaveSync : MonoBehaviour
 
     private void Update()
     {
-        if (MultiplayerRoomServices.ActiveRound.HasValue) return;
         if (returning && AtTitle) returning = false;
         if (resumeLoadedGame) {
             if (!AtTitle || busy) return;
@@ -229,7 +226,6 @@ internal sealed class GameSaveSync : MonoBehaviour
 
     private bool FlushBeforeQuit()
     {
-        if (MultiplayerRoomServices.ActiveRound.HasValue) return true;
         SaveTown();
         if (readyToQuit || drive == null || unreadable || lastWritten == null ||
             Digest(lastWritten) == PlayerPrefs.GetString(BaselineKey)) return true;
@@ -322,7 +318,7 @@ internal sealed class GameSaveSync : MonoBehaviour
 
     internal void Disconnect()
     {
-        if (Busy || !AccountSlot) return;
+        if (busy || !AccountSlot) return;
         try {
             SaveTown();
             RememberInitial();
@@ -354,9 +350,7 @@ internal sealed class GameSaveSync : MonoBehaviour
 
     private async Task Synchronize(bool allowDownload)
     {
-        if (MultiplayerRoomServices.ActiveRound.HasValue) return;
         var file = await drive.Latest(lifetime.Token);
-        if (MultiplayerRoomServices.ActiveRound.HasValue) return;
         string local = Read(profile);
         string hash = local == null ? "" : Digest(local);
         string baseline = PlayerPrefs.GetString(BaselineKey);
