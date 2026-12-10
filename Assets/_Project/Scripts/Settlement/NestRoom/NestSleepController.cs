@@ -10,13 +10,14 @@ using UnityEngine.UI;
 // 팝업·암전은 SleepCanvas_TEMP의 UGUI 기본 요소다(이 스크립트가 취침 팝업 스크립트).
 // 암전 중에는 밤사이 이벤트(NightStorageTheft)를 굴리고, 일어나면 그 연출이 끝날 때까지 화면을 검게 둔다.
 // 기상: 문 쪽(wakeFaceTarget)을 보고 서서 천천히 밝아진 뒤, 대사가 있으면(평소 아침 / 도난당한 아침) 보여 주고 잠금을 푼다.
-// 아침(GameManager 단계 MorningNest)에는 같은 팝업에 '졸리지 않다' 대사만 띄우고 [자기] 없이 [닫기]만 둔다.
+// 아침에는 침대에서 다람쥐 독백만 표시한다.
 public class NestSleepController : MonoBehaviour
 {
     private enum State
     {
         Idle,
         Confirm,
+        Thought,
         Sleeping
     }
 
@@ -33,7 +34,6 @@ public class NestSleepController : MonoBehaviour
 
     [Header("아침(MorningNest) 대사")]
     [SerializeField] private string notSleepyMessage = "지금은 별로 졸리지 않은걸..";
-    [SerializeField] private string closeLabel = "닫기";
 
     [Header("암전")]
     [Tooltip("화면 전체 검은 이미지. raycastTarget은 꺼 둔다(투명할 때 입력을 막지 않음).")]
@@ -68,9 +68,7 @@ public class NestSleepController : MonoBehaviour
     private State state = State.Idle;
     private bool holdsLock;
     private Coroutine sleepRoutine;
-    private bool notSleepy;
-    private Text cancelLabelText;
-    private string cancelLabelDefault;
+    private int thoughtClosedFrame = -1;
     private TownDialogueBox wakeBox;
 
     // 암전이 끝까지 진행된 뒤(화면이 검을 때) 한 번 발생한다.
@@ -80,30 +78,33 @@ public class NestSleepController : MonoBehaviour
 
     public void OpenConfirm()
     {
-        if (state != State.Idle)
+        if (state != State.Idle || Time.frameCount == thoughtClosedFrame)
         {
             return;
         }
 
-        state = State.Confirm;
         AcquireLock();
-        notSleepy = IsMorning();
-        if (messageText != null)
+        if (IsMorning())
         {
-            messageText.text = notSleepy ? notSleepyMessage : message;
+            state = State.Thought;
+            sleepRoutine = StartCoroutine(BedThought());
+            return;
         }
 
-        if (sleepButton != null)
-        {
-            sleepButton.gameObject.SetActive(!notSleepy);
-        }
-
-        if (cancelLabelText != null)
-        {
-            cancelLabelText.text = notSleepy ? closeLabel : cancelLabelDefault;
-        }
-
+        state = State.Confirm;
+        if (messageText != null) messageText.text = message;
+        if (sleepButton != null) sleepButton.gameObject.SetActive(true);
         SetPopup(true);
+    }
+
+    private IEnumerator BedThought()
+    {
+        if (EnsureThoughtBox()) yield return wakeBox.Think(wakeSpeaker, notSleepyMessage);
+        if (wakeBox != null) wakeBox.HideAll();
+        thoughtClosedFrame = Time.frameCount;
+        state = State.Idle;
+        sleepRoutine = null;
+        ReleaseLock();
     }
 
     // GameManager가 없으면(이론상 없음) 예전처럼 잘 수 있게 둔다.
@@ -115,7 +116,14 @@ public class NestSleepController : MonoBehaviour
 
     public void Cancel()
     {
-        if (state != State.Confirm)
+        if (state == State.Thought)
+        {
+            if (sleepRoutine != null) StopCoroutine(sleepRoutine);
+            sleepRoutine = null;
+            wakeBox?.HideAll();
+            thoughtClosedFrame = Time.frameCount;
+        }
+        else if (state != State.Confirm)
         {
             return;
         }
@@ -127,7 +135,7 @@ public class NestSleepController : MonoBehaviour
 
     public void ConfirmSleep()
     {
-        if (state != State.Confirm || notSleepy)
+        if (state != State.Confirm)
         {
             return;
         }
@@ -154,8 +162,6 @@ public class NestSleepController : MonoBehaviour
         if (cancelButton != null)
         {
             cancelButton.onClick.AddListener(Cancel);
-            cancelLabelText = cancelButton.GetComponentInChildren<Text>(true);
-            cancelLabelDefault = cancelLabelText != null ? cancelLabelText.text : null;
         }
     }
 
@@ -194,7 +200,7 @@ public class NestSleepController : MonoBehaviour
 
     private void Update()
     {
-        if (state != State.Confirm || DebugPanel_TEMP.BlocksEscape)
+        if ((state != State.Confirm && state != State.Thought) || DebugPanel_TEMP.BlocksEscape)
         {
             return;
         }
@@ -274,24 +280,23 @@ public class NestSleepController : MonoBehaviour
         nestRoom.EnterNestAt(floor, rotation, wakeCameraInFront);
     }
 
+    private bool EnsureThoughtBox()
+    {
+        if (wakeBox != null) return true;
+        Canvas canvas = fadeImage != null ? fadeImage.GetComponentInParent<Canvas>() : null;
+        if (canvas == null && popupRoot != null) canvas = popupRoot.GetComponentInParent<Canvas>();
+        if (canvas == null) return false;
+        wakeBox = TownDialogueBox.Create(canvas.rootCanvas.transform);
+        wakeBox.SkipVisible = false;
+        return true;
+    }
+
     private IEnumerator SayWakeLines(bool robbed)
     {
         string[] lines = robbed ? theftWakeLines : wakeLines;
-        if (lines == null || lines.Length == 0 || fadeImage == null)
+        if (lines == null || lines.Length == 0 || !EnsureThoughtBox())
         {
             yield break;
-        }
-
-        if (wakeBox == null)
-        {
-            Canvas canvas = fadeImage.canvas != null ? fadeImage.canvas.rootCanvas : null;
-            if (canvas == null)
-            {
-                yield break;
-            }
-
-            wakeBox = TownDialogueBox.Create(canvas.transform);
-            wakeBox.SkipVisible = false;
         }
 
         string items = robbed ? NightStorageTheft.NameList(nightTheft.LastStolen) : string.Empty;
