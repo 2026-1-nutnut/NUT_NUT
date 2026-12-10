@@ -51,6 +51,7 @@ internal sealed class TownCheckpoint
     }
 
     public int version, day, acorns, extraRows, selectedSlot;
+    public int treeAcornsHarvested;
     public bool tutorialCompleted;
     public int tutorialNextLine;
     public DayPhase phase;
@@ -71,6 +72,7 @@ internal sealed class TownCheckpoint
         var catalog = Catalog;
         var store = NestStorageProvider.Current;
         var save = new TownCheckpoint { version = 2, day = game.CurrentDay, phase = game.CurrentPhase,
+            treeAcornsHarvested = TownTreeHarvest.CountOn(game.CurrentDay),
             tutorialCompleted = TownIntroCutscene.Completed, tutorialNextLine = TownIntroCutscene.NextLine,
             extraRows = store.Rows - NestStorageProvider.BaseRows,
             upgrades = Counters(NestStateProvider.Current.Levels),
@@ -88,6 +90,7 @@ internal sealed class TownCheckpoint
         var s = JsonUtility.FromJson<TownCheckpoint>(json);
         if (s == null || s.version is not (1 or 2) || s.tutorialNextLine < 0 || s.day < 1 || s.day == int.MaxValue ||
             s.phase is not (DayPhase.MorningNest or DayPhase.EveningSort) || s.items == null ||
+            s.treeAcornsHarvested < 0 || s.treeAcornsHarvested > TownTreeHarvest.DailyLimit ||
             s.storage == null || s.upgrades == null || s.purchases == null || s.decorations == null ||
             s.shortcuts?.Length != PlayerInventory.QuickSlotCount || s.acorns < 0 || s.extraRows < 0 || s.extraRows > 1000)
             throw new InvalidDataException("지원하지 않거나 손상된 세이브입니다.");
@@ -117,6 +120,7 @@ internal sealed class TownCheckpoint
         }
         var furniture = NestInteriorPlacement.PrepareDecorations(decorations, assets);
         return () => {
+            TownTreeHarvest.Restore(day, treeAcornsHarvested);
             restoreInventory();
             NestStorageProvider.Restore(store);
             NestStateProvider.Restore(nest);
