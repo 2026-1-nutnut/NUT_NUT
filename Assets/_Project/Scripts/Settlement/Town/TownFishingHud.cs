@@ -26,7 +26,8 @@ public sealed class TownFishingHud : MonoBehaviour
     {
         distance.fillAmount = progress;
         strain.fillAmount = tension;
-        strain.color = tension > .75f ? new Color32(248,105,75,255) : new Color32(238,184,88,255);
+        strain.color = tension > TownFishing.GoodTensionMax ? new Color32(248,105,75,255) :
+            tension < TownFishing.GoodTensionMin ? GamePanelStyle.Tan : new Color32(106,205,139,255);
     }
 
     private void Build()
@@ -48,6 +49,10 @@ public sealed class TownFishingHud : MonoBehaviour
         meters = barCard.gameObject;
         distance = Bar(barCard.transform,"감은 줄",11,new Color32(106,205,179,255));
         strain = Bar(barCard.transform,"장력",-11,GamePanelStyle.Tan);
+        var track = strain.rectTransform.parent;
+        float low = TownFishing.GoodTensionMin, high = TownFishing.GoodTensionMax;
+        Box(track,"적정 장력", new Vector2(((low+high)*.5f-.5f)*335f,-6f),
+            new Vector2((high-low)*335f,3f), new Color32(106,205,139,255));
     }
 
     private static Text Label(Transform parent,string text,Vector2 position,Vector2 size,int pixels)
