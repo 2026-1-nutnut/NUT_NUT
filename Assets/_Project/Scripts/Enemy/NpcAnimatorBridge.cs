@@ -106,7 +106,14 @@ public sealed class NpcAnimatorBridge : MonoBehaviour
         if (animator == null || animator.runtimeAnimatorController == null) return;
         string state = Resolve(key);
         if (state == current) return;
+        bool startInPose = current == null && brain != null && brain.IsInStartingRoutineActivity;
         current = state;
+        if (startInPose)
+        {
+            animator.Play(state, 0, 0f);
+            return;
+        }
+
         float blend = key == "Attack" ? Mathf.Min(crossFade, AttackCrossFade) : crossFade;
         animator.CrossFadeInFixedTime(state, blend, 0);
     }
