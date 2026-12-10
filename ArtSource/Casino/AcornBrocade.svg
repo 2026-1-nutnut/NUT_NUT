@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 240 240" width="512" height="512">
+  <title>Acorns and oak leaves on peacock-green damask</title>
+  <defs>
+    <linearGradient id="ink" x2="0.9" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#d8b473"/><stop offset=".55" stop-color="#b59860"/><stop offset="1" stop-color="#a38958"/>
+    </linearGradient>
+    <g id="leaf">
+      <path d="M0 1 C-1 -7 -10 -8 -10 -14 Q-10 -18 -6 -16 C-10 -21 -10 -26 -6 -24 Q-10 -32 -5 -30 Q-7 -38 -1 -40 Q3 -41 4 -47 Q12 -39 7 -32 Q13 -34 12 -27 Q11 -22 8 -19 Q16 -21 12 -13 Q9 -8 4 -6 Z" fill="#739486"/>
+      <path d="M1 -2 Q6 -21 3 -38 M3 -10 L-4 -16 M4 -17 Q9 -22 10 -26 M5 -24 L-2 -31" fill="none" stroke="#375f58" stroke-width="1.15" stroke-linecap="round"/>
+    </g>
+    <g id="sprig">
+      <path d="M2 65 C5 54 29 49 36 32 C40 22 38 12 30 11 C23 10 21 18 26 21 Q31 23 32 18 C35 25 28 28 23 23 C15 15 22 3 32 5 C49 7 50 24 42 38 C31 55 9 56 2 65Z" fill="#729686"/>
+      <path d="M5 60 C19 52 34 47 40 34" stroke="#b29a67" stroke-width="1.25" fill="none"/>
+      <use xlink:href="#leaf" transform="translate(40 34) rotate(65) scale(.50)"/>
+      <use xlink:href="#leaf" transform="translate(36 41) rotate(87) scale(.42)"/>
+      <path d="M14 -14 C17 -26 31 -34 36 -49 C41 -66 29 -72 22 -67 C15 -62 21 -55 26 -58 C26 -51 16 -51 14 -58 C11 -71 26 -77 35 -70 C51 -57 37 -36 28 -27 Q18 -19 14 -14Z" fill="#749584"/>
+      <use xlink:href="#leaf" transform="translate(31 -36) rotate(49) scale(.56)"/>
+      <path d="M1 -48 C10 -56 9 -72 18 -80 Q14 -66 17 -63 Q10 -61 7 -52 Z" fill="#bfa06a"/>
+    </g>
+    <g id="print">
+      <g fill="none" stroke="#5a8379" stroke-width="1.8">
+        <path d="M0 -110 C15 -81 62 -73 65 -42 C68 -20 49 -4 57 17 C64 39 74 42 91 53 C66 56 65 74 68 83 C44 70 15 82 0 108 C-15 82 -44 70 -68 83 C-65 74 -66 56 -91 53 C-74 42 -64 39 -57 17 C-49 -4 -68 -20 -65 -42 C-62 -73 -15 -81 0 -110Z"/>
+      </g>
+      <use xlink:href="#sprig"/><use xlink:href="#sprig" transform="scale(-1 1)"/>
+      <path d="M0 -80 Q-7 -85 0 -96 Q7 -85 0 -80 M0 75 L3.5 81 L0 87 L-3.5 81Z" fill="#be9d61"/>
+      <path d="M-1 -18 Q4 -26 11 -25" fill="none" stroke="#c9a86c" stroke-width="3" stroke-linecap="round"/>
+      <path d="M-16 -5 C-15 10 -10 16 -1 21 Q2 26 3 21 C15 15 18 4 16 -7 Q0 -14 -16 -5Z" fill="url(#ink)"/>
+      <path d="M-18 -5 C-20 -22 17 -27 19 -7 Q19 -3 16 -4 Q3 -10 -15 -3 Q-18 -2 -18 -5Z" fill="#c9ad79" stroke="#476d62" stroke-width="1.5"/>
+      <path d="M-14 -10 Q2 -17 15 -11 M-10 -14 L-6 -11 M-4 -17 L1 -13 M4 -17 L9 -14" fill="none" stroke="#806f50" stroke-width="1.35"/>
+      <path d="M-10 -1 Q-10 9 -5 12" fill="none" stroke="#e0c190" stroke-linecap="round" stroke-width="1.5"/>
+      <path d="M0 40 Q-4 31 0 28 Q4 31 0 40" fill="#bc9b69"/>
+    </g>
+  </defs>
+  <rect width="240" height="240" fill="#3e6c63"/>
+  <use xlink:href="#print" x="120" y="120"/>
+  <use xlink:href="#print"/><use xlink:href="#print" x="240"/><use xlink:href="#print" y="240"/><use xlink:href="#print" x="240" y="240"/>
+</svg>

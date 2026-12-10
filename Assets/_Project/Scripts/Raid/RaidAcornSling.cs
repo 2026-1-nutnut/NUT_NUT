@@ -123,7 +123,7 @@ internal sealed class RaidAcornSling : MonoBehaviour
         Time.timeScale > 0f &&
         (player.Machine?.Current is PlayerGroundedState or PlayerAirborneState) &&
         !SettingsController.IsOpen && !TitleMenu_TEMP.IsVisible && !TitleScreenFade.IsActive &&
-        !TownInputLock.IsLocked && !DebugPanel_TEMP.BlocksEscape &&
+        !RaidExtraction.ChoosingReturn && !TownInputLock.IsLocked && !DebugPanel_TEMP.BlocksEscape &&
         (inventoryToggle == null || !inventoryToggle.IsVisible) &&
         RaidUtilityItems.Current?.GetOccupiedBox(player) == null;
 

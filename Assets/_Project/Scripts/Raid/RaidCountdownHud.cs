@@ -4,7 +4,7 @@ using UnityEngine.UI;
 [DisallowMultipleComponent]
 public sealed class RaidCountdownHud : MonoBehaviour
 {
-    private const int DurationSeconds = 10 * 60;
+    private const int DurationSeconds = 5 * 60;
     private const int WarningSeconds = 30;
     private static readonly Color WarningColor = new Color(1f, 0.78f, 0.44f);
 
@@ -63,9 +63,11 @@ public sealed class RaidCountdownHud : MonoBehaviour
         double now = Time.timeAsDouble;
         if (!running)
         {
+            if (extraction == null) extraction = FindFirstObjectByType<RaidExtraction>();
+            if (extraction == null || (extraction.HasFrontDoor && !extraction.EnteredHouse)) return;
             running = true;
             warningPlayed = false;
-            deadline = now + DurationSeconds;
+            deadline = (extraction.HasFrontDoor ? extraction.EntryTime : now) + DurationSeconds;
             canvas.enabled = true;
         }
 
