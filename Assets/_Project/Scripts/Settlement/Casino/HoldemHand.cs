@@ -31,6 +31,7 @@ internal sealed class HoldemHand
         Enumerable.Range(0,4).Any(i => i != Actor && !Folded[i] && Stack[i] > 0);
 
     private readonly Random random;
+    private readonly int[] offTable=new int[4];
     private readonly int[] deck = Enumerable.Range(0,52).ToArray();
     private readonly bool[] pending = new bool[4];
     // A short all-in alone cannot reopen raising for someone who already acted.
@@ -41,9 +42,16 @@ internal sealed class HoldemHand
     {
         random = rng;
         Dealer = dealer;
-        Stack = new[] { buyIn, 120, 120, 120 };
+        Stack = new[] { Math.Min(buyIn,CasinoPlayDay.MaxBet), 120, 120, 120 };
         if(lastStacks!=null)
-            for(int seat=1;seat<4;seat++) Stack[seat]=lastStacks[seat]>0?lastStacks[seat]:120;
+        {
+            for(int seat=1;seat<4;seat++)
+            {
+                int funds=lastStacks[seat]>0?lastStacks[seat]:120;
+                Stack[seat]=Math.Min(funds,CasinoPlayDay.MaxBet);
+                offTable[seat]=funds-Stack[seat];
+            }
+        }
         Shuffle(deck, rng);
         for (int i=0;i<4;i++) Hole[i] = new[] { deck[i], deck[4+i] };
         drawn = 8;
@@ -171,7 +179,7 @@ internal sealed class HoldemHand
             var winners=eligible.Where(i=>score[i]==best).OrderBy(i=>(i-Dealer+3)%4).ToArray();
             for(int n=0;n<winners.Length;n++) awards[winners[n]]+=amount/winners.Length+(n<amount%winners.Length?1:0);
         }
-        for(int i=0;i<4;i++) Stack[i]+=awards[i];
+        for(int i=0;i<4;i++) Stack[i]=(int)Math.Min(int.MaxValue,(long)Stack[i]+awards[i]+offTable[i]);
         Result=string.Join("   ·   ",Enumerable.Range(0,4).Where(i=>awards[i]>0).Select(i=>Names[i]+" +"+awards[i]));
     }
 

@@ -8,9 +8,26 @@ public sealed partial class TownCardHall
     private bool editingStake, replaceDigits;
     private string wagerNotice="";
     private static int Balance=>InventoryProvider.Current?.Acorns??0;
+    private int boundDay;
+
+    private void SyncPlayDay()
+    {
+        int today=GameManager.Instance!=null?GameManager.Instance.CurrentDay:1;
+        var saved=CasinoPlayDay.Current;
+        if(playDay==saved && boundDay==today)return;
+        saved.BeginDay(today);
+        playDay=saved;
+        boundDay=today;
+        if(spinning)StopDrums();
+        slot=new AcornSlotRun(saved);
+        drums.Begin(slot.Stops,slot.Stops);
+        drums.Scroll(ForestReelDisplay.Duration);
+        drums.ShowLines(slot,0);
+        UpdateMeter();
+    }
 
     // Three opponents can each match the player's entire stack.
-    private static int PokerBuyIn(int balance)=>Math.Min(120,Math.Min(balance,(int.MaxValue-balance)/3));
+    private static int PokerBuyIn(int balance)=>Math.Min(CasinoPlayDay.MaxBet,Math.Min(balance,(int.MaxValue-balance)/3));
 
     // Inventory currency is an int with saturating addition. Keep payout math in long.
     private static int Credit(IInventory owner,long amount)
@@ -30,7 +47,7 @@ public sealed partial class TownCardHall
         if(editingStake)
         {
             Surface(x,y-56,264,36,Walnut);
-            Label(x+12,y-56,240,36,"금액 입력 후 Enter",15,Cream);
+            Label(x+12,y-56,240,36,$"1~{CasinoPlayDay.MaxBet}개 입력 후 Enter",15,Cream);
         }
     }
 
@@ -43,14 +60,15 @@ public sealed partial class TownCardHall
         {editingStake=false;return true;}
         if((k.ctrlKey.isPressed||k.leftCommandKey.isPressed) && k.aKey.wasPressedThisFrame)replaceDigits=true;
         if((k.ctrlKey.isPressed||k.leftCommandKey.isPressed) && k.vKey.wasPressedThisFrame &&
-            int.TryParse(GUIUtility.systemCopyBuffer,out int pasted) && pasted>=0){value=pasted;replaceDigits=true;}
+            long.TryParse(GUIUtility.systemCopyBuffer,out long pasted) && pasted>=0)
+        {value=(int)Math.Min(CasinoPlayDay.MaxBet,pasted);replaceDigits=true;}
         if(k.backspaceKey.wasPressedThisFrame || k.deleteKey.wasPressedThisFrame){value=replaceDigits?0:value/10;replaceDigits=false;}
         for(int n=0;n<=9;n++)
         {
             Key digit=n==0?Key.Digit0:(Key)((int)Key.Digit1+n-1);
             Key pad=(Key)((int)Key.Numpad0+n);
             if(k[digit].wasPressedThisFrame||k[pad].wasPressedThisFrame)
-            {value=(int)Math.Min(int.MaxValue,(replaceDigits?0L:value)*10+n);replaceDigits=false;}
+            {value=Math.Min(CasinoPlayDay.MaxBet,(replaceDigits?0:value)*10+n);replaceDigits=false;}
         }
         return true;
     }

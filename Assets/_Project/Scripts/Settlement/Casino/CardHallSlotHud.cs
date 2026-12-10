@@ -11,7 +11,7 @@ public sealed partial class TownCardHall
         if(paytable || slot.Failed)return;
         if(slot.BetweenRounds)
         {
-            if(kb.nKey.wasPressedThisFrame){slot.Advance();UpdateMeter();}
+            if(kb.nKey.wasPressedThisFrame)AdvanceSlotRound();
         }
         else if(kb.spaceKey.wasPressedThisFrame)PullLever();
     }
@@ -33,9 +33,12 @@ public sealed partial class TownCardHall
             Surface(x,y,416,144,Cream);
             Label(x+20,y+12,376,32,"기한 만료",22,Ink,TextAnchor.MiddleLeft,true);
             Label(x+20,y+50,376,28,$"누적 당첨 {slot.Progress:N0}    /    목표 {slot.Goal:N0}",16,Ink);
-            if(ActionButton(x+232,y+92,164,"새 게임 시작",true))
+            bool available=playDay.SlotRemaining>0;
+            if(ActionButton(x+232,y+92,164,available?"새 게임 시작":"오늘 슬롯 종료",true,available))
             {
                 slot=new AcornSlotRun();
+                playDay.RecordSlot(slot);
+                GameSaveSync.Current?.SaveTown();
                 drums.Begin(slot.Stops,slot.Stops);
                 drums.Scroll(ForestReelDisplay.Duration);
                 drums.ShowLines(slot,0);
@@ -47,10 +50,16 @@ public sealed partial class TownCardHall
 
         float bottom=uiHeight-84;
         Surface(16,bottom,228,68,Walnut);
-        Label(32,bottom+4,200,32,$"남은 회전    {slot.Spins} / {AcornSlotRun.SpinsPerRound}",19,Cream,TextAnchor.MiddleLeft,true);
+        Label(32,bottom+4,200,32,$"오늘 남은 회전    {playDay.SlotRemaining} / {AcornSlotRun.SpinsPerRound}",19,Cream,TextAnchor.MiddleLeft,true);
         string result=spinning?"회전 중":slot.Lines.Count>0?$"{slot.Lines.Count}줄 당첨   +{slotAward:N0} 도토리":"같은 기호 3개부터 당첨";
         Label(32,bottom+36,204,24,result,15,Tan);
         if(spinning)return;
+        if(playDay.SlotRemaining==0)
+        {
+            Surface(uiWidth-316,bottom,300,68,Cream);
+            Label(uiWidth-304,bottom+14,276,40,"오늘 라운드 종료 · 내일 다시 오세요",16,Ink,TextAnchor.MiddleCenter);
+            return;
+        }
         float xBet=uiWidth-508;
         Surface(xBet,bottom,492,68,Tan);
         StakeControl(xBet+12,bottom+16,ref slotStake);
@@ -65,8 +74,9 @@ public sealed partial class TownCardHall
         Surface(x,y,416,160,Cream);
         Label(x+24,y+12,368,40,"라운드 정산",24,Ink,TextAnchor.MiddleLeft,true);
         Label(x+24,y+58,368,28,$"누적 당첨 {slot.Progress:N0} / {slot.Goal:N0} 도토리",16,Ink);
-        if(ActionButton(x+220,y+102,172,slot.Round==3?"기한 결산":"다음 라운드",true))
-        {slot.Advance();wagerNotice="";UpdateMeter();}
+        string action=slot.Round==3?"기한 결산":playDay.SlotRemaining==0?"라운드 마치기":"다음 라운드";
+        if(ActionButton(x+220,y+102,172,action,true))
+            AdvanceSlotRound();
     }
 
     private void DrawPaytable()

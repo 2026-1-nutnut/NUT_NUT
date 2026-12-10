@@ -44,9 +44,10 @@ public sealed partial class TownCardHall
             Label(x,uiHeight-44,304,32,info,15,Cream,TextAnchor.MiddleCenter);
             return;
         }
-        Surface(16,16,196,60,Cream);
+        Surface(16,16,220,84,Cream);
         Label(32,20,168,30,"텍사스 홀덤",21,Ink,TextAnchor.MiddleLeft,true);
         Label(32,48,172,24,"블라인드 1 / 2 · 수수료 10%",14,Leather);
+        Label(32,71,196,22,$"오늘 남은 홀덤   {playDay.PokerRemaining} / {CasinoPlayDay.PokerLimit}판",15,Ink);
         Wallet(Balance);
         if(ActionButton(uiWidth-192,16,76,"도움말")){OpenTutorial();return;}
         if(ActionButton(uiWidth-108,16,92,"자리 뜨기")){CloseTable();return;}
@@ -62,9 +63,9 @@ public sealed partial class TownCardHall
         {
             if(hand?.Done==true)DrawShowdown();
             int balance=Balance;
-            bool canDeal=PokerBuyIn(balance)>0;
+            bool canDeal=PokerBuyIn(balance)>0 && playDay.PokerRemaining>0;
             string action=hand==null?"카드 받기":"다음 판";
-            if(!canDeal)action=balance==0?"도토리 부족":"지갑 한도 도달";
+            if(!canDeal)action=playDay.PokerRemaining==0?"오늘 홀덤 종료":balance==0?"도토리 부족":"지갑 한도 도달";
             if(ActionButton(uiWidth-188,uiHeight-60,172,action,true,canDeal,44))Deal();
         }
         else if(hand.Actor==0)DrawBetActions();

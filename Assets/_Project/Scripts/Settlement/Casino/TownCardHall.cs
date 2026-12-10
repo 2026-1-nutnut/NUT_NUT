@@ -23,6 +23,7 @@ public sealed partial class TownCardHall : MonoBehaviour
     private AudioSource music;
     private CardTablePieces pieces;
     private AcornSlotRun slot=new();
+    private CasinoPlayDay playDay;
     private ForestReelDisplay drums;
     private bool spinning, paytable;
     private float spinAt, landedAt;
@@ -146,6 +147,7 @@ public sealed partial class TownCardHall : MonoBehaviour
             return;
         }
         if(!inside)return;
+        SyncPlayDay();
         table=point==poker?Table.Poker:Table.Slots;
         editingStake=false;wagerNotice="";
         tableCamera=Camera.main;
@@ -182,6 +184,7 @@ public sealed partial class TownCardHall : MonoBehaviour
             while(!hand.Done)
                 if(hand.Actor==0)hand.Act(fold:true); else hand.PlayBot();
             Credit(pokerWallet,hand.Awards[0]);
+            GameSaveSync.Current?.SaveTown();
         }
         if(spinning)StopDrums();
         paytable=false;
@@ -249,6 +252,7 @@ public sealed partial class TownCardHall : MonoBehaviour
     private void Update()
     {
         if(table==Table.None)return;
+        SyncPlayDay();
         var mouse=Mouse.current;
         if(mouse!=null && mouse.leftButton.wasPressedThisFrame)
         {pressedScreen=mouse.position.ReadValue();pointerFrame=Time.frameCount;}
@@ -278,12 +282,21 @@ public sealed partial class TownCardHall : MonoBehaviour
 
     private void Deal()
     {
-        pokerWallet=InventoryProvider.Current;
-        int buyIn=PokerBuyIn(pokerWallet?.Acorns??0);
+        if(hand!=null && !hand.Done)return;
+        SyncPlayDay();
+        if(playDay.PokerRemaining==0){wagerNotice="오늘의 홀덤 3판을 모두 플레이했습니다.";return;}
+        var wallet=InventoryProvider.Current;
+        int buyIn=PokerBuyIn(wallet?.Acorns??0);
         if(buyIn<1)return;
-        button=(button+1)%4;
-        hand=new HoldemHand(buyIn,button,random,hand?.Stack??lastStacks);
-        pokerWallet.SpendAcorns(hand.Paid[0]);
+        int nextButton=(button+1)%4;
+        var nextHand=new HoldemHand(buyIn,nextButton,random,hand?.Stack??lastStacks);
+        if(!wallet.SpendAcorns(nextHand.Paid[0]))return;
+        pokerWallet=wallet;
+        hand=nextHand;
+        button=nextButton;
+        playDay.pokerHands++;
+        GameSaveSync.Current?.SaveTown();
+        wagerNotice="";
         raiseSize=hand.Done?0:hand.Unit;autoCheckFold=false;
         playerRank="";
         pieces?.Refresh(hand,true);Cue(dealSound,.85f);
@@ -301,6 +314,7 @@ public sealed partial class TownCardHall : MonoBehaviour
         if(hand.Done)
         {
             Credit(pokerWallet,hand.Awards[0]);
+            GameSaveSync.Current?.SaveTown();
             winnerSeat=Array.IndexOf(hand.Awards,hand.Awards.Max());
             pieces?.MoveChips(winnerSeat,true);Cue(winSound,.5f);
         }
@@ -317,14 +331,19 @@ public sealed partial class TownCardHall : MonoBehaviour
         wagerNotice="";
         lastPokerActionFrame=Time.frameCount;
         int pot=hand.Pot;hand.Act(fold,raise,raiseSize);AfterAction(0,pot);
+        if(cost>0 && !hand.Done)GameSaveSync.Current?.SaveTown();
     }
 
     private void PullLever()
     {
+        SyncPlayDay();
         if(spinning || slot.Spins==0 || slot.Failed)return;
+        if(playDay.SlotRemaining==0){wagerNotice="오늘의 슬롯머신 라운드를 마쳤습니다.";return;}
         var wallet=InventoryProvider.Current;
         int balance=wallet?.Acorns??0;
         int maximumStake=AcornSlotRun.MaximumStake(balance);
+        if(slotStake>CasinoPlayDay.MaxBet)
+        {wagerNotice=$"1회 최대 베팅은 {CasinoPlayDay.MaxBet} 도토리입니다.";return;}
         if(slotStake>maximumStake && slotStake<=balance)
         {wagerNotice=$"지갑 한도에 따른 최대 베팅은 {maximumStake:N0} 도토리입니다.";return;}
         if(slotStake<1 || wallet==null || !wallet.SpendAcorns(slotStake))
@@ -334,9 +353,21 @@ public sealed partial class TownCardHall : MonoBehaviour
         slotWalletAtSpin=wallet.Acorns;
         slot.Draw(random,slotStake);
         slotAward=Credit(wallet,slot.Payout);
+        playDay.slotSpins++;
+        playDay.RecordSlot(slot);
+        GameSaveSync.Current?.SaveTown();
         drums.Begin(old,slot.Stops);
         spinAt=Time.unscaledTime;spinning=true;stoppedReels=0;
         Cue(betSound,.7f);UpdateMeter();
+    }
+
+    private void AdvanceSlotRound()
+    {
+        slot.Advance();
+        playDay.RecordSlot(slot);
+        GameSaveSync.Current?.SaveTown();
+        wagerNotice="";
+        UpdateMeter();
     }
 
     private void StopDrums()
