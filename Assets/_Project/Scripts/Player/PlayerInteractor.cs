@@ -126,6 +126,8 @@ public sealed class PlayerInteractor : MonoBehaviour
 
     private void Update()
     {
+        if (RaidTutorial.IsOpen) return;
+
         CanShowPushPrompt = false;
         if (externalInput) return;
         CancelReleasedPickup();

@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // 첫날 튜토리얼: 비버에게 길 묻기 → 청설모 계약 대화 → 둥지 소개(업그레이드·집세) → 청설모 퇴장 → 목표 표시 → 둥지 안 아침.
-// 시작: TownIntroCutscene.Finished 직후(Skip해도 같음). 같은 실행 중 끝냈으면 다시 시작하지 않는다.
+// 시작: TownIntroCutscene.Finished 직후(Skip해도 같음). 같은 싱글 플레이 세션에서 한 번만 진행한다.
 // 진행 중(끝까지 유지):
 //   - 마을 조명은 약탈 후 귀환 때의 밤(TownLighting.Apply(EveningSort))으로 둔다. GameManager 단계는 바꾸지 않는다.
 //   - 둥지·표지판·상점 상호작용(프롬프트 포함)과 청설모의 RentTalk_TEMP를 끈다.
@@ -200,7 +200,7 @@ public class TownTutorialDay1 : MonoBehaviour
     private float markWorldScale = 0.01f;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetStaticState()
+    internal static void ResetSessionProgress()
     {
         completedThisRun = false;
         InProgress = false;

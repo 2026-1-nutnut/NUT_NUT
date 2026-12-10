@@ -40,6 +40,16 @@ internal static class TitleBootstrap
             ShowTitle(GameManager.Instance, loader, showSplash: false);
     }
 
+    private static bool StartSinglePlayer(GameManager game)
+    {
+        if (!game.BeginFromTitle()) return false;
+
+        if (game.CurrentPhase != DayPhase.NightRaid)
+            TownIntroCutscene.RequestReplay();
+
+        return true;
+    }
+
     private static void ShowTitle(GameManager game, SceneLoader titleLoader, bool showSplash)
     {
         if (game == null || titleLoader == null || GameObject.Find("NutNutTitle") != null) return;
@@ -64,7 +74,7 @@ internal static class TitleBootstrap
         {
             if (root == null || game == null || titleLoader == null) return;
             var menu = root.AddComponent<TitleMenu_TEMP>();
-            menu.ConfigureSceneStart(game.BeginFromTitle, titleLoader);
+            menu.ConfigureSceneStart(() => StartSinglePlayer(game), titleLoader);
             if (showSplash && !TitleScreenFade.IsActive)
                 TitleScreenFade.Begin().Reveal();
         }
