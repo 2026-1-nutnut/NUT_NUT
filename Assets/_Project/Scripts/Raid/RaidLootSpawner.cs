@@ -145,11 +145,19 @@ public sealed partial class RaidLootSpawner : MonoBehaviour
         var loot = new List<LootCandidate>();
         if (!PlanLoot(random, candidates, loot))
         {
+            if (RaidQuest_TEMP.HasPending && RaidQuest_TEMP.InRaid) RaidQuest_TEMP.SpawnFailed = true;
             string goal = useFixedItemCounts
                 ? "HouseRaid ammo and utility pickups"
                 : $"loot worth {minimumLootValue}–{maximumLootValue}";
             Debug.LogError($"Could not place {goal} with the configured items and reachable space (seed {seed}).", this);
             return;
+        }
+
+        if (RaidQuest_TEMP.HasPending && RaidQuest_TEMP.InRaid &&
+            !ReserveQuestLoot(random, candidates, loot))
+        {
+            RaidQuest_TEMP.SpawnFailed = true;
+            Debug.LogError("[RaidQuest] 퀘스트 필수 전리품을 배치하지 못했습니다. 퀘스트 진행이 보장되지 않습니다.", this);
         }
 
         var occupied = new List<Bounds>();
