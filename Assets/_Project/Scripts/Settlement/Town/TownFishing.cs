@@ -13,6 +13,7 @@ public sealed class TownFishing : MonoBehaviour
     private readonly Dictionary<Vector2Int, List<Vector3>> pools = new();
     private TownInteractable station;
     private TownFishingHud hud;
+    private TownFishingEffects effects;
     private Transform paw, modelTip;
     private GameObject rodPrefab, floatPrefab, rod, bobber, catchModel;
     private LineRenderer line;
@@ -31,7 +32,7 @@ public sealed class TownFishing : MonoBehaviour
     private TownFishItem[] species;
     private TownFishItem nightFish;
     private Material paintedSky;
-    internal const float NightFishChance = .30f;
+    internal const float NightFishChance = 1f; // Temporary: guaranteed encounter for testing.
     private TownFishItem fish;
     private int length;
     private bool locked;
@@ -74,6 +75,8 @@ public sealed class TownFishing : MonoBehaviour
         station.Configure("낚시하기", Reach, 3.2f);
         station.OnInteracted += Cast;
         hud = gameObject.AddComponent<TownFishingHud>();
+        effects = gameObject.AddComponent<TownFishingEffects>();
+        effects.Initialize();
         dayManager = GameManager.Instance;
         if (dayManager != null)
         {
@@ -155,7 +158,7 @@ public sealed class TownFishing : MonoBehaviour
         if (castDirection.sqrMagnitude < .01f) castDirection = player.transform.forward;
         shore = target;
         target = school.Reachable(shore, shore + castDirection * 2.8f);
-        var special = NightFishAvailable() && Random.value < NightFishChance ? nightFish : null;
+        var special = NightFishAvailable() && (NightFishChance >= 1f || Random.value < NightFishChance) ? nightFish : null;
         swimmer = school.Approach(target, special);
         castFrame = Time.frameCount;
         castTime = Time.time;
@@ -191,6 +194,7 @@ public sealed class TownFishing : MonoBehaviour
 
     private void Tick(float dt, bool pressed, bool held)
     {
+        effects.Advance(dt);
         remaining -= dt;
         string key = KeyboardBindings.Current.Label(KeyboardAction.Interact);
         switch (phase)
@@ -235,6 +239,7 @@ public sealed class TownFishing : MonoBehaviour
                 }
                 break;
             case Phase.Result:
+                hud.AdvanceResult(dt);
                 if (remaining <= 0) StopFishing();
                 break;
         }
@@ -264,6 +269,7 @@ public sealed class TownFishing : MonoBehaviour
                 string key = KeyboardBindings.Current.Label(KeyboardAction.Interact);
                 hud.Show(burstSide > 0 ? "오른쪽으로 달아나요" : "왼쪽으로 달아나요",
                     "장력이 높으면 " + key + "를 떼고, 낮으면 다시 감기", true);
+                effects.BeginRush(swimmer.Body.position + Vector3.up * TownRiverSchool.Depth);
             }
         }
         // During a run, the line tightens quickly but releasing the reel always lowers tension.
@@ -271,11 +277,12 @@ public sealed class TownFishing : MonoBehaviour
         tension = Mathf.Clamp01(tension + dt * (drag + (held ? .31f : -.56f)));
         bool inBand = tension >= GoodTensionMin && tension <= GoodTensionMax;
         slackTime = tension < .12f ? slackTime + dt : 0f;
+        float previousProgress = progress;
         if (pressed && fightTime <= bonusUntil && inBand) { progress += .075f; bonusUntil = -1f; }
         float gain = held && inBand ? .23f - strength * .055f : -.027f;
         if (rushing) gain = gain * .45f - (inBand ? 0f : .045f);
         progress = Mathf.Clamp01(progress + gain * dt);
-        hud.Meters(progress, tension);
+        hud.Meters(progress, tension, rushing, dt);
 
         burstOffset = Mathf.MoveTowards(burstOffset, rushing ? burstSide * 1.25f : 0f, dt * 1.6f);
         Vector3 center = Vector3.Lerp(target, shore, progress);
@@ -283,6 +290,7 @@ public sealed class TownFishing : MonoBehaviour
         Vector3 goal = school.Reachable(center, center + across * (burstOffset + .15f * Mathf.Sin(fightTime * 3f)));
         Vector3 from = swimmer.Body.position + Vector3.up * TownRiverSchool.Depth;
         swimmer.Swim(school.Reachable(from, goal), rushing ? 2.1f : 1.1f, dt);
+        effects.Fight(dt, swimmer.Body.position + Vector3.up * TownRiverSchool.Depth, rushing, progress > previousProgress);
     }
 
     private void LateUpdate()
@@ -310,11 +318,16 @@ public sealed class TownFishing : MonoBehaviour
 
     private void Finish(string message)
     {
+        bool landed = catchModel != null;
+        bool fought = phase == Phase.Reeling;
+        Vector3 surface = swimmer != null ? swimmer.Body.position + Vector3.up * TownRiverSchool.Depth : shore;
+        effects.Result(surface, landed);
         school.Release(false);
         swimmer = null;
         phase = Phase.Result;
         remaining = 2.5f;
-        hud.Show(message, "", false);
+        hud.Show(message, "", fought);
+        if (fought) hud.Result(landed);
     }
 
     private void StopFishing()
@@ -326,6 +339,7 @@ public sealed class TownFishing : MonoBehaviour
         if (rod != null) Destroy(rod);
         if (bobber != null) Destroy(bobber);
         catchModel = null;
+        effects?.Clear();
         if (hud != null) hud.Hide();
         if (locked) TownInputLock.Unlock();
         locked = false;

@@ -8,9 +8,12 @@ public sealed class TownFishingHud : MonoBehaviour
     private static readonly Color Danger = new Color32(208, 121, 91, 255);
     private static readonly Color Track = new Color32(44, 33, 29, 255);
     private GameObject canvas;
-    private Image panel, distance, tensionNeedle;
+    private Image panel, distance, tensionNeedle, tensionTrack, lineFlash;
     private Text title, hint, cancel;
     private RectTransform meters;
+    private float lastProgress, pulse, flashTime, resultTime;
+    private bool meterInitialized;
+    private Color flashColor;
 
     internal void Show(string message, string instruction, bool reeling)
     {
@@ -24,18 +27,67 @@ public sealed class TownFishingHud : MonoBehaviour
         cancel.text = result ? "" : TownFishing.CancelKey + "  취소";
         meters.gameObject.SetActive(reeling);
         panel.rectTransform.sizeDelta = new Vector2(424, reeling ? 136 : 76);
+        if (!reeling) meterInitialized = false;
     }
 
     internal void Hide()
     {
         if (canvas != null) canvas.SetActive(false);
+        meterInitialized = false;
+        resultTime = 0f;
     }
 
-    internal void Meters(float progress, float tension)
+    internal void Meters(float progress, float tension, bool rushing = false, float dt = 0f)
     {
+        pulse += dt;
+        float delta = meterInitialized ? progress - lastProgress : 0f;
+        meterInitialized = true;
+        lastProgress = progress;
         distance.rectTransform.sizeDelta = new Vector2(280f * progress, 8);
+        distance.color = delta > .0001f ? Color.Lerp(GamePanelStyle.Tan, Moss, .65f) : GamePanelStyle.Tan;
+        float wave = .5f + .5f * Mathf.Sin(pulse * 14f);
+        tensionTrack.color = rushing ? Color.Lerp(Track, Danger, .22f + .23f * wave) : Track;
         tensionNeedle.rectTransform.anchoredPosition = new Vector2(Mathf.Lerp(-138, 138, tension), 0);
-        tensionNeedle.color = tension > TownFishing.GoodTensionMax ? Danger : GamePanelStyle.Cream;
+        tensionNeedle.color = tension > TownFishing.GoodTensionMax ? Danger :
+            rushing ? Color.Lerp(GamePanelStyle.Cream, Danger, wave * .55f) : GamePanelStyle.Cream;
+        if (Mathf.Abs(delta) > .0001f)
+        {
+            flashTime = .22f;
+            flashColor = delta > 0f ? GamePanelStyle.Cream : Danger;
+            float left = delta > 0f ? Mathf.Max(0f, progress * 280f - 16f) : progress * 280f;
+            float width = delta > 0f ? Mathf.Min(16f, progress * 280f) : Mathf.Min(280f - left, Mathf.Max(8f, -delta * 280f));
+            lineFlash.rectTransform.anchoredPosition = new Vector2(left, 0);
+            lineFlash.rectTransform.sizeDelta = new Vector2(width, 8);
+        }
+        FadeFlash(dt);
+    }
+
+    private void FadeFlash(float dt)
+    {
+        flashTime = Mathf.Max(0f, flashTime - dt);
+        Color color = flashColor;
+        color.a *= Mathf.Clamp01(flashTime / .22f);
+        lineFlash.color = color;
+    }
+
+    internal void Result(bool success)
+    {
+        resultTime = .8f;
+        flashColor = success ? Moss : Danger;
+        tensionTrack.color = Track;
+        distance.color = flashColor;
+        lineFlash.rectTransform.anchoredPosition = Vector2.zero;
+        lineFlash.rectTransform.sizeDelta = new Vector2(280f, 8);
+        lineFlash.color = flashColor;
+    }
+
+    internal void AdvanceResult(float dt)
+    {
+        if (resultTime <= 0f) return;
+        resultTime = Mathf.Max(0f, resultTime - dt);
+        var color = flashColor;
+        color.a *= resultTime / .8f;
+        lineFlash.color = color;
     }
 
     private void Build()
@@ -75,9 +127,13 @@ public sealed class TownFishingHud : MonoBehaviour
         distance.rectTransform.anchorMin = distance.rectTransform.anchorMax = new Vector2(0,.5f);
         distance.rectTransform.pivot = new Vector2(0,.5f);
         distance.rectTransform.anchoredPosition = Vector2.zero;
+        lineFlash = Box(line.transform, "Reel feedback", Vector2.zero, new Vector2(0,8), Color.clear);
+        lineFlash.rectTransform.anchorMin = lineFlash.rectTransform.anchorMax = new Vector2(0,.5f);
+        lineFlash.rectTransform.pivot = new Vector2(0,.5f);
 
         Label(meters, "장력", new Vector2(-156,-12), new Vector2(80,20), 16, GamePanelStyle.Cream);
-        var track = Box(meters, "Tension track", new Vector2(48,-12), new Vector2(280,12), Track);
+        tensionTrack = Box(meters, "Tension track", new Vector2(48,-12), new Vector2(280,12), Track);
+        var track = tensionTrack;
         float low = TownFishing.GoodTensionMin, high = TownFishing.GoodTensionMax;
         Box(track.transform,"적정 장력", new Vector2(((low+high)*.5f-.5f)*280f,0),
             new Vector2((high-low)*280f,12), Moss);
@@ -88,7 +144,6 @@ public sealed class TownFishingHud : MonoBehaviour
     {
         var label = new GameObject(text, typeof(RectTransform), typeof(Text)).GetComponent<Text>();
         label.transform.SetParent(parent,false);
-        if (parent == parent.GetComponentInParent<Canvas>().transform) { }
         label.rectTransform.anchorMin = label.rectTransform.anchorMax = new Vector2(.5f, parent.pivot.y);
         label.rectTransform.sizeDelta = size;
         label.rectTransform.anchoredPosition = position;
