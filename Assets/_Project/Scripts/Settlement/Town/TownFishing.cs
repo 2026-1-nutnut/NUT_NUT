@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 [RequireComponent(typeof(TownRiverWater))]
 public sealed class TownFishing : MonoBehaviour
 {
-    internal const float GoodTensionMin = .32f, GoodTensionMax = .72f;
+    internal const float GoodTensionMin = .28f, GoodTensionMax = .78f;
     private const float Reach = 4.5f;
     private enum Phase { Shore, Waiting, Bite, Reeling, Result }
 
@@ -24,6 +24,7 @@ public sealed class TownFishing : MonoBehaviour
     private int displayedRemaining = -1;
     private Phase phase;
     private float remaining, tension, progress, fightTime, slackTime, strength, burstOffset;
+    private float goodTensionMin, goodTensionMax;
     private int burstSide, castFrame;
     private bool rushing;
     private float bonusUntil;
@@ -32,7 +33,7 @@ public sealed class TownFishing : MonoBehaviour
     private TownFishItem[] species;
     private TownFishItem nightFish;
     private Material paintedSky;
-    internal const float NightFishChance = 1f; // Temporary: guaranteed encounter for testing.
+    internal const float NightFishChance = .30f;
     private TownFishItem fish;
     private int length;
     private bool locked;
@@ -158,7 +159,7 @@ public sealed class TownFishing : MonoBehaviour
         if (castDirection.sqrMagnitude < .01f) castDirection = player.transform.forward;
         shore = target;
         target = school.Reachable(shore, shore + castDirection * 2.8f);
-        var special = NightFishAvailable() && (NightFishChance >= 1f || Random.value < NightFishChance) ? nightFish : null;
+        var special = NightFishAvailable() && Random.value < NightFishChance ? nightFish : null;
         swimmer = school.Approach(target, special);
         castFrame = Time.frameCount;
         castTime = Time.time;
@@ -176,13 +177,19 @@ public sealed class TownFishing : MonoBehaviour
         remaining = Random.Range(1.4f, 3.4f);
         fish = swimmer.Fish;
         length = swimmer.Length;
-        strength = Mathf.InverseLerp(10f, 50f, length);
+        // Make the five common species meaningfully different, reserving the
+        // hardest end of the scale for high-value rare fish.
+        strength = .60f * Mathf.InverseLerp(5f, 15f, fish.baseValue) +
+            .40f * Mathf.InverseLerp(15f, 50f, fish.baseValue);
+        goodTensionMin = Mathf.Lerp(GoodTensionMin, .42f, strength);
+        goodTensionMax = Mathf.Lerp(GoodTensionMax, .66f, strength);
         phase = Phase.Waiting;
         station.gameObject.SetActive(false);
         TownInputLock.Lock();
         locked = true;
         GameSaveSync.Current?.SaveTown();
         hud.Show("입질 기다리기", "찌가 잠길 때까지 기다리세요", false);
+        hud.SetTensionBand(goodTensionMin, goodTensionMax);
     }
 
     private bool NightFishAvailable()
@@ -204,7 +211,7 @@ public sealed class TownFishing : MonoBehaviour
                 if (pressed && castFrame != Time.frameCount) { Finish("너무 일찍 채서 물고기가 놀랐어요"); break; }
                 if (remaining > 0 || Vector3.Distance(swimmer.Body.position, target + Vector3.down * TownRiverSchool.Depth) > .085f) break;
                 phase = Phase.Bite;
-                remaining = Mathf.Lerp(1.05f, .72f, strength);
+                remaining = Mathf.Lerp(1.25f, .65f, strength);
                 hud.Show("입질", key + "를 눌러 챔질", false);
                 break;
             case Phase.Bite:
@@ -212,7 +219,7 @@ public sealed class TownFishing : MonoBehaviour
                 if (!pressed) break;
                 phase = Phase.Reeling;
                 progress = .16f;
-                tension = .32f;
+                tension = goodTensionMin;
                 fightTime = 0;
                 slackTime = burstOffset = 0;
                 StartRecovery(false);
@@ -221,7 +228,7 @@ public sealed class TownFishing : MonoBehaviour
             case Phase.Reeling:
                 TickFight(dt, pressed, held);
                 if (tension >= 1) Finish("장력이 너무 높아 줄이 끊어졌어요");
-                else if (progress <= 0 || slackTime > 1f) Finish("줄이 느슨해져 물고기가 달아났어요");
+                else if (progress <= 0 || slackTime > Mathf.Lerp(1.25f, .75f, strength)) Finish("줄이 느슨해져 물고기가 달아났어요");
                 else if (progress >= 1)
                 {
                     bool stored = InventoryProvider.Current?.TryAdd(fish) == true;
@@ -248,8 +255,8 @@ public sealed class TownFishing : MonoBehaviour
     private void StartRecovery(bool bonus)
     {
         rushing = false;
-        bonusUntil = bonus ? fightTime + .7f : -1f;
-        remaining = Random.Range(1.7f, 2.6f);
+        bonusUntil = bonus ? fightTime + Mathf.Lerp(.85f, .55f, strength) : -1f;
+        remaining = Random.Range(1.9f, 2.7f) * Mathf.Lerp(1.1f, .82f, strength);
         string key = KeyboardBindings.Current.Label(KeyboardAction.Interact);
         hud.Show(bonus ? "물고기가 지쳤어요" : "릴 감기",
             key + "로 감고 떼기 · 장력을 초록 구간에 유지", true);
@@ -265,7 +272,7 @@ public sealed class TownFishing : MonoBehaviour
             {
                 rushing = true;
                 burstSide = Random.value < .5f ? -1 : 1;
-                remaining = Random.Range(1.05f, 1.65f) + strength * .35f;
+                remaining = Random.Range(1f, 1.6f) + strength * .5f;
                 string key = KeyboardBindings.Current.Label(KeyboardAction.Interact);
                 hud.Show(burstSide > 0 ? "오른쪽으로 달아나요" : "왼쪽으로 달아나요",
                     "장력이 높으면 " + key + "를 떼고, 낮으면 다시 감기", true);
@@ -273,14 +280,18 @@ public sealed class TownFishing : MonoBehaviour
             }
         }
         // During a run, the line tightens quickly but releasing the reel always lowers tension.
-        float drag = rushing ? .22f + strength * .12f : 0f;
-        tension = Mathf.Clamp01(tension + dt * (drag + (held ? .31f : -.56f)));
-        bool inBand = tension >= GoodTensionMin && tension <= GoodTensionMax;
+        float drag = rushing ? Mathf.Lerp(.17f, .42f, strength) : 0f;
+        tension = Mathf.Clamp01(tension + dt * (drag + (held ? .31f : -.63f)));
+        bool inBand = tension >= goodTensionMin && tension <= goodTensionMax;
         slackTime = tension < .12f ? slackTime + dt : 0f;
         float previousProgress = progress;
-        if (pressed && fightTime <= bonusUntil && inBand) { progress += .075f; bonusUntil = -1f; }
-        float gain = held && inBand ? .23f - strength * .055f : -.027f;
-        if (rushing) gain = gain * .45f - (inBand ? 0f : .045f);
+        if (pressed && fightTime <= bonusUntil && inBand)
+        {
+            progress += Mathf.Lerp(.09f, .055f, strength);
+            bonusUntil = -1f;
+        }
+        float gain = held && inBand ? Mathf.Lerp(.29f, .17f, strength) : -Mathf.Lerp(.018f, .04f, strength);
+        if (rushing) gain = gain * Mathf.Lerp(.60f, .35f, strength) - (inBand ? 0f : Mathf.Lerp(.025f, .075f, strength));
         progress = Mathf.Clamp01(progress + gain * dt);
         hud.Meters(progress, tension, rushing, dt);
 

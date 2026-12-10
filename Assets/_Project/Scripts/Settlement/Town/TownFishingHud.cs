@@ -8,12 +8,13 @@ public sealed class TownFishingHud : MonoBehaviour
     private static readonly Color Danger = new Color32(208, 121, 91, 255);
     private static readonly Color Track = new Color32(44, 33, 29, 255);
     private GameObject canvas;
-    private Image panel, distance, tensionNeedle, tensionTrack, lineFlash, resultIcon;
+    private Image panel, distance, tensionNeedle, tensionTrack, safeBand, lineFlash, resultIcon;
     private TownFishingHudEffects accents;
     private Text title, hint, cancel;
     private RectTransform meters;
     private float lastProgress, pulse, flashTime, resultTime;
     private bool meterInitialized;
+    private float tensionMaximum = TownFishing.GoodTensionMax;
     private Color flashColor;
 
     internal void Show(string message, string instruction, bool reeling)
@@ -60,7 +61,7 @@ public sealed class TownFishingHud : MonoBehaviour
         float wave = .5f + .5f * Mathf.Sin(pulse * 14f);
         tensionTrack.color = rushing ? Color.Lerp(Track, Danger, .22f + .23f * wave) : Track;
         tensionNeedle.rectTransform.anchoredPosition = new Vector2(Mathf.Lerp(-138, 138, tension), 0);
-        tensionNeedle.color = tension > TownFishing.GoodTensionMax ? Danger :
+        tensionNeedle.color = tension > tensionMaximum ? Danger :
             rushing ? Color.Lerp(GamePanelStyle.Cream, Danger, wave * .55f) : GamePanelStyle.Cream;
         if (Mathf.Abs(delta) > .0001f)
         {
@@ -73,6 +74,13 @@ public sealed class TownFishingHud : MonoBehaviour
         }
         FadeFlash(dt);
         accents.Fight(dt, progress, tension, delta, rushing);
+    }
+
+    internal void SetTensionBand(float low, float high)
+    {
+        tensionMaximum = high;
+        safeBand.rectTransform.anchoredPosition = new Vector2(((low + high) * .5f - .5f) * 280f, 0f);
+        safeBand.rectTransform.sizeDelta = new Vector2((high - low) * 280f, 12f);
     }
 
     private void FadeFlash(float dt)
@@ -171,9 +179,8 @@ public sealed class TownFishingHud : MonoBehaviour
         Label(meters, "장력", new Vector2(-156,-12), new Vector2(80,20), 16, GamePanelStyle.Cream);
         tensionTrack = Box(meters, "Tension track", new Vector2(48,-12), new Vector2(280,12), Track);
         var track = tensionTrack;
-        float low = TownFishing.GoodTensionMin, high = TownFishing.GoodTensionMax;
-        Box(track.transform,"적정 장력", new Vector2(((low+high)*.5f-.5f)*280f,0),
-            new Vector2((high-low)*280f,12), Moss);
+        safeBand = Box(track.transform, "적정 장력", Vector2.zero, new Vector2(0,12), Moss);
+        SetTensionBand(TownFishing.GoodTensionMin, TownFishing.GoodTensionMax);
         tensionNeedle = Box(track.transform, "Tension needle", Vector2.zero, new Vector2(4,20), GamePanelStyle.Cream);
 
         resultIcon = Box(rect, "Caught fish", new Vector2(-160,-48), new Vector2(76,76), Color.white);
