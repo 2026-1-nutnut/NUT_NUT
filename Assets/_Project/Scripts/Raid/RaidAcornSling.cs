@@ -102,12 +102,17 @@ internal sealed class RaidAcornSling : MonoBehaviour
         if (aimedRound == null)
         {
             if (shotCamera.IsPlaying || !mouse.rightButton.wasPressedThisFrame) return;
-            if (RaidUtilityItems.IsFirework(selected.Item) &&
-                !RaidUtilityItems.Current.PrepareFireworkAim((RaidUtilityItemData)selected.Item)) return;
-            scope ??= RaidAcornScope.Create(transform);
+            if (RaidUtilityItems.IsFirework(selected.Item))
+            {
+                if (!RaidUtilityItems.Current.PrepareFireworkAim((RaidUtilityItemData)selected.Item)) return;
+            }
+            else
+            {
+                scope ??= RaidAcornScope.Create(transform);
+                if (cameraRig != null) cameraRig.SetAcornAim(true);
+            }
             aimedRound = selected.Item;
             aimSlot = inventory.SelectedQuickSlot;
-            if (cameraRig != null) cameraRig.SetAcornAim(true);
         }
         fireRequested = !shotCamera.IsPlaying && mouse.leftButton.wasPressedThisFrame;
     }
@@ -131,9 +136,9 @@ internal sealed class RaidAcornSling : MonoBehaviour
     {
         if (aimedRound == null) return;
         if (RaidUtilityItems.IsFirework(aimedRound)) RaidUtilityItems.Current?.HideFireworkTrajectory();
+        else if (cameraRig != null) cameraRig.SetAcornAim(false);
         aimedRound = null;
         fireRequested = false;
-        if (cameraRig != null) cameraRig.SetAcornAim(false);
     }
 
     private void LateUpdate()
@@ -159,8 +164,9 @@ internal sealed class RaidAcornSling : MonoBehaviour
         fireRequested = false;
         effects?.UpdateDizzyEffects(Time.deltaTime);
         shotCamera?.Draw(shotPosition);
-        scope?.Show(cameraRig != null ? cameraRig.AcornAimBlend : (aimedRound != null ? 1f : 0f),
-            shotCamera.IsPlaying);
+        if (RaidUtilityItems.IsFirework(aimedRound)) scope?.Show(0f);
+        else scope?.Show(cameraRig != null ? cameraRig.AcornAimBlend : (aimedRound != null ? 1f : 0f),
+                shotCamera.IsPlaying);
     }
 
     private void FireAcorn(InventoryPlacement selected)
