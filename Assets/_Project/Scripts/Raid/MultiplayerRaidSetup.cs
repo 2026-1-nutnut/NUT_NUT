@@ -48,10 +48,24 @@ public sealed class MultiplayerRaidSetup : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void RegisterGameRules()
     {
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded -= PrepareMansion;
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded += PrepareMansion;
         MultiplayerRoomServices.CreateBag = () => new MultiplayerLootBag();
         MultiplayerRoomServices.LocalInputBlocked = () => SettingsController.IsOpen;
         MultiplayerRoomServices.TryOpenDoor = TryOpenDoor;
         MultiplayerRoomServices.ReplayOpenDoor = ReplayOpenDoor;
+    }
+
+    private static void PrepareMansion(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
+    {
+        if (MultiplayerRoomServices.ActiveRound?.MapId != "mansion-raid" || scene.name != GameManager.MansionSceneName) return;
+        foreach (var root in scene.GetRootGameObjects())
+        {
+            var exit = root.GetComponentInChildren<RaidExtraction>(true);
+            if (exit == null) continue;
+            if (!exit.TryGetComponent<MultiplayerRaidSetup>(out _)) exit.gameObject.AddComponent<MultiplayerRaidSetup>();
+            return;
+        }
     }
 
     private static string TryOpenDoor(Vector3 feet)
