@@ -143,21 +143,26 @@ public sealed partial class RaidLootSpawner : MonoBehaviour
         var candidates = GetLootCandidates(available, GetLootOptions());
         var random = new System.Random(seed);
         var loot = new List<LootCandidate>();
-        if (!PlanLoot(random, candidates, loot))
-        {
-            if (RaidQuest_TEMP.HasPending && RaidQuest_TEMP.InRaid) RaidQuest_TEMP.SpawnFailed = true;
-            string goal = useFixedItemCounts
-                ? "HouseRaid ammo and utility pickups"
-                : $"loot worth {minimumLootValue}–{maximumLootValue}";
-            Debug.LogError($"Could not place {goal} with the configured items and reachable space (seed {seed}).", this);
-            return;
-        }
-
-        if (RaidQuest_TEMP.HasPending && RaidQuest_TEMP.InRaid &&
-            !ReserveQuestLoot(random, candidates, loot))
+        bool needsQuestLoot = RaidQuest_TEMP.HasPending && RaidQuest_TEMP.InRaid;
+        bool budgetedMansion = UsesMansionLootBudget;
+        bool plannedLoot = budgetedMansion
+            ? PlanBudgetedMansionLoot(random, candidates, loot, needsQuestLoot)
+            : PlanLoot(random, candidates, loot);
+        if (needsQuestLoot && (budgetedMansion
+                ? !plannedLoot
+                : !plannedLoot || !ReserveQuestLoot(random, candidates, loot)))
         {
             RaidQuest_TEMP.SpawnFailed = true;
             Debug.LogError("[RaidQuest] 퀘스트 필수 전리품을 배치하지 못했습니다. 퀘스트 진행이 보장되지 않습니다.", this);
+            if (budgetedMansion) plannedLoot = PlanBudgetedMansionLoot(random, candidates, loot, false);
+        }
+        if (!plannedLoot)
+        {
+            string goal = budgetedMansion ? $"mansion loot worth {mansionLootBudget}"
+                : useFixedItemCounts ? "HouseRaid ammo and utility pickups"
+                : $"loot worth {minimumLootValue}–{maximumLootValue}";
+            Debug.LogError($"Could not place {goal} with the configured items and reachable space (seed {seed}).", this);
+            return;
         }
 
         var occupied = new List<Bounds>();
@@ -285,7 +290,11 @@ public sealed partial class RaidLootSpawner : MonoBehaviour
         for (int index = 0; index < seeds; index++)
         {
             int seed = fixedSeed != 0 ? fixedSeed : index;
-            if (!PlanLoot(new System.Random(seed), candidates, placed)) continue;
+            var random = new System.Random(seed);
+            bool success = UsesMansionLootBudget
+                ? PlanBudgetedMansionLoot(random, candidates, placed, false)
+                : PlanLoot(random, candidates, placed);
+            if (!success) continue;
             layouts++;
             foreach (var item in placed)
             {

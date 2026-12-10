@@ -64,7 +64,9 @@ public sealed partial class RaidLootSpawner
 
             foreach (var model in options)
             {
-                if (mansionAssortment && !FitsMansionRoom(surface.room.RoomId, model.Item)) continue;
+                if (mansionAssortment && !(UsesMansionLootBudget
+                        ? FitsBudgetedMansionRoom(surface.room, model.Item)
+                        : FitsMansionRoom(surface.room.RoomId, model.Item))) continue;
                 if (!useFixedItemCounts && model.Value > Mathf.Max(1, Mathf.Max(minimumLootValue, maximumLootValue)))
                     continue;
                 for (int column = 0; column < columns; column++)
