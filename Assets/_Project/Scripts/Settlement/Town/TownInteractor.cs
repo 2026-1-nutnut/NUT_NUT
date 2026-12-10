@@ -63,11 +63,12 @@ public class TownInteractor : MonoBehaviour
             float verticalRange = candidate.VerticalRange;
             bool heightOk = verticalRange <= 0f || Mathf.Abs(feetY - candidate.transform.position.y) <= verticalRange;
 
-            Vector3 delta = candidate.transform.position - origin;
-            delta.y = 0f;
-            float sqr = delta.sqrMagnitude;
+            float sqr = candidate.HorizontalDistanceSquared(origin);
             float radius = candidate.Radius;
-            if (heightOk && sqr <= radius * radius && sqr < bestSqr)
+            if (!heightOk || sqr > radius * radius) continue;
+            // Point actions such as picking up an acorn take precedence within a trunk's reach.
+            if (best == null || (candidate.UsesFootprint == best.UsesFootprint
+                ? sqr < bestSqr : !candidate.UsesFootprint))
             {
                 best = candidate;
                 bestSqr = sqr;
