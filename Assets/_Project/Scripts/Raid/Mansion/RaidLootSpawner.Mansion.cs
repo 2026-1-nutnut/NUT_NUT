@@ -7,6 +7,128 @@ public sealed partial class RaidLootSpawner
     [SerializeField, Tooltip("Use the collector estate's room-specific assortment and guaranteed upstairs heirloom.")]
     private bool mansionAssortment;
 
+    [SerializeField, Min(0), Tooltip("Exact total base value for the playable mansion. Zero uses the original assortment.")]
+    private int mansionLootBudget;
+
+    internal bool UsesMansionLootBudget => mansionAssortment && mansionLootBudget > 0;
+
+    private static bool FitsBudgetedMansionRoom(RoomZone room, ItemData item)
+    {
+        if (item is RaidUtilityItemData)
+            return room.RoomId is "1F_Foyer" or "1F_Study" or "1F_CaretakerBedroom" or "2F_WorkshopStorage";
+
+        return item.id switch
+        {
+            "acorn" => room.RoomId is "1F_Foyer" or "1F_Pantry" or "1F_Dining" or "1F_Kitchen",
+            "chestnut" or "mixed_nuts" => room.RoomId is "1F_Pantry" or "1F_Dining" or "1F_Kitchen",
+            "cotton" or "cloth" => room.RoomId is "1F_CaretakerBedroom" or "1F_GuestRoom" or "2F_Dressing",
+            "nail" or "screw" or "metal_toolbox" =>
+                room.RoomId is "2F_WorkshopStorage" or "2F_PrivateStorage" or "2F_RestorationWorkshop",
+            "ceramic_teapot" or "vacuum_flask" => room.RoomId is "1F_Dining" or "1F_Kitchen" or "1F_Study",
+            "game_console" or "portable_radio" or "leather_notebook" =>
+                room.RoomId is "1F_Study" or "2F_Bedroom" or "2F_SonBedroom" or "2F_FamilyLounge",
+            "jukebox" or "turntable" or "mirror_ball" or "jack_in_the_box" =>
+                room.RoomId is "1F_MusicLounge" or "2F_Gallery" or "2F_Collection" or "2F_FamilyLounge",
+            "gold_watch" or "ring" =>
+                room.RoomId is "1F_Study" or "2F_Gallery" or "2F_Collection" or "2F_Dressing" or "2F_Bedroom",
+            _ => IsInteriorLoot(item) && room.RoomId is "2F_Gallery" or "2F_Collection" or "2F_RestorationWorkshop"
+        };
+    }
+
+    private bool PlanBudgetedMansionLoot(System.Random random, List<LootCandidate> candidates,
+        List<LootCandidate> placed, bool reserveQuestItems)
+    {
+        var optionsByItem = candidates.ToLookup(candidate => candidate.Model.Item.id);
+        var acorns = optionsByItem["acorn"].ToList();
+        var watches = optionsByItem["gold_watch"].ToList();
+        var utilities = optionsByItem.Where(group => group.First().Model.Item is RaidUtilityItemData)
+            .Select(group => group.ToList()).ToList();
+        var merchandise = optionsByItem.Where(group => group.Key != "acorn" &&
+            group.First().Model.Item is not RaidUtilityItemData && group.First().Model.Value > 0).ToList();
+        var feet = playerBody.bounds.center;
+        feet.y = playerBody.bounds.min.y;
+        bool includeStarryNight = random.Next(3) == 0;
+
+        for (int attempt = 0; attempt < PlacementRetries; attempt++)
+        {
+            placed.Clear();
+            if (reserveQuestItems && !ReserveQuestLoot(random, candidates, placed)) continue;
+
+            int ammo = placed.Count(item => RaidAcornSling.IsAcorn(item.Model.Item));
+            for (; ammo < 3; ammo++)
+                if (!TryPlaceCountedItem(random, acorns, placed, false, ammo == 0 ? feet : null)) break;
+            if (ammo < 3) continue;
+
+            if (!placed.Any(item => item.Model.Item.id == "gold_watch") &&
+                !TryPlaceCountedItem(random, watches, placed, true)) continue;
+            if (!placed.Any(item => item.Model.Item is RaidUtilityItemData))
+                TryPlaceRandomType(random, new List<List<LootCandidate>>(utilities), placed, true);
+
+            int remainingValue = mansionLootBudget - placed.Sum(item => item.Model.Value);
+            if (remainingValue < 0) continue;
+            var reservedCounts = placed.GroupBy(item => item.Model.Item.id)
+                .ToDictionary(group => group.Key, group => group.Count());
+            var copies = new List<(List<LootCandidate> Options, int Value)>();
+            foreach (var group in merchandise.OrderBy(_ => random.Next()))
+            {
+                var options = group.Where(candidate => !placed.Any(item => LootOverlaps(item, candidate))).ToList();
+                if (options.Count == 0) continue;
+                int value = options[0].Model.Value;
+                int limit = group.Key == "picture_frame_4"
+                    ? (includeStarryNight || attempt == PlacementRetries - 1 ? 1 : 0)
+                    : value switch
+                    {
+                        >= 150 => 5,
+                        >= 120 => 4,
+                        >= 90 => 3,
+                        _ when value % 5 != 0 => 3,
+                        _ => 1
+                    };
+                reservedCounts.TryGetValue(group.Key, out int reserved);
+                for (int i = reserved; i < limit; i++) copies.Add((options, value));
+            }
+
+            var selected = SelectMansionMerchandise(copies, remainingValue);
+            if (selected != null && selected.All(options => TryPlaceCountedItem(random, options, placed, true)))
+                return true;
+        }
+
+        placed.Clear();
+        return false;
+    }
+
+    private static List<List<LootCandidate>> SelectMansionMerchandise(
+        List<(List<LootCandidate> Options, int Value)> copies, int budget)
+    {
+        // Among the exact totals available, prefer the plan with the fewest pickups.
+        int unavailable = copies.Count + 1;
+        var minimumCount = new int[copies.Count + 1, budget + 1];
+        for (int value = 1; value <= budget; value++) minimumCount[0, value] = unavailable;
+        for (int i = 1; i <= copies.Count; i++)
+        {
+            int price = copies[i - 1].Value;
+            for (int value = 1; value <= budget; value++)
+            {
+                int withoutCopy = minimumCount[i - 1, value];
+                int withCopy = price <= value ? minimumCount[i - 1, value - price] + 1 : unavailable;
+                minimumCount[i, value] = Mathf.Min(withoutCopy, withCopy);
+            }
+        }
+        if (minimumCount[copies.Count, budget] == unavailable) return null;
+
+        var selected = new List<(List<LootCandidate> Options, int Value)>();
+        for (int i = copies.Count; i > 0 && budget > 0; i--)
+        {
+            if (minimumCount[i, budget] == minimumCount[i - 1, budget]) continue;
+            var copy = copies[i - 1];
+            selected.Add(copy);
+            budget -= copy.Value;
+        }
+        // Secure the larger display pieces before filling the remaining spots.
+        return selected.OrderByDescending(copy => copy.Options[0].Model.Bounds.size.sqrMagnitude)
+            .Select(copy => copy.Options).ToList();
+    }
+
     private const int MansionValuablePrice = 90;
 
     private static bool FitsMansionRoom(string room, ItemData item)
