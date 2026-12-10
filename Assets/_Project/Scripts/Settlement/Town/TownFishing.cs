@@ -13,7 +13,7 @@ public sealed class TownFishing : MonoBehaviour
     private TownInteractable station;
     private TownFishingHud hud;
     private Transform paw, modelTip;
-    private GameObject rodPrefab, floatPrefab, fishPrefab, rod, bobber, catchModel;
+    private GameObject rodPrefab, floatPrefab, rod, bobber, catchModel;
     private LineRenderer line;
     private Vector3 target, shore, castDirection;
     private float castTime;
@@ -21,7 +21,8 @@ public sealed class TownFishing : MonoBehaviour
     private bool shoreChecked;
     private Phase phase;
     private float remaining, tension, progress, fightTime, rhythm;
-    private string fish;
+    private TownFishItem[] species;
+    private TownFishItem fish;
     private int length;
     private bool locked;
     internal static Key CancelKey => KeyboardBindings.Control(KeyboardAction.Interact)?.keyCode == Key.Backspace
@@ -46,8 +47,8 @@ public sealed class TownFishing : MonoBehaviour
             if (bone.name == "R_Mid1") { paw = bone; break; }
         rodPrefab = Resources.Load<GameObject>("HazelRod");
         floatPrefab = Resources.Load<GameObject>("RiverFloat");
-        fishPrefab = Resources.Load<GameObject>("TownRiverFish");
-        if (paw == null || rodPrefab == null || floatPrefab == null || fishPrefab == null || pools.Count == 0)
+        species = Resources.LoadAll<TownFishItem>("TownFish");
+        if (paw == null || rodPrefab == null || floatPrefab == null || species.Length == 0 || pools.Count == 0)
         {
             Debug.LogError("마을 낚시의 강물, 앞발 또는 장비 에셋을 확인하세요.", this);
             return;
@@ -131,8 +132,8 @@ public sealed class TownFishing : MonoBehaviour
         line.positionCount = 3;
         line.useWorldSpace = true;
         remaining = Random.Range(1.4f, 3.4f);
-        length = Random.Range(12, 39);
-        fish = length < 19 ? "피라미" : length < 30 ? "붕어" : "잉어";
+        fish = species[Random.Range(0, species.Length)];
+        length = Random.Range(fish.lengthRangeCm.x, fish.lengthRangeCm.y + 1);
         rhythm = Random.value * Mathf.PI * 2;
         phase = Phase.Waiting;
         station.gameObject.SetActive(false);
@@ -173,11 +174,13 @@ public sealed class TownFishing : MonoBehaviour
                 else if (progress <= 0) Finish("물고기가 줄을 풀고 달아났어요");
                 else if (progress >= 1)
                 {
-                    catchModel = Instantiate(fishPrefab, bobber.transform);
-                    catchModel.transform.localScale = Vector3.one * (length / 29f);
+                    catchModel = Instantiate(fish.model, bobber.transform);
+                    catchModel.transform.localScale = Vector3.one * (length / 30f);
                     catchModel.transform.localPosition = Vector3.down * .12f;
                     catchModel.transform.localRotation = Quaternion.Euler(-70f, 0f, 0f);
-                    Finish(fish + "  " + length + " cm  낚았어요!");
+                    bool stored = InventoryProvider.Current?.TryAdd(fish) == true;
+                    Finish(stored ? $"{fish.displayName} {length} cm · 가방에 담았어요!"
+                        : $"{fish.displayName} 방생 · 가방에 자리가 없어요");
                 }
                 break;
             case Phase.Result:
