@@ -55,7 +55,7 @@ public sealed partial class TownCardHall
 
     private void Wallet(int acorns)
     {
-        float x=uiWidth-376;
+        float x=uiWidth-(table==Table.Slots?460:376);
         Surface(x,16,176,36,Walnut);
         if (acornIcon) GUI.DrawTexture(new Rect(x+12,22,24,24),acornIcon,ScaleMode.ScaleToFit);
         Label(x+44,16,120,36,acorns.ToString("N0"),18,Cream,TextAnchor.MiddleRight,true);

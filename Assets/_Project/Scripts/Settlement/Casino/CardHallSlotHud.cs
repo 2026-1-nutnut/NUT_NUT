@@ -23,6 +23,7 @@ public sealed partial class TownCardHall
         Label(32,52,216,22,$"기한 {slot.Deadline}    ·    {slot.Round} / 3 라운드",15,Leather);
         Label(32,74,216,24,$"누적 당첨    {slot.Progress:N0} / {slot.Goal:N0}",15,Ink);
         Wallet(spinning?slotWalletAtSpin:Balance);
+        if(ActionButton(uiWidth-276,16,76,"도움말")){OpenTutorial();return;}
         if(ActionButton(uiWidth-192,16,76,"배당표",paytable))paytable=!paytable;
         if(ActionButton(uiWidth-108,16,92,"자리 뜨기")){CloseTable();return;}
         if(paytable){DrawPaytable();return;}

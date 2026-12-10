@@ -165,8 +165,9 @@ public sealed partial class TownCardHall : MonoBehaviour
                 .Where(r=>r && !r.forceRenderingOff).ToArray();
             foreach(var renderer in hiddenAtSlot)renderer.forceRenderingOff=true;
         }
-        pokerHelp=false;pointerFrame=-1;
+        pointerFrame=-1;
         peek=false;seatTime=Time.unscaledTime;
+        if(!PlayerPrefs.HasKey(TutorialSeenKey))OpenTutorial();
         TownInputLock.Lock();
         Cursor.lockState=CursorLockMode.None; Cursor.visible=true;
     }
@@ -174,6 +175,7 @@ public sealed partial class TownCardHall : MonoBehaviour
     private void CloseTable()
     {
         if(table==Table.None)return;
+        lessonIndex=-1;
         if(hand!=null && !hand.Done)
         {
             // Finish the hand under normal table rules, including side pots for an all-in player.
@@ -214,7 +216,7 @@ public sealed partial class TownCardHall : MonoBehaviour
             }
             pieces?.Tick(hand!=null && hand.Showdown);
         }
-        peek=cards && !pokerHelp && hand!=null && (!hand.Folded[0] || hand.Board.Count>0) && pieces!=null &&
+        peek=cards && !TutorialOpen && hand!=null && (!hand.Folded[0] || hand.Board.Count>0) && pieces!=null &&
              Mouse.current?.rightButton.isPressed==true;
         Vector3 center, offset;
         if(peek)
@@ -250,6 +252,8 @@ public sealed partial class TownCardHall : MonoBehaviour
         var mouse=Mouse.current;
         if(mouse!=null && mouse.leftButton.wasPressedThisFrame)
         {pressedScreen=mouse.position.ReadValue();pointerFrame=Time.frameCount;}
+        if(TutorialOpen){HandleTutorialKeys();return;}
+        if(tutorialDismissedFrame==Time.frameCount)return;
         if(table==Table.Slots && ReadStake(ref slotStake))return;
         if(Keyboard.current?.escapeKey.wasPressedThisFrame==true){CloseTable();return;}
         if(table==Table.Poker && hand!=null && !hand.Done && hand.Actor!=0 && Time.unscaledTime>=nextAction)
@@ -360,6 +364,8 @@ public sealed partial class TownCardHall : MonoBehaviour
         GUI.matrix=Matrix4x4.Scale(new Vector3(uiScale,uiScale,1));
         try
         {
+            if(TutorialOpen){DrawTutorial();return;}
+            if(tutorialDismissedFrame==Time.frameCount)return;
             if(table==Table.Poker)DrawPoker();
             else DrawSlots();
             if(wagerNotice!="")
