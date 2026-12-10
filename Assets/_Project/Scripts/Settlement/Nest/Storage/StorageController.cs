@@ -13,6 +13,8 @@ public class StorageController : MonoBehaviour
     [SerializeField] private MonoBehaviour view;
     [Tooltip("창고 상호작용 지점(InteractPoint_Storage). E 상호작용으로 연다.")]
     [SerializeField] private TownInteractable storagePoint;
+    [Tooltip("밤사이 창고 도난. 도난 뒤 처음 열 때는 발견 대사가 끝난 뒤 창고 화면을 연다. 비워 두면 바로 연다.")]
+    [SerializeField] private NightStorageTheft nightTheft;
 
     [Header("가방 표시")]
     [Tooltip("가방 열 수. 총명의 가방 가로(BagData.ColumnCount, 현재 8)에 맞춘다. 가방 가로가 바뀌면 이 값만 바꾼다.")]
@@ -27,6 +29,13 @@ public class StorageController : MonoBehaviour
     [Tooltip("드래그로 놓은 창고 칸에 놓을 수 없을 때(다른 물건과 겹침, 범위 밖).")]
     [SerializeField] private string cannotPlaceMessage = "거기엔 놓을 수 없어.";
     [SerializeField, Min(0.1f)] private float statusSeconds = 2f;
+
+    [Header("소리")]
+    [Tooltip("창고를 열 때 소리(sfx_creak).")]
+    [SerializeField] private AudioClip openSound;
+    [Tooltip("창고를 닫을 때 소리(sfx_creakclose).")]
+    [SerializeField] private AudioClip closeSound;
+    [SerializeField, Range(0f, 1f)] private float soundVolume = 1f;
 
     [Header("TEMP 디버그")]
     [Tooltip("TEMP: V 키로 창고 화면을 열고 닫는다. 다른 화면이 입력을 잠그고 있으면 열지 않는다.")]
@@ -46,10 +55,15 @@ public class StorageController : MonoBehaviour
     private NestState subscribedState;
     private bool isOpen;
     private bool holdsLock;
+    private AudioSource soundSource;
+    private bool discovering;
 
     public bool IsOpen => isOpen;
 
-    public void Open()
+    public void Open() => Open(true);
+
+    // playSound가 false면 여는 소리를 내지 않는다(상호작용 순간에 이미 냈을 때).
+    private void Open(bool playSound)
     {
         if (isOpen || !EnsureReady())
         {
@@ -67,6 +81,10 @@ public class StorageController : MonoBehaviour
         storageView.ShowStatus(string.Empty, 0f);
         storageView.SetOpen(true);
         RefreshAll();
+        if (playSound)
+        {
+            PlaySound(openSound);
+        }
     }
 
     public void Close()
@@ -84,6 +102,32 @@ public class StorageController : MonoBehaviour
         }
 
         ReleaseLock();
+        PlaySound(closeSound);
+    }
+
+    private void PlaySound(AudioClip clip)
+    {
+        // 꺼지는 중(OnDisable의 Close)에는 재생하지 않는다.
+        if (clip == null || !isActiveAndEnabled)
+        {
+            return;
+        }
+
+        if (soundSource == null)
+        {
+            soundSource = gameObject.AddComponent<AudioSource>();
+            soundSource.playOnAwake = false;
+            soundSource.spatialBlend = 0f;
+            var group = RaidAudio.SfxGroup;
+            if (group != null)
+            {
+                // 설정의 효과음 볼륨을 따른다(마스터 볼륨은 믹서가 적용).
+                soundSource.outputAudioMixerGroup = group;
+                soundSource.ignoreListenerVolume = true;
+            }
+        }
+
+        soundSource.PlayOneShot(clip, soundVolume);
     }
 
     private void Awake()
@@ -193,7 +237,28 @@ public class StorageController : MonoBehaviour
         TownInputLock.Unlock();
     }
 
-    private void HandleInteracted(TownInteractable _) => Open();
+    private void HandleInteracted(TownInteractable _)
+    {
+        if (isOpen || discovering)
+        {
+            return;
+        }
+
+        if (nightTheft != null && nightTheft.HasPendingDiscovery && !TownInputLock.IsLocked)
+        {
+            // 여는 소리는 누른 순간에 낸다(발견 대사가 끝난 뒤 화면만 연다).
+            PlaySound(openSound);
+            discovering = true;
+            StartCoroutine(nightTheft.PlayDiscovery(() =>
+            {
+                discovering = false;
+                Open(false);
+            }));
+            return;
+        }
+
+        Open();
+    }
 
     // 창고 확장 레벨의 효과(누적 추가 행 수)를 창고에 반영한다.
     private void ApplyRows()
