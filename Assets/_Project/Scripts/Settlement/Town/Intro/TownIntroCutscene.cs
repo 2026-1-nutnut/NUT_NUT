@@ -5,7 +5,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 // 게임 시작 인트로 컷신: 검은 화면 → 그림 1장 페이드 인 → 다람쥐 혼잣말(타이핑) → 페이드 아웃 → 마을.
-// - 1일차 아침에는 현재 세이브에서 아직 읽지 않은 대사부터 재생한다. 완료하거나 건너뛰면 다시 뜨지 않는다.
+// - 타이틀에서 싱글 플레이를 누르면 처음부터 재생한다. 일반 저장 복원은 1일차 아침에 미완료 대사부터 이어진다.
 // - 이 씬을 에디터에서 바로 Play할 때는 playWhenOpenedDirectly가 켜져 있으면 재생한다.
 // - 재생 중에는 TownInputLock을 잡아 이동·상호작용·카메라를 막고, 끝나거나 꺼질 때 반드시 푼다.
 // - 대화창은 공용 TownDialogueBox를 쓴다(클릭 / Space / 상호작용 키로 진행, Skip 버튼·Esc).
@@ -54,6 +54,10 @@ public class TownIntroCutscene : MonoBehaviour
         Completed = completed;
         NextLine = nextLine;
     }
+    private static bool replayRequested;
+
+    internal static void RequestReplay() => replayRequested = true;
+
     // Play를 시작한 첫 씬. 이 씬이 그 씬이면 '직접 재생'으로 본다(TownDayFlow와 같은 방식).
     private static int startSceneHandle = -1;
 
@@ -70,6 +74,7 @@ public class TownIntroCutscene : MonoBehaviour
     private static void ResetStaticState()
     {
         RestoreProgress(false, 0);
+        replayRequested = false;
         startSceneHandle = -1;
     }
 
@@ -83,7 +88,15 @@ public class TownIntroCutscene : MonoBehaviour
 
     private void Start()
     {
-        if (!ShouldPlay())
+        bool replay = replayRequested;
+        replayRequested = false;
+        if (replay)
+        {
+            RestoreProgress(false, 0);
+            TownTutorialDay1.ResetSessionProgress();
+        }
+
+        if (!ShouldPlay(replay))
         {
             return;
         }
@@ -97,7 +110,7 @@ public class TownIntroCutscene : MonoBehaviour
         StartCoroutine(PlayRoutine());
     }
 
-    private bool ShouldPlay()
+    private bool ShouldPlay(bool replay)
     {
         if (Completed || dialogue == null || dialogue.Lines.Count == 0)
         {
@@ -116,7 +129,7 @@ public class TownIntroCutscene : MonoBehaviour
             return IsDirectPlay;
         }
 
-        return manager.CurrentDay == 1 && manager.CurrentPhase == DayPhase.MorningNest;
+        return replay || (manager.CurrentDay == 1 && manager.CurrentPhase == DayPhase.MorningNest);
     }
 
     private void OnDisable()
