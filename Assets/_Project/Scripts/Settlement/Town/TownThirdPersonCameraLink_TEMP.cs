@@ -10,6 +10,8 @@ public class TownThirdPersonCameraLink_TEMP : MonoBehaviour
 {
     private static readonly FieldInfo InitializedField =
         typeof(ThirdPersonCamera).GetField("initialized", BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly MethodInfo SetCharacterHiddenMethod =
+        typeof(ThirdPersonCamera).GetMethod("SetCharacterHidden", BindingFlags.Instance | BindingFlags.NonPublic);
     private static readonly FieldInfo YawField =
         typeof(ThirdPersonCamera).GetField("yaw", BindingFlags.Instance | BindingFlags.NonPublic);
     private static readonly FieldInfo TargetField =
@@ -72,6 +74,10 @@ public class TownThirdPersonCameraLink_TEMP : MonoBehaviour
         {
             thirdPerson = GetComponent<ThirdPersonCamera>();
         }
+
+        // 다시 초기화하기 전에 '가까워서 숨김'을 먼저 푼다. 숨긴 채(그림자만)로 초기화하면 ThirdPersonCamera가
+        // 그 상태를 원래 그림자 설정으로 기억해, 둥지에서 나온 뒤에도 다람쥐가 계속 안 보인다.
+        SetCharacterHiddenMethod?.Invoke(thirdPerson, new object[] { false });
 
         wasInitialized = false;
         framingEntry = true;
