@@ -6,7 +6,6 @@ using UnityEngine.InputSystem;
 public sealed partial class TownCardHall : MonoBehaviour
 {
     [SerializeField] private TownInteractable door, exit, poker;
-    [UnityEngine.Serialization.FormerlySerializedAs("roulette")]
     [SerializeField] private TownInteractable slotPoint;
     [SerializeField] private Renderer wallLettering, idlePrint;
     [SerializeField] private Transform foyer, street, cardTable, reelFace;
@@ -25,7 +24,8 @@ public sealed partial class TownCardHall : MonoBehaviour
     private ForestReelDisplay drums;
     private bool spinning, paytable;
     private float spinAt, landedAt;
-    private int stoppedReels, displayedCoins;
+    private int stoppedReels,slotWalletAtSpin,slotAward;
+    private IInventory pokerWallet;
     private readonly Quaternion[] seatPose=new Quaternion[3];
     private readonly float[] gestureTime={-5,-5,-5};
     private int raiseSize=2;
@@ -66,8 +66,8 @@ public sealed partial class TownCardHall : MonoBehaviour
     private void UpdateMeter()
     {
         if(!readout)return;
-        readout.text=spinning?"•   •   •":slot.Failed?"금고 마감":slot.Payout>0?"+"+slot.Payout+"   /   "+slot.Lines.Count+" 패턴":
-            "예치  "+slot.Deposit+" / "+slot.Goal;
+        readout.text=spinning?"•   •   •":slot.Failed?"금고 마감":slot.Payout>0?"+"+slotAward+"   /   "+slot.Lines.Count+" 패턴":
+            "목표  "+slot.Progress+" / "+slot.Goal;
     }
 
     private enum Table { None, Poker, Slots }
@@ -75,7 +75,7 @@ public sealed partial class TownCardHall : MonoBehaviour
     private readonly System.Random random = new();
     private TownPlayerTemp player;
     private HoldemHand hand;
-    private int bank = 120, button = 3;
+    private int button=3;
     private float nextAction;
     private bool inside;
     private Camera tableCamera;
@@ -121,6 +121,7 @@ public sealed partial class TownCardHall : MonoBehaviour
         }
         if(!inside)return;
         table=point==poker?Table.Poker:Table.Slots;
+        editingStake=false;wagerNotice="";
         tableCamera=Camera.main;
         if(tableCamera!=null)
         {
@@ -130,7 +131,7 @@ public sealed partial class TownCardHall : MonoBehaviour
         hiddenHud=FindObjectsByType<Canvas>(FindObjectsSortMode.None).Where(c=>c.enabled &&
             (c.name=="Quick Bar" || c.name=="TownTutorialCanvas" || c.name=="TutorialLandlordMark")).ToArray();
         foreach(var hud in hiddenHud)hud.enabled=false;
-        if(table==Table.Slots)
+        if(table!=Table.Poker)
         {
             hiddenAtSlot=player.GetComponentsInChildren<Renderer>(true).Append(wallLettering)
                 .Where(r=>r && !r.forceRenderingOff).ToArray();
@@ -150,7 +151,7 @@ public sealed partial class TownCardHall : MonoBehaviour
             // Finish the hand under normal table rules, including side pots for an all-in player.
             while(!hand.Done)
                 if(hand.Actor==0)hand.Act(fold:true); else hand.PlayBot();
-            bank+=hand.Stack[0];
+            Credit(pokerWallet,hand.Awards[0]);
         }
         if(spinning)StopDrums();
         paytable=false;
@@ -204,6 +205,7 @@ public sealed partial class TownCardHall : MonoBehaviour
         var mouse=Mouse.current;
         if(mouse!=null && mouse.leftButton.wasPressedThisFrame)
         {pressedScreen=mouse.position.ReadValue();pointerFrame=Time.frameCount;}
+        if(table==Table.Slots && ReadStake(ref slotStake))return;
         if(Keyboard.current?.escapeKey.wasPressedThisFrame==true){CloseTable();return;}
         if(table==Table.Poker && hand!=null && !hand.Done && hand.Actor!=0 && Time.unscaledTime>=nextAction)
         {
@@ -227,10 +229,12 @@ public sealed partial class TownCardHall : MonoBehaviour
 
     private void Deal()
     {
-        if(bank<1)return;
-        int buyIn=Math.Min(120,bank); bank-=buyIn;
+        pokerWallet=InventoryProvider.Current;
+        if(pokerWallet==null || pokerWallet.Acorns<1)return;
+        int buyIn=Math.Min(120,pokerWallet.Acorns);
         button=(button+1)%4;
         hand=new HoldemHand(buyIn,button,random,hand?.Stack??lastStacks);
+        pokerWallet.SpendAcorns(hand.Paid[0]);
         raiseSize=2;dialSelection=1;betRange=0;autoCheckFold=false;
         playerRank="내 손패";
         pieces?.Refresh(hand,true);Cue(dealSound,.85f);
@@ -247,7 +251,7 @@ public sealed partial class TownCardHall : MonoBehaviour
         else Cue(dealSound,.40f);
         if(hand.Done)
         {
-            bank+=hand.Stack[0];
+            Credit(pokerWallet,hand.Awards[0]);
             winnerSeat=Array.IndexOf(hand.Awards,hand.Awards.Max());
             pieces?.MoveChips(winnerSeat,true);Cue(winSound,.5f);
         }
@@ -257,14 +261,25 @@ public sealed partial class TownCardHall : MonoBehaviour
 
     private void PlayerAction(bool fold=false,bool raise=false)
     {
+        int cost=fold?0:hand.ToCall;
+        if(raise && hand.CanRaise)cost+=Math.Clamp(raiseSize,hand.Unit,hand.MaxRaise);
+        if(cost>0 && !pokerWallet.SpendAcorns(cost)){wagerNotice="베팅할 도토리가 부족합니다.";return;}
+        wagerNotice="";
         int pot=hand.Pot;hand.Act(fold,raise,raiseSize);AfterAction(0,pot);
     }
 
     private void PullLever()
     {
         if(spinning || slot.Spins==0 || slot.Failed)return;
+        var wallet=InventoryProvider.Current;
+        if(slotStake<1 || wallet==null || !wallet.SpendAcorns(slotStake))
+        {wagerNotice="보유 도토리 안에서 1 이상을 입력하세요.";return;}
+        editingStake=false;wagerNotice="";
         var old=(int[])slot.Stops.Clone();
-        displayedCoins=slot.Coins;slot.Draw(random);drums.Begin(old,slot.Stops);
+        slotWalletAtSpin=wallet.Acorns;
+        slot.Draw(random,slotStake);
+        slotAward=Credit(wallet,slot.Payout);
+        drums.Begin(old,slot.Stops);
         spinAt=Time.unscaledTime;spinning=true;stoppedReels=0;
         Cue(betSound,.7f);UpdateMeter();
     }
@@ -313,7 +328,9 @@ public sealed partial class TownCardHall : MonoBehaviour
         GUI.matrix=Matrix4x4.Scale(new Vector3(uiScale,uiScale,1));
         try
         {
-            if(table==Table.Poker)DrawPoker();else DrawSlots();
+            if(table==Table.Poker)DrawPoker();
+            else DrawSlots();
+            if(wagerNotice!="")ShadowText(16,uiHeight-193,uiWidth-32,26,wagerNotice,16,Gold,TextAnchor.MiddleCenter);
         }
         finally{GUI.matrix=old;}
     }

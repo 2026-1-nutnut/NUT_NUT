@@ -20,19 +20,18 @@ internal sealed class AcornSlotRun
     internal readonly int[] Stops={2,5,8,11,14};
     internal readonly List<int[]> Lines=new();
     internal readonly bool[] Owned=new bool[3];
-    internal int Coins {get;private set;}=16;
-    internal int Deposit {get;private set;}
-    internal int Tickets {get;private set;}
+    internal long Progress {get;private set;}
+    internal bool FreeChoice {get;private set;}
     internal int Deadline {get;private set;}=1;
     internal int Round {get;private set;}=1;
     internal int Spins {get;private set;}
-    internal int Payout {get;private set;}
+    internal long Payout {get;private set;}
     internal int Goal=>36+(Deadline-1)*24;
     internal bool BetweenRounds {get;private set;}
     internal bool Armed {get;private set;}
     internal bool Charged {get;private set;}
     internal bool Failed {get;private set;}
-    private int roundTickets;
+    internal const int CharmPrice=8;
 
     internal static int Symbol(int col,int stop)=>Strips[col,(stop%StripLength+StripLength)%StripLength];
     internal int At(int x,int y)=>Symbol(x,Stops[x]+y-1);
@@ -40,8 +39,7 @@ internal sealed class AcornSlotRun
     internal void StartRound(bool longRound)
     {
         if(Failed || Spins!=0 || BetweenRounds)return;
-        int price=Math.Min(Coins,4);
-        Coins-=price;Spins=longRound?7:3;roundTickets=price<4?1:longRound?1:2;
+        Spins=longRound?7:3;FreeChoice=!longRound;
         Charged=Owned[2];Armed=false;Lines.Clear();Payout=0;
     }
 
@@ -50,9 +48,9 @@ internal sealed class AcornSlotRun
         if(Spins>0 && Charged){Charged=false;Armed=true;}
     }
 
-    internal void Draw(Random random)
+    internal void Draw(Random random,int stake)
     {
-        if(Spins<=0 || Failed)throw new InvalidOperationException("Round is not spinning.");
+        if(Spins<=0 || Failed || stake<=0)throw new InvalidOperationException("Round is not spinning.");
         for(int i=0;i<Columns;i++)Stops[i]=random.Next(StripLength);
         if(Armed)
         {
@@ -65,8 +63,9 @@ internal sealed class AcornSlotRun
         for(int y=0;y<Rows;y++)
             for(int x=0;x<Columns;x++)
                 for(int dir=0;dir<4;dir++)ScoreLine(x,y,Directions[dir,0],Directions[dir,1]);
-        Coins+=Payout;
-        if(Spins==0){BetweenRounds=true;Tickets+=roundTickets;}
+        Payout*=stake;
+        Progress+=Payout;
+        BetweenRounds=Spins==0;
     }
 
     private static bool InBounds(int x,int y)=>x>=0 && x<Columns && y>=0 && y<Rows;
@@ -84,26 +83,19 @@ internal sealed class AcornSlotRun
         Payout+=value*(length==3?3:length==4?8:20)*(dx!=0 && dy!=0 && Owned[1]?2:1);
     }
 
-    internal void Bank(int amount)
+    internal void Equip(int charm)
     {
-        if(!BetweenRounds)return;
-        amount=Math.Clamp(amount,0,Coins);Coins-=amount;Deposit+=amount;
-    }
-
-    internal void Buy(int charm)
-    {
-        if(!BetweenRounds || charm<0 || charm>=Owned.Length || Owned[charm] || Tickets<2)return;
-        Tickets-=2;Owned[charm]=true;
+        if(!BetweenRounds || charm<0 || charm>=Owned.Length || Owned[charm])return;
+        Owned[charm]=true;FreeChoice=false;
     }
 
     internal void Advance()
     {
         if(!BetweenRounds || Failed)return;
-        Deposit+=Deposit/10;
         if(Round==3)
         {
-            if(Deposit<Goal){Failed=true;return;}
-            Deposit-=Goal;Deadline++;Round=1;
+            if(Progress<Goal){Failed=true;return;}
+            Progress=0;Deadline++;Round=1;
         }
         else Round++;
         BetweenRounds=false;

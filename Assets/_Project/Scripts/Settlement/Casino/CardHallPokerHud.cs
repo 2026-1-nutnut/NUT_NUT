@@ -16,7 +16,7 @@ public sealed partial class TownCardHall
         if(pokerHelp)return;
         if(hand==null || hand.Done)
         {
-            if(Keyboard.current?.enterKey.wasPressedThisFrame==true){if(bank==0)bank=120;else Deal();}
+            if(Keyboard.current?.enterKey.wasPressedThisFrame==true){Deal();}
             return;
         }
         if(hand.Actor!=0)return;
@@ -81,13 +81,13 @@ public sealed partial class TownCardHall
             Panel(new Rect(x,y,128,39),new Color(.06f,.06f,.07f,folded?.44f:.76f));
             Panel(new Rect(x,y+37,128,2),active?Mint:Gold*.78f);
             ShadowText(x+5,y,119,19,HoldemHand.Names[i+1]+(hand?.Dealer==i+1?"   Ⓓ":""),15,active?Mint:Paper);
-            string details=hand==null?Profiles[i]:hand.Stack[i+1]+"칩   "+(active?"생각 중":hand.Last[i+1]);
+            string details=hand==null?Profiles[i]:hand.Stack[i+1]+"도토리   "+(active?"생각 중":hand.Last[i+1]);
             Text(x+5,y+18,120,19,details,12,Paper);
         }
 
         float left=22,baseY=uiHeight-37;
-        ShadowText(left,baseY-24,240,26,"팟   "+(hand?.Pot??0)+"칩",19,Gold);
-        ShadowText(left,baseY,255,26,"보유   "+(bank+(hand!=null&&!hand.Done?hand.Stack[0]:0))+"칩",19,Paper);
+        ShadowText(left,baseY-24,240,26,"팟   "+(hand?.Pot??0)+"도토리",19,Gold);
+        ShadowText(left,baseY,255,26,"보유   "+Balance+"도토리",19,Paper);
         if(hand!=null)
         {
             float boardY=baseY-82;
@@ -105,8 +105,8 @@ public sealed partial class TownCardHall
         if(hand==null || hand.Done)
         {
             if(hand?.Done==true)DrawShowdown();
-            if(TabButton(uiWidth-220,uiHeight-60,194,bank==0?"놀이칩 120개 받기":hand==null?"카드 받기":"다음 핸드",true))
-            {if(bank==0)bank=120;else Deal();}
+            if(TabButton(uiWidth-220,uiHeight-60,194,Balance==0?"도토리가 부족합니다":hand==null?"카드 받기":"다음 핸드",true))
+            {Deal();}
         }
         else if(hand.Actor==0)DrawBetDial();
         else
