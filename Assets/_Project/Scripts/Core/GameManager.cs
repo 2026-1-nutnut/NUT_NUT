@@ -151,6 +151,15 @@ public class GameManager : MonoBehaviour
             SceneManager.GetActiveScene().name != BootstrapSceneName)
             return false;
 
+#if UNITY_EDITOR
+        // Start item testing with a fresh raid before restoring the saved game.
+        if (RaidDebugStart.Enabled && !MultiplayerRoomServices.ActiveRound.HasValue)
+        {
+            Begin(DayPhase.NightRaid, BootstrapSceneName);
+            return true;
+        }
+#endif
+
         var resumePhase = DayPhase.MorningNest;
         if (GameSaveSync.Current != null && !GameSaveSync.Current.Resume(ref currentDay, out resumePhase))
             return false;
