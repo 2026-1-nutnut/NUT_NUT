@@ -29,6 +29,9 @@ public sealed class TownFishing : MonoBehaviour
     private TownRiverSchool school;
     private TownRiverSchool.Swimmer swimmer;
     private TownFishItem[] species;
+    private TownFishItem nightFish;
+    private Material paintedSky;
+    internal const float NightFishChance = .30f;
     private TownFishItem fish;
     private int length;
     private bool locked;
@@ -56,6 +59,8 @@ public sealed class TownFishing : MonoBehaviour
         rodPrefab = Resources.Load<GameObject>("HazelRod");
         floatPrefab = Resources.Load<GameObject>("RiverFloat");
         species = Resources.LoadAll<TownFishItem>("TownFish");
+        nightFish = Resources.Load<TownFishItem>("TownRareFish/Lanternfish");
+        paintedSky = Resources.Load<Material>("NestStarryNightSky");
         if (paw == null || rodPrefab == null || floatPrefab == null || species.Length == 0 || pools.Count == 0)
         {
             Debug.LogError("마을 낚시의 강물, 앞발 또는 장비 에셋을 확인하세요.", this);
@@ -150,7 +155,8 @@ public sealed class TownFishing : MonoBehaviour
         if (castDirection.sqrMagnitude < .01f) castDirection = player.transform.forward;
         shore = target;
         target = school.Reachable(shore, shore + castDirection * 2.8f);
-        swimmer = school.Approach(target);
+        var special = NightFishAvailable() && Random.value < NightFishChance ? nightFish : null;
+        swimmer = school.Approach(target, special);
         castFrame = Time.frameCount;
         castTime = Time.time;
         player.transform.rotation = Quaternion.LookRotation(castDirection);
@@ -173,7 +179,14 @@ public sealed class TownFishing : MonoBehaviour
         TownInputLock.Lock();
         locked = true;
         GameSaveSync.Current?.SaveTown();
-        hud.Show("물고기가 다가와요", "작은 톡질은 기다리고, 찌가 잠기면 챔질하세요", false);
+        hud.Show("입질 기다리기", "찌가 잠길 때까지 기다리세요", false);
+    }
+
+    private bool NightFishAvailable()
+    {
+        return nightFish != null && paintedSky != null &&
+            GameManager.Instance.CurrentPhase == DayPhase.EveningSort &&
+            NestInteriorPlacement.HasStarryPainting && RenderSettings.skybox == paintedSky;
     }
 
     private void Tick(float dt, bool pressed, bool held)
@@ -188,7 +201,7 @@ public sealed class TownFishing : MonoBehaviour
                 if (remaining > 0 || Vector3.Distance(swimmer.Body.position, target + Vector3.down * TownRiverSchool.Depth) > .085f) break;
                 phase = Phase.Bite;
                 remaining = Mathf.Lerp(1.05f, .72f, strength);
-                hud.Show("입질!", key + "를 눌러 챔질", false);
+                hud.Show("입질", key + "를 눌러 챔질", false);
                 break;
             case Phase.Bite:
                 if (remaining <= 0) { Finish("물고기가 미끼를 놓쳤어요"); break; }
@@ -217,7 +230,7 @@ public sealed class TownFishing : MonoBehaviour
                         catchModel.transform.localPosition = Vector3.down * .12f;
                         catchModel.transform.localRotation = Quaternion.Euler(-70f, 0f, 0f);
                     }
-                    Finish(stored ? $"{fish.displayName} {length} cm · 가방에 담았어요!"
+                    Finish(stored ? $"{fish.displayName} {length} cm · 가방에 담음"
                         : $"{fish.displayName} 방생 · 가방에 자리가 없어요");
                 }
                 break;
@@ -233,7 +246,7 @@ public sealed class TownFishing : MonoBehaviour
         bonusUntil = bonus ? fightTime + .7f : -1f;
         remaining = Random.Range(1.7f, 2.6f);
         string key = KeyboardBindings.Current.Label(KeyboardAction.Interact);
-        hud.Show(bonus ? "힘이 빠졌어요! 지금 감기" : "줄을 감으세요",
+        hud.Show(bonus ? "물고기가 지쳤어요" : "릴 감기",
             key + "로 감고 떼기 · 장력을 초록 구간에 유지", true);
     }
 
@@ -249,7 +262,7 @@ public sealed class TownFishing : MonoBehaviour
                 burstSide = Random.value < .5f ? -1 : 1;
                 remaining = Random.Range(1.05f, 1.65f) + strength * .35f;
                 string key = KeyboardBindings.Current.Label(KeyboardAction.Interact);
-                hud.Show(burstSide > 0 ? "오른쪽으로 달아나요!" : "왼쪽으로 달아나요!",
+                hud.Show(burstSide > 0 ? "오른쪽으로 달아나요" : "왼쪽으로 달아나요",
                     "장력이 높으면 " + key + "를 떼고, 낮으면 다시 감기", true);
             }
         }

@@ -37,7 +37,8 @@ internal sealed class TownRiverSchool
                     {
                         lit = new Material(original);
                         lit.EnableKeyword("_EMISSION");
-                        lit.SetColor("_EmissionColor", Color.Lerp(original.color, new Color(.64f,.83f,.84f), .16f) * .20f);
+                        if (original.GetColor("_EmissionColor").maxColorComponent <= 0f)
+                            lit.SetColor("_EmissionColor", Color.Lerp(original.color, new Color(.64f,.83f,.84f), .16f) * .20f);
                         waterMaterials.Add(original, lit);
                     }
                     slots[i] = lit;
@@ -88,6 +89,7 @@ internal sealed class TownRiverSchool
     private readonly TownFishItem[] species;
     private readonly Vector3 step, origin;
     private Swimmer hooked;
+    private bool specialHook;
 
     internal TownRiverSchool(TownRiverWater river, TownFishItem[] species, IEnumerable<List<Vector3>> pools, Vector3 player)
     {
@@ -173,8 +175,14 @@ internal sealed class TownRiverSchool
         }
     }
 
-    internal Swimmer Approach(Vector3 bait)
+    internal Swimmer Approach(Vector3 bait, TownFishItem special)
     {
+        specialHook = special != null;
+        if (specialHook)
+        {
+            hooked = new Swimmer(special, parent, NextPool(bait), waterMaterials);
+            return hooked;
+        }
         float best = 5f;
         foreach (var swimmer in residents)
         {
@@ -191,6 +199,14 @@ internal sealed class TownRiverSchool
     internal void Release(bool landed)
     {
         if (hooked == null) return;
+        if (specialHook)
+        {
+            // A rare visitor belongs to this cast only, so it never enters the normal patrol pool.
+            if (!landed) Object.Destroy(hooked.Body.gameObject);
+            hooked = null;
+            specialHook = false;
+            return;
+        }
         if (landed)
         {
             if (residents.Remove(hooked)) residents.Add(Spawn(points[Random.Range(0,points.Count)]));

@@ -1,20 +1,29 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.UI;
 
+// Interface refinement follows unslop by Damir Sokolovsky (heydamir), CC BY 4.0.
 public sealed class TownFishingHud : MonoBehaviour
 {
+    private static readonly Color Moss = new Color32(132, 160, 106, 255);
+    private static readonly Color Danger = new Color32(208, 121, 91, 255);
+    private static readonly Color Track = new Color32(44, 33, 29, 255);
     private GameObject canvas;
-    private Text title, hint;
-    private Image distance, strain;
-    private GameObject meters;
+    private Image panel, distance, tensionNeedle;
+    private Text title, hint, cancel;
+    private RectTransform meters;
 
     internal void Show(string message, string instruction, bool reeling)
     {
         if (canvas == null) Build();
         canvas.SetActive(true);
         title.text = message;
-        hint.text = instruction.Length == 0 ? "잠시 후 강가로 돌아갑니다" : instruction + "     ·     " + TownFishing.CancelKey + " 취소";
-        meters.SetActive(reeling);
+        bool result = instruction.Length == 0;
+        title.rectTransform.sizeDelta = new Vector2(result ? 392 : 288, 28);
+        title.rectTransform.anchoredPosition = new Vector2(result ? 0 : -52,-24);
+        hint.text = result ? "잠시 후 강가로 돌아갑니다" : instruction;
+        cancel.text = result ? "" : TownFishing.CancelKey + "  취소";
+        meters.gameObject.SetActive(reeling);
+        panel.rectTransform.sizeDelta = new Vector2(424, reeling ? 136 : 76);
     }
 
     internal void Hide()
@@ -24,10 +33,9 @@ public sealed class TownFishingHud : MonoBehaviour
 
     internal void Meters(float progress, float tension)
     {
-        distance.fillAmount = progress;
-        strain.fillAmount = tension;
-        strain.color = tension > TownFishing.GoodTensionMax ? new Color32(248,105,75,255) :
-            tension < TownFishing.GoodTensionMin ? GamePanelStyle.Tan : new Color32(106,205,139,255);
+        distance.rectTransform.sizeDelta = new Vector2(280f * progress, 8);
+        tensionNeedle.rectTransform.anchoredPosition = new Vector2(Mathf.Lerp(-138, 138, tension), 0);
+        tensionNeedle.color = tension > TownFishing.GoodTensionMax ? Danger : GamePanelStyle.Cream;
     }
 
     private void Build()
@@ -39,40 +47,63 @@ public sealed class TownFishingHud : MonoBehaviour
         overlay.sortingOrder = 17;
         var scaler = canvas.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1280,720);
+        scaler.referenceResolution = new Vector2(1280, 720);
         scaler.matchWidthOrHeight = .5f;
-        var card = Box(canvas.transform,"Fishing card",new Vector2(0,-62),new Vector2(460,86),GamePanelStyle.Walnut);
-        card.rectTransform.anchorMin = card.rectTransform.anchorMax = new Vector2(.5f,1);
-        title = Label(card.transform,"Catch",new Vector2(0,15),new Vector2(440,42),27);
-        hint = Label(card.transform,"Controls",new Vector2(0,-21),new Vector2(444,29),16);
-        var barCard = Box(card.transform,"Reel",new Vector2(0,-71),new Vector2(460,52),GamePanelStyle.Walnut);
-        meters = barCard.gameObject;
-        distance = Bar(barCard.transform,"감은 줄",11,new Color32(106,205,179,255));
-        strain = Bar(barCard.transform,"장력",-11,GamePanelStyle.Tan);
-        var track = strain.rectTransform.parent;
+
+        panel = Box(canvas.transform, "Fishing panel", new Vector2(0,-24), new Vector2(424,136), GamePanelStyle.Walnut);
+        var rect = panel.rectTransform;
+        rect.anchorMin = rect.anchorMax = new Vector2(.5f, 1);
+        rect.pivot = new Vector2(.5f, 1);
+        rect.anchoredPosition = new Vector2(0,-24);
+        GamePanelStyle.Current.Paint(panel, GamePanelStyle.Walnut);
+
+        title = Label(rect, "Status", new Vector2(-52,-24), new Vector2(288,28), 22, GamePanelStyle.Cream);
+        title.font = GamePanelStyle.Current.Heading;
+        cancel = Label(rect, "Cancel", new Vector2(140,-24), new Vector2(112,24), 14, GamePanelStyle.Tan);
+        cancel.alignment = TextAnchor.MiddleRight;
+        hint = Label(rect, "Controls", new Vector2(0,-52), new Vector2(392,24), 16, GamePanelStyle.Tan);
+        meters = new GameObject("Reel meters", typeof(RectTransform)).GetComponent<RectTransform>();
+        meters.SetParent(rect,false);
+        meters.anchorMin = meters.anchorMax = new Vector2(.5f,1);
+        meters.sizeDelta = new Vector2(392,52);
+        meters.anchoredPosition = new Vector2(0,-100);
+        Box(meters, "Divider", new Vector2(0,24), new Vector2(392,1), GamePanelStyle.Leather);
+
+        Label(meters, "감은 줄", new Vector2(-156,10), new Vector2(80,20), 16, GamePanelStyle.Cream);
+        var line = Box(meters, "Line track", new Vector2(48,10), new Vector2(280,8), Track);
+        distance = Box(line.transform, "Line progress", Vector2.zero, new Vector2(280,8), GamePanelStyle.Tan);
+        distance.rectTransform.anchorMin = distance.rectTransform.anchorMax = new Vector2(0,.5f);
+        distance.rectTransform.pivot = new Vector2(0,.5f);
+        distance.rectTransform.anchoredPosition = Vector2.zero;
+
+        Label(meters, "장력", new Vector2(-156,-12), new Vector2(80,20), 16, GamePanelStyle.Cream);
+        var track = Box(meters, "Tension track", new Vector2(48,-12), new Vector2(280,12), Track);
         float low = TownFishing.GoodTensionMin, high = TownFishing.GoodTensionMax;
-        Box(track,"적정 장력", new Vector2(((low+high)*.5f-.5f)*335f,-6f),
-            new Vector2((high-low)*335f,3f), new Color32(106,205,139,255));
+        Box(track.transform,"적정 장력", new Vector2(((low+high)*.5f-.5f)*280f,0),
+            new Vector2((high-low)*280f,12), Moss);
+        tensionNeedle = Box(track.transform, "Tension needle", Vector2.zero, new Vector2(4,20), GamePanelStyle.Cream);
     }
 
-    private static Text Label(Transform parent,string text,Vector2 position,Vector2 size,int pixels)
+    private static Text Label(RectTransform parent, string text, Vector2 position, Vector2 size, int pixels, Color color)
     {
-        var label = new GameObject(text,typeof(RectTransform),typeof(Text)).GetComponent<Text>();
+        var label = new GameObject(text, typeof(RectTransform), typeof(Text)).GetComponent<Text>();
         label.transform.SetParent(parent,false);
+        if (parent == parent.GetComponentInParent<Canvas>().transform) { }
+        label.rectTransform.anchorMin = label.rectTransform.anchorMax = new Vector2(.5f, parent.pivot.y);
         label.rectTransform.sizeDelta = size;
         label.rectTransform.anchoredPosition = position;
         label.font = GamePanelStyle.Current.Body;
         label.fontSize = pixels;
-        label.alignment = TextAnchor.MiddleCenter;
-        label.color = GamePanelStyle.Cream;
+        label.alignment = TextAnchor.MiddleLeft;
+        label.color = color;
         label.raycastTarget = false;
         label.text = text;
         return label;
     }
 
-    private static Image Box(Transform parent,string name,Vector2 position,Vector2 size,Color color)
+    private static Image Box(Transform parent, string name, Vector2 position, Vector2 size, Color color)
     {
-        var box = new GameObject(name,typeof(RectTransform),typeof(Image)).GetComponent<Image>();
+        var box = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<Image>();
         box.transform.SetParent(parent,false);
         box.rectTransform.sizeDelta = size;
         box.rectTransform.anchoredPosition = position;
@@ -80,16 +111,4 @@ public sealed class TownFishingHud : MonoBehaviour
         box.raycastTarget = false;
         return box;
     }
-
-    private static Image Bar(Transform parent,string name,float y,Color color)
-    {
-        Label(parent,name,new Vector2(-172,y),new Vector2(72,22),15);
-        var track = Box(parent,name,new Vector2(39,y),new Vector2(335,9),GamePanelStyle.Leather);
-        var fill = Box(track.transform,"Fill",Vector2.zero,track.rectTransform.sizeDelta,color);
-        fill.sprite = GamePanelStyle.Current.Surface;
-        fill.type = Image.Type.Filled;
-        fill.fillMethod = Image.FillMethod.Horizontal;
-        return fill;
-    }
-
 }
