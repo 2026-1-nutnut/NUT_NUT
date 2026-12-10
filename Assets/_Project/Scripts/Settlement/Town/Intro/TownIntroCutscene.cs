@@ -56,7 +56,12 @@ public class TownIntroCutscene : MonoBehaviour
     }
     private static bool replayRequested;
 
-    internal static void RequestReplay() => replayRequested = true;
+    internal static void RequestReplay()
+    {
+        RestoreProgress(false, 0);
+        TownTutorialDay1.ResetSessionProgress();
+        replayRequested = true;
+    }
 
     // Play를 시작한 첫 씬. 이 씬이 그 씬이면 '직접 재생'으로 본다(TownDayFlow와 같은 방식).
     private static int startSceneHandle = -1;
@@ -90,11 +95,6 @@ public class TownIntroCutscene : MonoBehaviour
     {
         bool replay = replayRequested;
         replayRequested = false;
-        if (replay)
-        {
-            RestoreProgress(false, 0);
-            TownTutorialDay1.ResetSessionProgress();
-        }
 
         if (!ShouldPlay(replay))
         {
