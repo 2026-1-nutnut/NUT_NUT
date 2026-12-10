@@ -167,7 +167,7 @@ public static class NestRoomSceneSetup_TEMP
         spawn.localRotation = Quaternion.Euler(0f, 90f, 0f);
 
         InteractPoint("InteractPoint_Bed", "자기", root, new Vector3(-1.7f, 0f, 0f));
-        InteractPoint("InteractPoint_NestExit", "Exit", root, new Vector3(0f, 0f, -(FloorRadius - 1.2f)));
+        InteractPoint("InteractPoint_NestExit", "나가기", root, new Vector3(0f, 0f, -(FloorRadius - 1.2f)));
     }
 
     private static void InteractPoint(string objectName, string label, Transform parent, Vector3 localPosition)
