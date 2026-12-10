@@ -8,22 +8,24 @@ using UnityEngine.UI;
 // Presentation only. The controller owns applying, persisting and closing settings.
 public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
 {
-    private const float CardWidth = 900f;
-    private const float CardHeight = 706f;
-    private const float ContentWidth = 836f;
-    private const float RowHeight = 47f;
-    private const float ControlX = 299f;
-    private const float ControlWidth = 519f;
+    private const float CardWidth = 936f;
+    private const float CardHeight = 568f;
+    private const float RailWidth = 184f;
+    private const float ContentX = RailWidth + 28f;
+    private const float ContentWidth = CardWidth - ContentX - 28f;
+    private const float RowHeight = 64f;
+    private const float ControlX = 204f;
     private const int ExitTabIndex = 3;
 
     private static readonly Color Paper = GamePanelStyle.Cream;
     private static readonly Color Ink = GamePanelStyle.Ink;
     private static readonly Color Leather = GamePanelStyle.Leather;
-    private static readonly Color Tan = GamePanelStyle.Tan;
-    private static readonly Color RowA = new Color32(250, 234, 211, 255);
-    private static readonly Color RowB = new Color32(238, 213, 183, 255);
-    private static readonly Color Track = new Color32(188, 147, 117, 255);
-    private static readonly Color Edge = GamePanelStyle.Walnut;
+    private static readonly Color Walnut = GamePanelStyle.Walnut;
+    private static readonly Color Field = new Color32(230, 204, 174, 255);
+    private static readonly Color Divider = new Color32(207, 178, 150, 255);
+    private static readonly Color MutedInk = new Color32(111, 84, 70, 255);
+    private static readonly Color RailText = new Color32(234, 211, 187, 255);
+    private static readonly string[] TabCaptions = { "그래픽", "사운드", "조작", "저장·종료" };
 
     private static readonly FullScreenMode[] ScreenModes =
     {
@@ -34,7 +36,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
 
     private static readonly string[] KeyboardCaptions =
     {
-        "앞으로 이동", "뒤로 이동", "왼쪽으로 이동", "오른쪽으로 이동", "점프", "조용히 이동", "상호작용 / 줍기 / 배치",
+        "앞으로 이동", "뒤로 이동", "왼쪽으로 이동", "오른쪽으로 이동", "점프", "조용히 이동", "상호작용·줍기·배치",
         "인벤토리", "아이템 회전", "아이템 사용", "퀵슬롯 1", "퀵슬롯 2", "퀵슬롯 3", "퀵슬롯 4", "퀵슬롯 5"
     };
 
@@ -46,6 +48,9 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     private RectTransform[] pages;
     private Button[] tabs;
     private Text[] tabLabels;
+    private Text pageTitle;
+    private RectTransform footer;
+    private Button resetButton;
     private int activeTab;
 
     private Slider masterSlider;
@@ -73,6 +78,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     private Text actionStatus;
     private Button googleButton, logoutButton, gameSaveButton, gameLoadButton;
     private Text cloudStatus;
+    private Text googleLabel;
     private GameSaveSync cloud;
     private readonly List<Vector2Int> resolutions = new List<Vector2Int>();
 
@@ -122,8 +128,9 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         gameSaveButton.interactable = gameLoadButton.interactable = !cloud.Busy;
         logoutButton.gameObject.SetActive(cloud.AccountSlot);
         logoutButton.interactable = !cloud.Busy;
-        cloudStatus.text = cloud.CanCancelSignIn ? "Google 버튼을 다시 눌러 로그인 취소" :
-            cloud.Status ?? (cloud.Linked ? "Google Drive 세이브" : "기기 세이브 · Google로 로그인");
+        googleLabel.text = cloud.CanCancelSignIn ? "로그인 취소" : cloud.Linked ? "Drive 동기화" : "Google 로그인";
+        cloudStatus.text = cloud.CanCancelSignIn ? "브라우저에서 Google 로그인을 완료하세요." :
+            cloud.Status ?? (cloud.Linked ? "Google Drive에 연결됨" : "이 기기에 저장 중");
     }
 
     public void Refresh(float master, float bgm, float sfx, float sensitivity, FullScreenMode mode, Vector2Int resolution)
@@ -168,7 +175,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
             bool waiting = capturing == action;
             keyLabels[i].text = waiting ? "키 입력 대기" : bindings.Label(action);
             keyLabels[i].color = waiting ? Paper : Ink;
-            keyButtons[i].targetGraphic.color = waiting ? Leather : Tan;
+            keyButtons[i].targetGraphic.color = waiting ? Leather : Field;
         }
     }
 
@@ -188,6 +195,8 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
 
         applyButton.interactable = canApply;
         saveButton.interactable = canSave;
+        saveButton.targetGraphic.color = canSave ? Walnut : Field;
+        saveButton.GetComponentInChildren<Text>().color = canSave ? Paper : MutedInk;
         actionStatus.text = status;
 
         if (losesFocus && overlay.activeInHierarchy)
@@ -206,6 +215,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
             overlay.SetActive(false);
             Destroy(overlay);
         }
+        if (cloud != null) cloud.Changed -= RefreshCloud;
         resolutions.Clear();
         mediumFont = Resources.Load<Font>("Paperlogy-5Medium");
         semiboldFont = GamePanelStyle.Current.Body;
@@ -216,10 +226,11 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
 
         var canvas = overlay.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.pixelPerfect = true;
         canvas.sortingOrder = 20000;
         var scaler = overlay.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1280, 800);
+        scaler.referenceResolution = new Vector2(1120, 720);
         scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
         var shade = Rect("Shade_TEMP", overlay.transform, 0f, 0f, 0f, 0f);
@@ -229,85 +240,80 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         var edge = Rect("SettingsPanel_TEMP", shade, 0f, 0f, CardWidth, CardHeight);
         edge.anchorMin = edge.anchorMax = edge.pivot = Vector2.one * 0.5f;
         edge.anchoredPosition = Vector2.zero;
-        Surface(edge, Edge);
-        var card = Rect("Paper", edge, 2f, 2f, CardWidth - 4f, CardHeight - 4f);
+        Surface(edge, Walnut);
+        var card = Rect("Paper", edge, RailWidth, 2f, CardWidth - RailWidth - 2f, CardHeight - 4f);
         Surface(card, Paper);
-        Surface(Rect("Header", card, 12f, 10f, CardWidth - 28f, 65f), GamePanelStyle.Walnut);
-        var title = Label("Title", card, "환경설정", 34, 32, 15, 150, 54);
+        Surface(Rect("Binding", card, 0f, 0f, 12f, CardHeight - 4f), Paper, false);
+
+        var title = Label("Title", edge, "환경설정", 28, 24f, 20f, RailWidth - 40f, 44f);
         title.font = semiboldFont;
         title.color = Paper;
-        cloud = GetComponent<GameSaveSync>();
-        cloudStatus = Label("Cloud save status", card, "", 17, 186, 16, 303, 53, TextAnchor.MiddleRight);
-        cloudStatus.resizeTextForBestFit = true;
-        cloudStatus.resizeTextMinSize = 13;
-        cloudStatus.resizeTextMaxSize = 17;
-        cloudStatus.verticalOverflow = VerticalWrapMode.Truncate;
-        cloudStatus.color = Paper;
-        logoutButton = ButtonAt(card, "Sign out", "로그아웃", 499, 22, 80, 40, Tan, Ink, out var logoutLabel);
-        logoutLabel.fontSize = 17;
-        gameLoadButton = ButtonAt(card, "Load Game", "불러오기", 587, 22, 84, 40, Tan, Ink, out var loadLabel);
-        gameSaveButton = ButtonAt(card, "Save Game", "게임 저장", 679, 22, 85, 40, Tan, Ink, out var saveLabel);
-        loadLabel.fontSize = saveLabel.fontSize = 17;
-        gameLoadButton.onClick.AddListener(() => cloud?.LoadGame());
-        gameSaveButton.onClick.AddListener(() => cloud?.SaveGame());
-        var google = Rect("Google Sign In", card, 772, 20, 46, 46);
-        var icon = google.gameObject.AddComponent<Image>();
-        icon.sprite = Resources.Load<Sprite>("GoogleSignIn");
-        googleButton = google.gameObject.AddComponent<Button>();
-        googleButton.targetGraphic = icon;
-        googleButton.onClick.AddListener(() => cloud?.ConnectOrSync());
-        logoutButton.onClick.AddListener(() => cloud?.Disconnect());
-        if (cloud != null) cloud.Changed += RefreshCloud;
-        RefreshCloud();
+        pageTitle = Label("Page Title", edge, "", 28, ContentX, 20f, ContentWidth - 56f, 44f);
+        pageTitle.font = semiboldFont;
+        Rule(edge, ContentX, 77f, ContentWidth);
 
         string[] tabNames = { "Graphics", "Sound", "Controls", "Exit" };
-        string[] tabCaptions = { "그래픽", "사운드", "조작", "타이틀로 돌아가기" };
         pages = new RectTransform[tabNames.Length];
         tabs = new Button[pages.Length];
         tabLabels = new Text[pages.Length];
         for (int index = 0; index < pages.Length; index++)
         {
             int pageIndex = index;
-            float tabWidth = index == ExitTabIndex ? 216f : 178f;
-            tabs[index] = ButtonAt(card, tabNames[index] + " Tab", tabCaptions[index], 32f + index * 190f,
-                85f, tabWidth, 44f, Tan, Ink, out tabLabels[index]);
+            tabs[index] = ButtonAt(edge, tabNames[index] + " Tab", TabCaptions[index], 12f,
+                92f + index * 48f, RailWidth - 24f, 40f, Walnut, RailText, out tabLabels[index]);
+            var label = tabLabels[index];
+            label.rectTransform.anchoredPosition = new Vector2(16f, 0f);
+            label.rectTransform.sizeDelta -= new Vector2(24f, 0f);
+            label.alignment = TextAnchor.MiddleLeft;
             tabs[index].onClick.AddListener(() => SelectTab(pageIndex));
-            pages[index] = Rect(tabNames[index] + " Page", card, 32f, 149f, ContentWidth, 423f);
+            pages[index] = Rect(tabNames[index] + " Page", edge, ContentX, 92f, ContentWidth,
+                index == ExitTabIndex ? 448f : 380f);
         }
 
+        cloud = GetComponent<GameSaveSync>();
         BuildGraphics(pages[0]);
         BuildSound(pages[1]);
         BuildControls(pages[2]);
         tabs[ExitTabIndex].gameObject.name = "ExitTab";
         BuildExit(pages[ExitTabIndex]);
-        SelectTab(0);
-        actionStatus = Label("Actions Status", card, "", 18, 32f, 570f, ContentWidth, 34f);
-        Surface(Rect("Footer Rule", card, 32f, 610f, ContentWidth, 2f), Edge, false);
-        var reset = ButtonAt(card, "Reset", "기본값", 32f, 636f, 140f, 46f, Tan, Ink, out _);
-        applyButton = ButtonAt(card, "Apply", "적용", 580f, 636f, 136f, 46f, Tan, Ink, out _);
-        saveButton = ButtonAt(card, "Save", "설정 저장", 732f, 636f, 136f, 46f, Leather, Paper, out _);
-        closeButton = ButtonAt(card, "Close", "닫기", 829f, 14f, 58f, 58f, RowB, Ink, out _);
+        if (cloud != null) cloud.Changed += RefreshCloud;
+        RefreshCloud();
+
+        footer = Rect("Settings Actions", edge, ContentX, 484f, ContentWidth, 68f);
+        Rule(footer, 0f, 0f, ContentWidth);
+        actionStatus = Label("Actions Status", footer, "", 16, 0f, 8f, ContentWidth - 264f, 56f);
+        actionStatus.color = MutedInk;
+        resetButton = ButtonAt(edge, "Reset", "전체 기본값 복원", 16f, 504f, RailWidth - 32f, 40f,
+            Leather, Paper, out _);
+        applyButton = ButtonAt(footer, "Apply", "적용", ContentWidth - 240f, 20f, 100f, 40f, Field, Ink, out _);
+        saveButton = ButtonAt(footer, "Save", "설정 저장", ContentWidth - 132f, 20f, 132f, 40f, Walnut, Paper, out _);
+        closeButton = ButtonAt(edge, "Close", "닫기", CardWidth - 64f, 20f, 40f, 40f, Field, Ink, out _);
         GamePanelStyle.Current.SetCloseIcon(closeButton);
-        reset.onClick.AddListener(() => ResetRequested?.Invoke());
+        var closeIcon = closeButton.targetGraphic.rectTransform;
+        closeIcon.offsetMin = Vector2.one * 4f;
+        closeIcon.offsetMax = Vector2.one * -4f;
+        resetButton.onClick.AddListener(() => ResetRequested?.Invoke());
         applyButton.onClick.AddListener(() => ApplyRequested?.Invoke());
         saveButton.onClick.AddListener(() => SaveRequested?.Invoke());
         closeButton.onClick.AddListener(() => CloseRequested?.Invoke());
+        SelectTab(0);
         overlay.SetActive(false);
         controlsBuilt = true;
     }
 
     private void BuildGraphics(Transform page)
     {
-        screenModeButtons = ChoiceButtons(Row(page, 0, "Screen Mode", "화면 모드"),
+        screenModeButtons = ChoiceButtons(GraphicsGroup(page, 0, "Screen Mode", "화면 모드"),
             new[] { "전체화면", "테두리 없는 창", "창 모드" }, index => ScreenModeChanged?.Invoke(ScreenModes[index]));
 
-        var row = Row(page, 1, "Resolution", "해상도");
-        const float arrowWidth = 64f;
-        var previous = ButtonAt(row, "Previous Resolution", "◀", ControlX, 3f, arrowWidth, RowHeight - 9f, Tan, Ink, out _);
-        var next = ButtonAt(row, "Next Resolution", "▶", ControlX + ControlWidth - arrowWidth, 3f, arrowWidth,
-            RowHeight - 9f, Tan, Ink, out _);
-        resolutionLabel = Label("Current Resolution", row, "", 21, ControlX + arrowWidth, 3f,
-            ControlWidth - 2f * arrowWidth, RowHeight - 9f, TextAnchor.MiddleCenter);
+        var row = GraphicsGroup(page, 1, "Resolution", "해상도");
+        const float arrowWidth = 52f;
+        Surface(Rect("Resolution Field", row, 0f, 36f, ContentWidth, 44f), Field);
+        var previous = ButtonAt(row, "Previous Resolution", "◀", 0f, 36f, arrowWidth, 44f, Field, Ink, out _);
+        var next = ButtonAt(row, "Next Resolution", "▶", ContentWidth - arrowWidth, 36f, arrowWidth,
+            44f, Field, Ink, out _);
+        resolutionLabel = Label("Current Resolution", row, "", 18, arrowWidth, 36f,
+            ContentWidth - 2f * arrowWidth, 44f, TextAnchor.MiddleCenter);
         resolutions.AddRange(Screen.resolutions.Select(value => new Vector2Int(value.width, value.height))
             .Where(value => value.x > 0 && value.y > 0).Distinct());
         var current = CurrentResolution();
@@ -316,7 +322,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         previous.onClick.AddListener(() => StepResolution(-1));
         next.onClick.AddListener(() => StepResolution(1));
 
-        var qualityRow = Row(page, 2, "Graphics Preset", "그래픽 품질");
+        var qualityRow = GraphicsGroup(page, 2, "Graphics Preset", "그래픽 품질");
         graphicsPresetLabel = qualityRow.GetComponentInChildren<Text>();
         graphicsPresetButtons = ChoiceButtons(qualityRow, new[] { "낮음", "보통", "높음" },
             index => GraphicsPresetChanged?.Invoke(index));
@@ -345,11 +351,12 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     {
         sensitivitySlider = SliderRow(page, 0, "Mouse sensitivity", "마우스 감도", .25f, 2f, Multiplier,
             value => MouseSensitivityChanged?.Invoke(value), out sensitivityValue);
-        Label("Keyboard instructions", page, "키를 선택한 뒤 새 키를 누르세요. 이미 쓰는 키는 두 동작의 키를 맞바꿉니다.",
-            18, 16f, 53f, ContentWidth - 32f, 32f);
-
-        const float gap = 12f;
-        const float rowHeight = 40f;
+        var hint = Label("Keyboard instructions", page, "변경할 키를 선택하세요. 이미 사용 중인 키는 서로 바뀝니다.",
+            15, 0f, 65f, ContentWidth, 26f);
+        hint.color = MutedInk;
+        const float gap = 32f;
+        const float rowHeight = 35f;
+        const float keyWidth = 112f;
         float columnWidth = (ContentWidth - gap) * .5f;
         int firstColumnCount = (int)KeyboardAction.Inventory;
         for (int i = 0; i < keyLabels.Length; i++)
@@ -358,24 +365,44 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
             bool rightColumn = i >= firstColumnCount;
             int rowIndex = rightColumn ? i - firstColumnCount : i;
             var row = Rect(action + " Row", page, rightColumn ? columnWidth + gap : 0f,
-                90f + rowIndex * rowHeight, columnWidth, rowHeight - 3f);
-            Surface(row, rowIndex % 2 == 0 ? RowA : RowB);
-            Label(action + " Label", row, KeyboardCaptions[i], 19, 13f, 0f, 226f, rowHeight - 3f);
-            keyButtons[i] = ButtonAt(row, action + " Key", "", columnWidth - 167f, 2f, 159f,
-                rowHeight - 7f, Tan, Ink, out keyLabels[i]);
+                96f + rowIndex * rowHeight, columnWidth, rowHeight);
+            Label(action + " Label", row, KeyboardCaptions[i], 16, 0f, 0f, columnWidth - keyWidth - 8f, 32f);
+            keyButtons[i] = ButtonAt(row, action + " Key", "", columnWidth - keyWidth, 0f, keyWidth,
+                31f, Field, Ink, out keyLabels[i]);
+            keyLabels[i].fontSize = 15;
             keyButtons[i].onClick.AddListener(() => KeyBindingRequested?.Invoke(action));
         }
     }
 
     private void BuildExit(Transform page)
     {
-        const float buttonWidth = 344f;
-        const float buttonHeight = 58f;
-        const float buttonX = (ContentWidth - buttonWidth) / 2f;
-        returnToTitleButton = ButtonAt(page, "ReturnToTitle", "타이틀로 돌아가기", buttonX, 56f,
-            buttonWidth, buttonHeight, Leather, Paper, out _);
-        var quitButton = ButtonAt(page, "QuitGame", "게임 종료하기", buttonX, 132f,
-            buttonWidth, buttonHeight, Tan, Ink, out _);
+        GroupLabel(page, "Game progress", "게임 진행", 25f);
+        gameLoadButton = ButtonAt(page, "Load Game", "불러오기", ContentWidth - 304f, 18f, 148f, 44f, Field, Ink, out _);
+        gameSaveButton = ButtonAt(page, "Save Game", "게임 저장", ContentWidth - 148f, 18f, 148f, 44f, Leather, Paper, out _);
+        gameLoadButton.onClick.AddListener(() => cloud?.LoadGame());
+        gameSaveButton.onClick.AddListener(() => cloud?.SaveGame());
+
+        Rule(page, 0f, 96f, ContentWidth);
+        GroupLabel(page, "Save account", "저장 계정", 135f);
+        googleButton = ButtonAt(page, "Google Sign In", "Google 로그인", ContentWidth - 180f, 128f, 180f, 44f, Field, Ink, out googleLabel);
+        var icon = Rect("Google", googleButton.transform, 12f, 10f, 24f, 24f).gameObject.AddComponent<Image>();
+        icon.sprite = Resources.Load<Sprite>("GoogleSignIn");
+        icon.preserveAspect = true;
+        icon.raycastTarget = false;
+        googleLabel.rectTransform.anchoredPosition = new Vector2(36f, 0f);
+        googleLabel.rectTransform.sizeDelta -= new Vector2(40f, 0f);
+        googleButton.onClick.AddListener(() => cloud?.ConnectOrSync());
+        logoutButton = ButtonAt(page, "Sign out", "로그아웃", ContentWidth - 304f, 128f, 116f, 44f, Field, Ink, out _);
+        logoutButton.onClick.AddListener(() => cloud?.Disconnect());
+        cloudStatus = Label("Cloud save status", page, "", 16, 0f, 188f, ContentWidth, 100f, TextAnchor.UpperLeft);
+        cloudStatus.color = MutedInk;
+
+        Rule(page, 0f, 304f, ContentWidth);
+        GroupLabel(page, "Leave game", "나가기", 343f);
+        returnToTitleButton = ButtonAt(page, "ReturnToTitle", "타이틀로 돌아가기", ContentWidth - 304f, 336f,
+            180f, 44f, Field, Ink, out _);
+        var quitButton = ButtonAt(page, "QuitGame", "게임 종료", ContentWidth - 116f, 336f,
+            116f, 44f, Field, Ink, out _);
         returnToTitleButton.gameObject.name = "ReturnToTitle";
         quitButton.gameObject.name = "QuitGame";
         returnToTitleButton.onClick.AddListener(() => ReturnToTitleRequested?.Invoke());
@@ -386,33 +413,55 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     {
         if (index != 2) KeyBindingRequested?.Invoke(null);
         activeTab = index;
+        pageTitle.text = TabCaptions[index];
+        footer.gameObject.SetActive(index != ExitTabIndex);
+        resetButton.gameObject.SetActive(index != ExitTabIndex);
         for (int page = 0; page < pages.Length; page++)
         {
             bool selected = page == index;
             pages[page].gameObject.SetActive(selected);
-            ((Image)tabs[page].targetGraphic).color = selected ? Leather : Tan;
-            tabLabels[page].color = selected ? Paper : Ink;
+            tabs[page].targetGraphic.color = selected ? Paper : Walnut;
+            tabLabels[page].color = selected ? Ink : RailText;
+            tabLabels[page].font = selected ? semiboldFont : mediumFont;
         }
     }
 
     private RectTransform Row(Transform parent, int index, string id, string caption)
     {
-        var row = Rect(id + " Row", parent, 0f, index * RowHeight, ContentWidth, RowHeight - 3f);
-        Surface(row, index % 2 == 0 ? RowA : RowB);
-        Label(id + " label", row, caption, 22, 17f, 0f, 260f, RowHeight - 3f);
+        var row = Rect(id + " Row", parent, 0f, index * RowHeight, ContentWidth, RowHeight);
+        Label(id + " label", row, caption, 18, 0f, 0f, ControlX - 16f, RowHeight);
+        Rule(row, 0f, RowHeight - 1f, ContentWidth);
+        return row;
+    }
+
+    private void Rule(Transform parent, float x, float y, float width) =>
+        Surface(Rect("Divider", parent, x, y, width, 1f), Divider, false);
+
+    private Text GroupLabel(Transform parent, string id, string caption, float y)
+    {
+        var label = Label(id + " label", parent, caption, 19, 0f, y, ContentWidth, 30f);
+        label.font = semiboldFont;
+        return label;
+    }
+
+    private RectTransform GraphicsGroup(Transform page, int index, string id, string caption)
+    {
+        var row = Rect(id + " Row", page, 0f, 10f + index * 120f, ContentWidth, 100f);
+        GroupLabel(row, id, caption, 0f);
+        if (index < 2) Rule(row, 0f, 100f, ContentWidth);
         return row;
     }
 
     private Button[] ChoiceButtons(RectTransform row, string[] choices, Action<int> select)
     {
-        const float gap = 5f;
-        float width = (ControlWidth - (choices.Length - 1) * gap) / choices.Length;
+        const float gap = 8f;
+        float width = (ContentWidth - (choices.Length - 1) * gap) / choices.Length;
         var buttons = new Button[choices.Length];
         for (int i = 0; i < choices.Length; i++)
         {
             int index = i;
-            buttons[i] = ButtonAt(row, choices[i], choices[i], ControlX + i * (width + gap), 3f,
-                width, RowHeight - 9f, Tan, Ink, out _);
+            buttons[i] = ButtonAt(row, choices[i], choices[i], i * (width + gap), 36f,
+                width, 44f, Field, Ink, out _);
             buttons[i].onClick.AddListener(() => select(index));
         }
         return buttons;
@@ -422,7 +471,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     {
         for (int i = 0; i < buttons.Length; i++)
         {
-            buttons[i].targetGraphic.color = i == selected ? Leather : Tan;
+            buttons[i].targetGraphic.color = i == selected ? Leather : Field;
             buttons[i].GetComponentInChildren<Text>().color = i == selected ? Paper : Ink;
         }
     }
@@ -431,24 +480,24 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         Func<float, string> formatter, Action<float> onChanged, out Text valueLabel)
     {
         var row = Row(parent, index, id, caption);
-        var root = Rect(id + " Slider", row, ControlX, 3f, ControlWidth - 108f, RowHeight - 9f);
+        var root = Rect(id + " Slider", row, ControlX, 10f, ContentWidth - ControlX - 80f, 44f);
         Surface(root, new Color(1f, 1f, 1f, .01f), false).raycastTarget = true;
-        var rail = Rect("Rail", root, 0f, 0f, 0f, 6f);
+        var rail = Rect("Rail", root, 0f, 0f, -16f, 6f);
         rail.anchorMin = new Vector2(0f, 0.5f);
         rail.anchorMax = new Vector2(1f, 0.5f);
         rail.pivot = Vector2.one * 0.5f;
         rail.anchoredPosition = Vector2.zero;
-        Surface(rail, Track);
+        Surface(rail, Divider);
         var fill = Rect("Fill", rail, 0f, 0f, 0f, 0f);
         Stretch(fill);
         Surface(fill, Leather);
         // Slider drives its handle to stretch vertically across this area.
-        var handleArea = Rect("Handle Area", root, 0f, 0f, -20f, 18f);
+        var handleArea = Rect("Handle Area", root, 0f, 0f, -16f, 16f);
         handleArea.anchorMin = new Vector2(0f, .5f);
         handleArea.anchorMax = new Vector2(1f, .5f);
         handleArea.pivot = Vector2.one * .5f;
         handleArea.anchoredPosition = Vector2.zero;
-        var handle = Rect("Handle", handleArea, 0f, 0f, 20f, 0f);
+        var handle = Rect("Handle", handleArea, 0f, 0f, 16f, 0f);
         handle.anchorMin = handle.anchorMax = handle.pivot = Vector2.one * 0.5f;
         handle.anchoredPosition = Vector2.zero;
         var handleImage = Surface(handle, Leather);
@@ -458,7 +507,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         slider.fillRect = fill;
         slider.handleRect = handle;
         slider.targetGraphic = handleImage;
-        var value = Label(id + " value", row, "", 21, ControlX + ControlWidth - 98f, 0f, 97f, RowHeight - 3f,
+        var value = Label(id + " value", row, "", 17, ContentWidth - 76f, 0f, 76f, RowHeight,
             TextAnchor.MiddleRight);
         value.font = semiboldFont;
         valueLabel = value;
@@ -473,13 +522,14 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
     private SettingsSwitch SwitchRow(Transform parent, int index, string id, string caption, Action<bool> onChanged)
     {
         var row = Row(parent, index, id, caption);
-        var root = Rect(id + " Toggle", row, ControlX, 3f, ControlWidth, RowHeight - 9f);
-        var background = Surface(root, Paper);
+        const float width = 108f;
+        var root = Rect(id + " Toggle", row, ContentWidth - width, 10f, width, 44f);
+        var background = Surface(root, Field);
         background.raycastTarget = true;
-        var rail = Surface(Rect("Track", root, ControlWidth - 80f, 7f, 64f, 24f), Track);
-        var knob = Rect("Knob", rail.rectTransform, 4f, 3f, 18f, 18f);
+        var rail = Surface(Rect("Track", root, 56f, 10f, 44f, 24f), MutedInk);
+        var knob = Rect("Knob", rail.rectTransform, 4f, 4f, 16f, 16f);
         Surface(knob, Paper);
-        var label = Label("Value", root, "", 21, 15f, 0f, ControlWidth - 100f, RowHeight - 9f);
+        var label = Label("Value", root, "", 16, 4f, 0f, 52f, 44f, TextAnchor.MiddleCenter);
         var toggle = root.gameObject.AddComponent<Toggle>();
         toggle.targetGraphic = background;
         var control = new SettingsSwitch(toggle, rail, knob, label);
@@ -498,11 +548,16 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         var root = Rect(name + " Button", parent, x, y, width, height);
         var surface = Surface(root, background);
         surface.raycastTarget = true;
-        label = Label("Caption", root, caption, 22, 0f, 0f, width, height, TextAnchor.MiddleCenter);
+        label = Label("Caption", root, caption, 17, 0f, 0f, width, height, TextAnchor.MiddleCenter);
         label.color = foreground;
-        label.font = semiboldFont;
+        label.font = mediumFont;
         var button = root.gameObject.AddComponent<Button>();
         button.targetGraphic = surface;
+        var colors = button.colors;
+        colors.highlightedColor = colors.selectedColor = new Color32(232, 218, 203, 255);
+        colors.pressedColor = new Color32(203, 184, 163, 255);
+        colors.disabledColor = new Color32(209, 200, 190, 220);
+        button.colors = colors;
         return button;
     }
 
@@ -516,7 +571,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         label.fontSize = size;
         label.color = Ink;
         label.alignment = anchor;
-        label.verticalOverflow = VerticalWrapMode.Overflow;
+        label.verticalOverflow = VerticalWrapMode.Truncate;
         label.raycastTarget = false;
         return label;
     }
@@ -530,6 +585,7 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
         {
             image.sprite = rounded;
             image.type = Image.Type.Sliced;
+            image.pixelsPerUnitMultiplier = 3f;
         }
         return image;
     }
@@ -598,8 +654,8 @@ public sealed class SettingsView_TEMP : MonoBehaviour, ISettingsView
 
         public void Paint(bool enabled)
         {
-            track.color = enabled ? Leather : Track;
-            knob.anchoredPosition = new Vector2(enabled ? 42f : 4f, -3f);
+            track.color = enabled ? Leather : MutedInk;
+            knob.anchoredPosition = new Vector2(enabled ? 24f : 4f, -4f);
             value.text = enabled ? "켜짐" : "꺼짐";
         }
     }
