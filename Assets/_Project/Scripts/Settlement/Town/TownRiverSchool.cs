@@ -10,41 +10,25 @@ internal sealed class TownRiverSchool
         internal readonly Transform Body;
         internal readonly int Length;
         internal Vector3 Goal;
+        private readonly GameObject model, shadow;
+        private readonly MeshRenderer shadowRenderer;
+        private readonly MaterialPropertyBlock shadowProperties = new();
+        private static readonly int TailBend = Shader.PropertyToID("_TailBend");
         private readonly Transform tail;
         private readonly Quaternion tailRest;
         private readonly Vector3 tailAxis;
         private Vector3 heading;
         private float beat;
 
-        internal Swimmer(TownFishItem fish, Transform parent, Vector3 surface, Dictionary<Material, Material> waterMaterials)
+        internal Swimmer(TownFishItem fish, Transform parent, Vector3 surface, Mesh shadowMesh, Material shadowMaterial)
         {
             Fish = fish;
             Length = Random.Range(fish.lengthRangeCm.x, fish.lengthRangeCm.y + 1);
             Body = new GameObject("Swimming " + fish.displayName).transform;
             Body.SetParent(parent, false);
             Body.position = surface + Vector3.down * Depth;
-            var model = Object.Instantiate(fish.model, Body, false);
+            model = Object.Instantiate(fish.model, Body, false);
             model.transform.localScale *= Length / 30f;
-            // A little reflected light keeps the flank and fins legible in shaded water.
-            foreach (var renderer in model.GetComponentsInChildren<MeshRenderer>())
-            {
-                var slots = renderer.sharedMaterials;
-                for (int i = 0; i < slots.Length; i++)
-                {
-                    var original = slots[i];
-                    if (!original || !original.HasProperty("_EmissionColor")) continue;
-                    if (!waterMaterials.TryGetValue(original, out var lit))
-                    {
-                        lit = new Material(original);
-                        lit.EnableKeyword("_EMISSION");
-                        if (original.GetColor("_EmissionColor").maxColorComponent <= 0f)
-                            lit.SetColor("_EmissionColor", Color.Lerp(original.color, new Color(.64f,.83f,.84f), .16f) * .20f);
-                        waterMaterials.Add(original, lit);
-                    }
-                    slots[i] = lit;
-                }
-                renderer.sharedMaterials = slots;
-            }
             var eye = model.transform.Find("Eye rim");
             var fin = model.transform.Find("Caudal");
             if (eye != null && fin != null)
@@ -61,6 +45,20 @@ internal sealed class TownRiverSchool
                 tailRest = tail.localRotation;
                 tailAxis = tail.InverseTransformDirection(Vector3.up);
             }
+            model.SetActive(false);
+
+            // All swimming species use an anonymous shadow on the water.
+            // The real 3D model is revealed only after the catch succeeds.
+            shadow = new GameObject("Water fish silhouette", typeof(MeshFilter), typeof(MeshRenderer));
+            shadow.transform.SetParent(Body, false);
+            shadow.transform.localPosition = Vector3.up * (Depth + .012f);
+            float shadowLength = Mathf.Max(.22f, Length * .012f);
+            shadow.transform.localScale = new Vector3(shadowLength * .47f, 1f, shadowLength);
+            shadow.GetComponent<MeshFilter>().sharedMesh = shadowMesh;
+            shadowRenderer = shadow.GetComponent<MeshRenderer>();
+            shadowRenderer.sharedMaterial = shadowMaterial;
+            shadowRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            shadowRenderer.receiveShadows = false;
             heading = Vector3.forward;
             beat = Random.value * Mathf.PI * 2;
             Goal = surface;
@@ -76,12 +74,21 @@ internal sealed class TownRiverSchool
             beat += dt * (6f + speed * 5f);
             Body.rotation = Quaternion.LookRotation(heading) * Quaternion.Euler(0, Mathf.Sin(beat) * 5f, 0);
             if (tail != null) tail.localRotation = tailRest * Quaternion.AngleAxis(Mathf.Sin(beat) * 19f, tailAxis);
+            shadowProperties.SetFloat(TailBend, Mathf.Sin(beat) * .23f);
+            shadowRenderer.SetPropertyBlock(shadowProperties);
+        }
+
+        internal void Reveal()
+        {
+            shadow.SetActive(false);
+            model.SetActive(true);
         }
     }
 
     internal const float Depth = .085f;
     private readonly List<Swimmer> residents = new();
-    private readonly Dictionary<Material, Material> waterMaterials = new();
+    private readonly Mesh shadowMesh;
+    private readonly Material shadowMaterial;
     private readonly HashSet<Vector2Int> wet = new();
     private readonly List<Vector3> points = new();
     private readonly TownRiverWater river;
@@ -98,6 +105,16 @@ internal sealed class TownRiverSchool
         this.river = river;
         step = river.terrain.terrainData.heightmapScale;
         origin = river.terrain.transform.position;
+        shadowMaterial = new Material(Resources.Load<Shader>("FishingFx/FishShadow"));
+        shadowMesh = new Mesh { name = "River fish silhouette plane" };
+        shadowMesh.vertices = new[]
+        {
+            new Vector3(-.5f,0,-.5f), new Vector3(.5f,0,-.5f),
+            new Vector3(-.5f,0,.5f), new Vector3(.5f,0,.5f)
+        };
+        shadowMesh.uv = new[] { Vector2.zero, Vector2.right, Vector2.up, Vector2.one };
+        shadowMesh.triangles = new[] { 0,2,1,1,2,3 };
+        shadowMesh.RecalculateBounds();
         foreach (var pool in pools)
             foreach (var p in pool) { wet.Add(Cell(p)); points.Add(p); }
 
@@ -115,11 +132,12 @@ internal sealed class TownRiverSchool
     private Vector2Int Cell(Vector3 p) => new(Mathf.RoundToInt((p.x-origin.x)/step.x),
         Mathf.RoundToInt((p.z-origin.z)/step.z));
 
-    private Swimmer Spawn(Vector3 p) => new(species[Random.Range(0, species.Length)], parent, p, waterMaterials);
+    private Swimmer Spawn(Vector3 p) => new(species[Random.Range(0, species.Length)], parent, p, shadowMesh, shadowMaterial);
 
     internal void Dispose()
     {
-        foreach (var material in waterMaterials.Values) Object.Destroy(material);
+        Object.Destroy(shadowMesh);
+        Object.Destroy(shadowMaterial);
     }
 
     // Stop at the first dry sample, so even long routes cannot cut across a peninsula.
@@ -180,7 +198,7 @@ internal sealed class TownRiverSchool
         specialHook = special != null;
         if (specialHook)
         {
-            hooked = new Swimmer(special, parent, NextPool(bait), waterMaterials);
+            hooked = new Swimmer(special, parent, NextPool(bait), shadowMesh, shadowMaterial);
             return hooked;
         }
         float best = 5f;
@@ -199,6 +217,7 @@ internal sealed class TownRiverSchool
     internal void Release(bool landed)
     {
         if (hooked == null) return;
+        if (landed) hooked.Reveal();
         if (specialHook)
         {
             // A rare visitor belongs to this cast only, so it never enters the normal patrol pool.
