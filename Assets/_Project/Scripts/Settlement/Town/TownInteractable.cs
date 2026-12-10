@@ -32,6 +32,7 @@ public class TownInteractable : MonoBehaviour
         interactRadius = radius;
         verticalRange = height;
     }
+    internal void SetLabel(string value) => label = value;
 
     // 0 이하이면 높이를 보지 않는다(기존 동작).
     public float VerticalRange => verticalRange;
