@@ -237,9 +237,11 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
     private static void DiscardItemsOnExpulsion()
     {
         var inventory = InventoryProvider.Current;
+        var before = RaidQuest_TEMP.InventoryCounts(inventory);
         if (inventory is PlayerInventory playerInventory)
         {
             playerInventory.DiscardItemsOnExpulsion();
+            RaidQuest_TEMP.ReconcileLostItems(before, inventory);
             return;
         }
         if (inventory == null) return;
@@ -248,6 +250,7 @@ public sealed class PlayerCaptureResponse : MonoBehaviour
         // and repeated references represent multiple items in a stack.
         var items = new List<ItemData>(inventory.GetItems());
         foreach (var item in items) inventory.Remove(item);
+        RaidQuest_TEMP.ReconcileLostItems(before, inventory);
     }
 
     private void OnDisable()
