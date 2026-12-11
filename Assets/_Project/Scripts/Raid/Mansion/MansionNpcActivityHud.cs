@@ -16,6 +16,7 @@ public sealed class MansionNpcActivityHud : MonoBehaviour
         public Text detail;
     }
 
+    [SerializeField] private bool showActivityPanel;
     [SerializeField] private RectTransform safeAreaRoot;
     [SerializeField] private Row[] rows;
 
@@ -28,7 +29,7 @@ public sealed class MansionNpcActivityHud : MonoBehaviour
 
     private void OnEnable()
     {
-        if (safeAreaRoot != null) safeAreaRoot.gameObject.SetActive(true);
+        if (safeAreaRoot != null) safeAreaRoot.gameObject.SetActive(showActivityPanel);
         refreshAt = 0f;
     }
 
@@ -39,7 +40,7 @@ public sealed class MansionNpcActivityHud : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (safeAreaRoot == null || rows == null) return;
+        if (!showActivityPanel || safeAreaRoot == null || rows == null) return;
 
         var size = new Vector2Int(Screen.width, Screen.height);
         if (size.x > 0 && size.y > 0 && (screenSize != size || safeArea != Screen.safeArea))
