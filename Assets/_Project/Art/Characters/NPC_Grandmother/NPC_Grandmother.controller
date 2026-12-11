@@ -258,7 +258,8 @@ AnimatorStateMachine:
   m_AnyStateTransitions: []
   m_EntryTransitions: []
   m_StateMachineTransitions: {}
-  m_StateMachineBehaviours: []
+  m_StateMachineBehaviours:
+  - {fileID: 7466116895349147036}
   m_AnyStatePosition: {x: 50, y: 20, z: 0}
   m_EntryPosition: {x: 50, y: 120, z: 0}
   m_ExitPosition: {x: 800, y: 120, z: 0}
@@ -410,7 +411,7 @@ AnimatorState:
   m_MirrorParameterActive: 0
   m_CycleOffsetParameterActive: 0
   m_TimeParameterActive: 0
-  m_Motion: {fileID: 7838253878293898053, guid: 92f899dea9cbca545b2d4c1a394869fc, type: 3}
+  m_Motion: {fileID: -5457402946449192017, guid: d934bcf13e04a7b408b0fba8ab61ff28, type: 3}
   m_Tag: 
   m_SpeedParameter: 
   m_MirrorParameter: 
@@ -592,12 +593,26 @@ AnimatorState:
   m_MirrorParameterActive: 0
   m_CycleOffsetParameterActive: 0
   m_TimeParameterActive: 0
-  m_Motion: {fileID: -5930188329119161619, guid: 92f899dea9cbca545b2d4c1a394869fc, type: 3}
+  m_Motion: {fileID: -8373004944006686768, guid: d934bcf13e04a7b408b0fba8ab61ff28, type: 3}
   m_Tag: 
   m_SpeedParameter: 
   m_MirrorParameter: 
   m_CycleOffsetParameter: 
   m_TimeParameter: 
+--- !u!114 &7466116895349147036
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0347f1b490fa504419d4228e3b759134, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::NpcNativeLocomotion
+  walk: {fileID: -5930188329119161619, guid: 92f899dea9cbca545b2d4c1a394869fc, type: 3}
+  run: {fileID: 7838253878293898053, guid: 92f899dea9cbca545b2d4c1a394869fc, type: 3}
 --- !u!1102 &7673450033668227325
 AnimatorState:
   serializedVersion: 6
