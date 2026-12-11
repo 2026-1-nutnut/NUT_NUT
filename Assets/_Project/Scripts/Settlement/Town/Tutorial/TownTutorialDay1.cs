@@ -102,7 +102,7 @@ public class TownTutorialDay1 : MonoBehaviour
         new CameraKey { key = "Bed" }
     };
     [Tooltip("camPoint로 카메라가 천천히 이동하는 시간(초).")]
-    [SerializeField, Min(0f)] private float cameraGlideSeconds = 1.6f;
+    [SerializeField, Min(0f)] private float cameraGlideSeconds = 0.75f;
     [Tooltip("이 거리(m)보다 멀리 옮길 때는 날아가지 않고 짧은 암전으로 바꾼다(둥지 안처럼 먼 곳).")]
     [SerializeField, Min(0f)] private float cameraCutDistance = 25f;
     [Tooltip("대사의 {rent} 자리에 들어갈 집세(도토리 개수).")]
@@ -439,13 +439,14 @@ public class TownTutorialDay1 : MonoBehaviour
             }
 
             HideLandlord();
-            SetCameraTarget(nestCamPoint, 0f);
         }
 
         box.SkipRequested -= HandleSkipRequested;
         box.HideAll();
         box.SkipVisible = false;
         Debug.Log("[TownTutorialDay1] 둥지 소개 끝" + (skipRequested ? " (Skip)" : string.Empty), this);
+
+        yield return ReturnFromNestDialogue();
 
         // 목표 표시: 크게 보여 준 뒤 왼쪽 위로 줄어든다.
         completedThisRun = true;
@@ -494,6 +495,24 @@ public class TownTutorialDay1 : MonoBehaviour
         talkFinished = true;
     }
 
+    private IEnumerator ReturnFromNestDialogue()
+    {
+        Camera main = Camera.main;
+        if (!cameraFixed || main == null || !main.TryGetComponent(out TownThirdPersonCameraLink_TEMP link) ||
+            !link.isActiveAndEnabled)
+        {
+            yield break;
+        }
+
+        cameraFixed = false;
+        cameraTarget = null;
+        link.BeginDialogueReturn();
+        while (link != null && link.IsReturningFromDialogue)
+        {
+            yield return null;
+        }
+    }
+
     private IEnumerator ShowTutorialLine(TutorialDialogueSet.Line line, string text) =>
         line.Thought ? box.Think(line.Speaker, text) : box.Say(line.Speaker, text);
 
@@ -501,7 +520,7 @@ public class TownTutorialDay1 : MonoBehaviour
     {
         if (!string.IsNullOrEmpty(line.CamPoint))
         {
-            MoveCameraToKey(line.CamPoint);
+            yield return MoveCameraToKey(line.CamPoint);
         }
 
         yield return ShowTutorialLine(line, line.Text.Replace("{rent}", rentAmount.ToString()));
@@ -513,7 +532,7 @@ public class TownTutorialDay1 : MonoBehaviour
         }
     }
 
-    private void MoveCameraToKey(string key)
+    private IEnumerator MoveCameraToKey(string key)
     {
         Transform point = null;
         foreach (CameraKey entry in cameraKeys)
@@ -530,26 +549,26 @@ public class TownTutorialDay1 : MonoBehaviour
             point = nestCamPoint;
         }
 
-        if (point == null)
+        if (point == null || point == cameraTarget)
         {
-            // 지점이 비어 있으면 카메라를 옮기지 않는다.
-            return;
+            yield break;
         }
 
+        box.HideAll();
         Camera main = Camera.main;
         bool far = main != null && Vector3.Distance(main.transform.position, point.position) > cameraCutDistance;
         if (far)
         {
-            if (cameraCut != null)
-            {
-                StopCoroutine(cameraCut);
-            }
-
             cameraCut = StartCoroutine(CutCameraTo(point));
+            yield return cameraCut;
         }
         else
         {
             SetCameraTarget(point, cameraGlideSeconds);
+            while (cameraBlend < 1f)
+            {
+                yield return null;
+            }
         }
     }
 
@@ -714,8 +733,6 @@ public class TownTutorialDay1 : MonoBehaviour
 
     private IEnumerator MoveIntoTalk()
     {
-        SetCameraTarget(landlordCamPoint, cameraMoveSeconds);
-
         bool movePlayer = movePlayerIntoTalk && player != null && playerTalkPoint != null;
         if (movePlayerIntoTalk && !movePlayer)
         {
@@ -724,6 +741,7 @@ public class TownTutorialDay1 : MonoBehaviour
 
         if (!movePlayer)
         {
+            SetCameraTarget(landlordCamPoint, cameraMoveSeconds);
             while (cameraBlend < 1f)
             {
                 yield return null;
@@ -743,6 +761,7 @@ public class TownTutorialDay1 : MonoBehaviour
         Quaternion walkRotation = distance > 0.01f ? Quaternion.LookRotation(flat / distance, Vector3.up) : startRotation;
         float walkSeconds = distance / Mathf.Max(0.1f, playerWalkSpeed);
         float total = Mathf.Max(cameraMoveSeconds, walkSeconds + playerTurnSeconds);
+        SetCameraTarget(landlordCamPoint, total);
 
         if (playerAnimator == null)
         {
@@ -918,17 +937,15 @@ public class TownTutorialDay1 : MonoBehaviour
             townLighting.Apply(manager.CurrentPhase);
         }
 
-        // 고정 카메라를 풀고, 잠금이 풀리면 3인칭 카메라가 다람쥐 뒤로 다시 자리 잡게 한다.
-        if (cameraFixed)
+        // 중단된 연출이나 복귀가 남아 있으면 다음 프레임에 다람쥐 뒤로 다시 잡는다.
+        Camera main = Camera.main;
+        if (main != null && main.TryGetComponent(out TownThirdPersonCameraLink_TEMP link) &&
+            (cameraFixed || link.IsReturningFromDialogue))
         {
-            cameraFixed = false;
-            cameraTarget = null;
-            Camera main = Camera.main;
-            if (main != null && main.TryGetComponent(out TownThirdPersonCameraLink_TEMP link))
-            {
-                link.SnapBehindTarget();
-            }
+            link.SnapBehindTarget();
         }
+        cameraFixed = false;
+        cameraTarget = null;
 
         ReleaseLock();
         TownPlayerTemp.BlockJump(jumpBlockAfterTalk);

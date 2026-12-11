@@ -3428,7 +3428,7 @@ MonoBehaviour:
     point: {fileID: 1142521500}
   - key: Bed
     point: {fileID: 309599756}
-  cameraGlideSeconds: 1.6
+  cameraGlideSeconds: 0.75
   cameraCutDistance: 25
   rentAmount: 700
   landlordModel: {fileID: 788529310}
@@ -4373,6 +4373,7 @@ MonoBehaviour:
   jumpBlockAfterClose: 0.5
   onlyAtNight: 0
   speakerName: "\uCCAD\uC124\uBAA8"
+  dialogueCameraPoint: {fileID: 921835875}
 --- !u!1 &589258219
 GameObject:
   m_ObjectHideFlags: 0
@@ -5945,7 +5946,7 @@ Transform:
   m_GameObject: {fileID: 686455112}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: 0.98779684, z: -0, w: 0.15574798}
-  m_LocalPosition: {x: 5.31, y: 0.5045533, z: -2.76}
+  m_LocalPosition: {x: 5.25, y: -0.09, z: -0.9}
   m_LocalScale: {x: 1.3, y: 1.3, z: 1.3}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -19749,15 +19750,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 10b554940d5051329885b9965672f41f, type: 2}
     - target: {fileID: 3145035376114335671, guid: df9210c7e6854bc448dc2125ed935901, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 0.7315835
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 3145035376114335671, guid: df9210c7e6854bc448dc2125ed935901, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -0.2299034
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 3145035376114335671, guid: df9210c7e6854bc448dc2125ed935901, type: 3}
       propertyPath: m_LocalPosition.z
-      value: -1.0126968
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 3145035376114335671, guid: df9210c7e6854bc448dc2125ed935901, type: 3}
       propertyPath: m_LocalRotation.w
@@ -30378,7 +30379,7 @@ Transform:
   m_GameObject: {fileID: 1861859800}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: -0.7692308}
+  m_LocalPosition: {x: 0.6, y: 0.26, z: -0.4}
   m_LocalScale: {x: 0.7692308, y: 0.7692308, z: 0.7692308}
   m_ConstrainProportionsScale: 0
   m_Children: []
