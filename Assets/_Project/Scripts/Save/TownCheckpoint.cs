@@ -54,6 +54,7 @@ internal sealed class TownCheckpoint
     public int treeAcornsHarvested;
     public Vector3[] fallenTreeAcorns;
     public int fishingCasts;
+    public bool fishingAndTreesUnlocked;
     public CasinoPlayDay casino;
     public bool tutorialCompleted;
     public int tutorialNextLine;
@@ -78,6 +79,7 @@ internal sealed class TownCheckpoint
             treeAcornsHarvested = TownTreeHarvest.CountOn(game.CurrentDay),
             fallenTreeAcorns = TownTreeHarvest.DropsOn(game.CurrentDay),
             fishingCasts = FishingDay.UsedOn(game.CurrentDay),
+            fishingAndTreesUnlocked = TownUnlocks.FishingAndTrees,
             casino = CasinoPlayDay.Capture(game.CurrentDay),
             tutorialCompleted = TownIntroCutscene.Completed, tutorialNextLine = TownIntroCutscene.NextLine,
             extraRows = store.Rows - NestStorageProvider.BaseRows,
@@ -107,6 +109,8 @@ internal sealed class TownCheckpoint
         if (s.version == 1)
             s.tutorialCompleted = s.day > 1 || s.phase == DayPhase.EveningSort;
         if (s.version < 3) s.casino = null;
+        // Older saves omitted the unlock flag but may record use of either activity.
+        s.fishingAndTreesUnlocked |= s.treeAcornsHarvested > 0 || s.fishingCasts > 0;
         return s;
     }
 
@@ -137,6 +141,7 @@ internal sealed class TownCheckpoint
             NestStateProvider.Restore(nest);
             ShopState.Restore(day, purchases);
             FishingDay.Restore(day, fishingCasts);
+            TownUnlocks.RestoreProgress(fishingAndTreesUnlocked);
             CasinoPlayDay.Restore(day, casino);
             furniture();
             TownIntroCutscene.RestoreProgress(tutorialCompleted, tutorialNextLine);

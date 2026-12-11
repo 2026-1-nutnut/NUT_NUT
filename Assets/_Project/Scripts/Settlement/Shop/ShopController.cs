@@ -133,6 +133,14 @@ public class ShopController : MonoBehaviour
         transactions = new ShopTransactions(shop);
     }
 
+    private void Start()
+    {
+        if (shopkeeper == null) return;
+
+        TownNpcMarker.Create(shopkeeper.transform, "비버", "상점",
+            () => this != null && isActiveAndEnabled && shopPoint != null && shopPoint.isActiveAndEnabled);
+    }
+
     private void OnEnable()
     {
         if (shopView != null)
