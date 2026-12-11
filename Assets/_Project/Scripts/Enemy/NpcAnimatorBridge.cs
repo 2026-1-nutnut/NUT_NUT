@@ -21,6 +21,7 @@ public sealed class NpcAnimatorBridge : MonoBehaviour
 
     private string current;
     private string stairClip;
+    private NpcNativeLocomotion nativeLocomotion;
     private Transform hips;
     private Vector3 modelRestPosition;
     private Vector3 lastPosition;
@@ -38,6 +39,7 @@ public sealed class NpcAnimatorBridge : MonoBehaviour
         {
             animator.applyRootMotion = false;
             modelRestPosition = animator.transform.localPosition;
+            nativeLocomotion = animator.GetBehaviour<NpcNativeLocomotion>();
             if (animator.isHuman)
             {
                 rightUpperArm = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
@@ -106,6 +108,7 @@ public sealed class NpcAnimatorBridge : MonoBehaviour
     {
         if (animator == null || brain == null) return;
         animator.transform.localPosition = modelRestPosition;
+        if (nativeLocomotion != null) nativeLocomotion.ApplyPose(animator, Time.deltaTime);
         if (brain.AlignActivityHips && hips != null)
             animator.transform.position += brain.transform.position - hips.position;
         if (!brain.IsHolding) return;
@@ -141,6 +144,7 @@ public sealed class NpcAnimatorBridge : MonoBehaviour
         string state = Resolve(key);
         if (state == current) return;
         bool startInPose = current == null && brain != null && brain.IsInStartingRoutineActivity;
+        string previous = current;
         current = state;
         if (startInPose)
         {
@@ -149,6 +153,7 @@ public sealed class NpcAnimatorBridge : MonoBehaviour
         }
 
         float blend = key == "Attack" ? Mathf.Min(crossFade, AttackCrossFade) : crossFade;
+        if (nativeLocomotion != null && nativeLocomotion.TryPlay(animator, previous, state, blend)) return;
         animator.CrossFadeInFixedTime(state, blend, 0);
     }
 
