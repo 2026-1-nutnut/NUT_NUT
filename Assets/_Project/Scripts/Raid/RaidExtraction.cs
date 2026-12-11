@@ -24,9 +24,12 @@ public sealed class RaidExtraction : MonoBehaviour
     private PlayerController playerController;
     private InteractionPrompt doorPrompt;
     private static RaidExtraction returnDialog;
+    private static TitleScreenFade houseEntryFade;
+    private Coroutine houseEntryRoutine;
     private Canvas returnCanvas;
     private BoxCollider entryWindowBarrier;
     internal static bool ChoosingReturn => returnDialog != null;
+    internal static bool BlocksPlayerInput => ChoosingReturn || houseEntryFade != null;
     internal bool EnteredHouse { get; private set; }
     private float entryTime;
     internal float EntryTime => entryTime;
@@ -64,6 +67,13 @@ public sealed class RaidExtraction : MonoBehaviour
 
     private void OnDisable()
     {
+        if (houseEntryRoutine != null)
+        {
+            StopCoroutine(houseEntryRoutine);
+            houseEntryRoutine = null;
+            if (houseEntryFade != null) houseEntryFade.Cancel();
+            houseEntryFade = null;
+        }
         doorPrompt?.Hide();
         if (returnDialog == this) HideReturnDialog();
     }
@@ -89,16 +99,39 @@ public sealed class RaidExtraction : MonoBehaviour
     internal bool TryOpenForPlayer(Vector3 feet)
     {
         if (!CanOfferInteraction || ChoosingReturn || !CanReachClosedFrontDoor(feet)) return false;
-        bool entering = transform.InverseTransformPoint(feet).z >= 0;
-        PlaceAtDoor(entering ? -.95f : .95f);
-        if (entering && !EnteredHouse)
+        if (transform.InverseTransformPoint(feet).z >= 0)
         {
-            EnteredHouse = true;
-            entryTime = Time.time;
-            if (entryWindowBarrier != null) entryWindowBarrier.enabled = false;
+            houseEntryRoutine = StartCoroutine(EnterHouse());
         }
-        if (!entering) ShowReturnDialog();
+        else
+        {
+            PlaceAtDoor(.95f);
+            ShowReturnDialog();
+        }
         return true;
+    }
+
+    private IEnumerator EnterHouse()
+    {
+        var fade = houseEntryFade = TitleScreenFade.Begin();
+        doorPrompt?.Hide();
+        yield return fade.DipToBlack(.2f);
+
+        if (player != null && playerController?.Machine?.Current is not PlayerCapturedState)
+        {
+            PlaceAtDoor(-.95f);
+            if (!EnteredHouse)
+            {
+                EnteredHouse = true;
+                entryTime = Time.time;
+                if (entryWindowBarrier != null) entryWindowBarrier.enabled = false;
+            }
+        }
+
+        fade.Reveal();
+        while (fade != null) yield return null;
+        houseEntryFade = null;
+        houseEntryRoutine = null;
     }
 
     internal bool CanReachClosedFrontDoor(Vector3 feet)
@@ -217,7 +250,7 @@ public sealed class RaidExtraction : MonoBehaviour
         Vector3 previous = previousPosition;
         previousPosition = currentPosition;
 
-        if (transitionRequested || exitShotPlaying || defeatShotPlaying) return;
+        if (transitionRequested || exitShotPlaying || defeatShotPlaying || houseEntryRoutine != null) return;
         if (HasFrontDoor && currentPosition.y < transform.position.y - 4f &&
             player.GetComponent<PlayerCaptureResponse>()?.IsCaptured != true)
         {

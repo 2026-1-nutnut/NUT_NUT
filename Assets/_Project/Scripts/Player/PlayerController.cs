@@ -204,7 +204,7 @@ public partial class PlayerController : MonoBehaviour
         if (SupportsRaidLocomotion && Keyboard.current?.f3Key.wasPressedThisFrame == true)
             ToggleRaidLocomotion();
 #endif
-        CurrentInput = IsPlayingAcornShot || RaidExtraction.ChoosingReturn ? default : inputReader.Read();
+        CurrentInput = IsPlayingAcornShot || RaidExtraction.BlocksPlayerInput ? default : inputReader.Read();
         // Jump buffer: remember a press briefly so a press just before landing still jumps.
         float dt = Time.deltaTime;
         UpdateDoorGripRecovery(dt);

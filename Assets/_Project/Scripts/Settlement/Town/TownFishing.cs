@@ -210,7 +210,7 @@ public sealed class TownFishing : MonoBehaviour
         goodTensionMax = Mathf.Lerp(GoodTensionMax, .66f, strength);
         phase = Phase.Waiting;
         station.gameObject.SetActive(false);
-        TownInputLock.Lock();
+        TownInputLock.Lock(allowCameraRotation: true);
         locked = true;
         GameSaveSync.Current?.SaveTown();
         hud.Show("입질 기다리는 중", "찌가 잠기면 챔질할 때예요", false);
@@ -389,7 +389,7 @@ public sealed class TownFishing : MonoBehaviour
         catchModel = null;
         effects?.Clear();
         if (hud != null) hud.Hide();
-        if (locked) TownInputLock.Unlock();
+        if (locked) TownInputLock.Unlock(allowCameraRotation: true);
         locked = false;
     }
 
