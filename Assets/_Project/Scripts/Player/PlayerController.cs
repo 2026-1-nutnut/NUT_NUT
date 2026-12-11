@@ -5,6 +5,7 @@ using UnityEngine.InputSystem;
 public partial class PlayerController : MonoBehaviour
 {
     private const float BaseMoveSpeedMultiplier = 1.5f;
+    private const float RaidRunSpeed = 4f;
     private const float RaidRunThreshold = 0.65f;
     private const float RaidRunTurnBraking = 0.22f;
     private const float RaidRunAirSteering = 0.65f;
@@ -59,6 +60,7 @@ public partial class PlayerController : MonoBehaviour
     private PlayerNoiseEmitter noiseEmitter;
     private ThirdPersonCamera raidLook;
     private Camera raidView;
+    private bool isRaidScene;
     private bool carryingRaidJumpMomentum;
     private readonly RaycastHit[] groundHits = new RaycastHit[8];
 
@@ -77,7 +79,10 @@ public partial class PlayerController : MonoBehaviour
     internal bool IsPlayingAcornShot => raidLook != null && raidLook.IsPlayingAcornShot;
     internal Camera RaidInteractionCamera => UseRaidLocomotion && SupportsRaidLocomotion &&
         raidLook.isActiveAndEnabled && !raidLook.IsFirstPerson && !raidLook.IsPlayingAcornShot ? raidView : null;
-    private float RunSpeed => moveSpeed * BaseMoveSpeedMultiplier;
+    private float RunSpeed => isRaidScene ? RaidRunSpeed : moveSpeed * BaseMoveSpeedMultiplier;
+    private bool UsesFixedRaidRunSpeed => isRaidScene && (Machine?.Current is PlayerAirborneState
+        ? AirborneSpeed == RaidRunSpeed
+        : !CurrentInput.SneakHeld && !IsAcornAiming);
     private bool IsRunning => RunSpeed > 0f && !CurrentInput.SneakHeld &&
         HorizontalVelocity.magnitude >= RunSpeed * RaidRunThreshold;
     internal bool CanGrabClimb { get; private set; }
@@ -160,18 +165,15 @@ public partial class PlayerController : MonoBehaviour
 
     private void Awake()
     {
-        if (GameManager.IsRaidScene(gameObject.scene.name))
-        {
-            moveSpeed = 3f;
-            sneakSpeed = 1.5f;
-        }
+        isRaidScene = GameManager.IsRaidScene(gameObject.scene.name);
+        if (isRaidScene) sneakSpeed = 1.5f;
         character = GetComponent<CharacterController>();
         character.stepOffset = Mathf.Min(character.stepOffset, automaticStepHeightLimit);
         inputReader = GetComponent<PlayerInputReader>();
         playerPusher = GetComponent<PlayerPusher>();
         playerClimber = GetComponent<PlayerClimber>();
         interactor = GetComponent<PlayerInteractor>();
-        if (GameManager.IsRaidScene(gameObject.scene.name) && movementReference != null)
+        if (isRaidScene && movementReference != null)
         {
             raidLook = movementReference.GetComponent<ThirdPersonCamera>();
             raidView = movementReference.GetComponent<Camera>();
@@ -468,9 +470,12 @@ public partial class PlayerController : MonoBehaviour
     {
         if (equipment == null) equipment = GetComponent<ItemEquipment>();
         var activeEquipment = equipment != null && equipment.isActiveAndEnabled ? equipment : null;
-        if (applyEquipmentSpeed && activeEquipment != null)
-            horizontalVelocity *= activeEquipment.SpeedMultiplier;
-        if (applyEquipmentSpeed) horizontalVelocity *= CarriedWeightEffects.Speed;
+        if (applyEquipmentSpeed && !UsesFixedRaidRunSpeed)
+        {
+            if (activeEquipment != null)
+                horizontalVelocity *= activeEquipment.SpeedMultiplier;
+            horizontalVelocity *= CarriedWeightEffects.Speed;
+        }
         var before = transform.position;
         var flags = character.Move((horizontalVelocity + Vector3.up * verticalMoveVelocity) * deltaTime);
         if (activeEquipment != null)
