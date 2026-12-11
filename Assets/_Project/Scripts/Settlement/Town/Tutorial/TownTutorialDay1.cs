@@ -270,7 +270,7 @@ public class TownTutorialDay1 : MonoBehaviour
 
     private IEnumerator Start()
     {
-        TownNpcMarker.Create(markAnchor, "청설모", "집세 안내 · 둥지 개조",
+        TownNpcMarker.Create(markAnchor, "청설모", "둥지 업그레이드",
             () => landlordTalkPoint != null && landlordTalkPoint.isActiveAndEnabled);
 
         if (completedThisRun)

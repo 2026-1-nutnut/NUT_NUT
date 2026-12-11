@@ -137,7 +137,7 @@ public class ShopController : MonoBehaviour
     {
         if (shopkeeper == null) return;
 
-        TownNpcMarker.Create(shopkeeper.transform, "비버", "물건 사고팔기",
+        TownNpcMarker.Create(shopkeeper.transform, "비버", "상점",
             () => this != null && isActiveAndEnabled && shopPoint != null && shopPoint.isActiveAndEnabled);
     }
 
