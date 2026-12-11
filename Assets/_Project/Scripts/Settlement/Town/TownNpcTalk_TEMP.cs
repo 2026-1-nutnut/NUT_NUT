@@ -74,10 +74,10 @@ public class TownNpcTalk_TEMP : MonoBehaviour
 
     private void Start()
     {
-        bool offersFeature = unlocksFishingAndTrees || wardrobeAfterTalk != null;
-        TownNpcMarker.Create(transform, offersFeature ? TownNpcMarker.FeatureColor : TownNpcMarker.ConversationColor,
-            () => this != null && isActiveAndEnabled && point != null && point.isActiveAndEnabled &&
-                  (!offersFeature || !TownTutorialDay1.InProgress));
+        string activity = unlocksFishingAndTrees ? "낚시 · 나무 흔들기" :
+            wardrobeAfterTalk != null ? "다람쥐 꾸미기" : "대화";
+        TownNpcMarker.Create(transform, speaker, activity,
+            () => this != null && isActiveAndEnabled && point != null && point.isActiveAndEnabled);
     }
 
     private void OnEnable()

@@ -270,8 +270,8 @@ public class TownTutorialDay1 : MonoBehaviour
 
     private IEnumerator Start()
     {
-        TownNpcMarker.Create(markAnchor, TownNpcMarker.ConversationColor,
-            () => !InProgress && landlordTalkPoint != null && landlordTalkPoint.isActiveAndEnabled);
+        TownNpcMarker.Create(markAnchor, "청설모", "집세 안내 · 둥지 개조",
+            () => landlordTalkPoint != null && landlordTalkPoint.isActiveAndEnabled);
 
         if (completedThisRun)
         {
@@ -1033,7 +1033,7 @@ public class TownTutorialDay1 : MonoBehaviour
             ObjectiveArrow.Create(transform, player.transform, LandlordGuidePosition);
         }
 
-        markObject = TownNpcMarker.CreateCanvas("TutorialLandlordMark", markColor, out var text);
+        markObject = TownNpcMarker.CreateTutorialMark(markColor, out var text);
         markObject.transform.SetParent(transform, false);
         float modelHeight = markAnchor != null ? Mathf.Max(0.1f, TownNpcMarker.ModelBounds(markAnchor).size.y) : 1.8f;
         markWorldScale = TownNpcMarker.WorldScale(text, modelHeight * markSizeRatio);
