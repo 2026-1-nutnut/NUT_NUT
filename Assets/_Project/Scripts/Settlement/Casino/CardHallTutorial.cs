@@ -54,8 +54,12 @@ public sealed partial class TownCardHall
     private Lesson[] Lessons => table == Table.Poker ? PokerLessons : SlotLessons;
 
     private string TutorialSeenKey =>
-        "nutnut.casino.tutorial." + PlayerPrefs.GetString("nutnut.save.profile", "guest") +
+        "nutnut.casino.tutorial." + (GameSaveSync.DemoMode ? "demo" : PlayerPrefs.GetString("nutnut.save.profile", "guest")) +
         (table == Table.Poker ? ".holdem" : ".slots");
+
+    private bool TutorialSeen => GameSaveSync.DemoMode
+        ? GameSaveSync.HasSeenDemoTutorial(TutorialSeenKey)
+        : PlayerPrefs.HasKey(TutorialSeenKey);
 
     private void OpenTutorial()
     {
@@ -68,7 +72,8 @@ public sealed partial class TownCardHall
 
     private void DismissTutorial()
     {
-        if (!PlayerPrefs.HasKey(TutorialSeenKey))
+        if (GameSaveSync.DemoMode) GameSaveSync.MarkDemoTutorialSeen(TutorialSeenKey);
+        else if (!TutorialSeen)
         {
             PlayerPrefs.SetInt(TutorialSeenKey, 1);
             PlayerPrefs.Save();

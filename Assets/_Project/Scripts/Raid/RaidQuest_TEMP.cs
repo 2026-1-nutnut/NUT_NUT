@@ -65,7 +65,7 @@ internal static class RaidQuest_TEMP
     internal static readonly bool[] Rerolled = new bool[3];
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void Reset()
+    internal static void Reset()
     {
         Active.Clear(); InRaid = WasChased = EscapedChase = Hid = Failed = SpawnFailed = false;
         StartedAt = 0; LastResult = null; BoardDay = -1; Attempts = 0;

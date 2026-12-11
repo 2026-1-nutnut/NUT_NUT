@@ -165,7 +165,7 @@ public sealed partial class TownCardHall : MonoBehaviour
         }
         pointerFrame=-1;
         peek=false;seatTime=Time.unscaledTime;
-        if(!PlayerPrefs.HasKey(TutorialSeenKey))OpenTutorial();
+        if (!TutorialSeen) OpenTutorial();
         TownInputLock.Lock();
         Cursor.lockState=CursorLockMode.None; Cursor.visible=true;
     }

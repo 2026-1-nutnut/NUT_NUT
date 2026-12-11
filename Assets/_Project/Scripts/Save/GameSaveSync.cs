@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -10,6 +12,9 @@ using UnityEngine.SceneManagement;
 internal sealed class GameSaveSync : MonoBehaviour
 {
     internal static GameSaveSync Current { get; private set; }
+    // Local presentation build. Set to false to use the regular save flow.
+    internal static bool DemoMode { get; } = true;
+    private readonly HashSet<string> seenDemoTutorials = new();
     private const string Guest = "guest";
     private const string ProfileKey = "nutnut.save.profile";
     private const string DeviceKey = "nutnut.save.device";
@@ -32,12 +37,24 @@ internal sealed class GameSaveSync : MonoBehaviour
     private string PathFor(string slot) => Path.Combine(directory, slot + ".json");
     private string BaselineKey => "nutnut.save.base." + profile;
 
+    internal static bool HasSeenDemoTutorial(string key) => Current != null && Current.seenDemoTutorials.Contains(key);
+
+    internal static void MarkDemoTutorialSeen(string key)
+    {
+        if (Current != null) Current.seenDemoTutorials.Add(key);
+    }
+
     private void Awake()
     {
         Current = this;
         Application.wantsToQuit += FlushBeforeQuit;
         lifetime = new CancellationTokenSource();
         directory = Path.Combine(Application.persistentDataPath, "Saves");
+        if (DemoMode)
+        {
+            profile = Guest;
+            return;
+        }
         profile = PlayerPrefs.GetString(ProfileKey, Guest);
         if (profile != Guest && !Guid.TryParseExact(profile, "N", out _)) profile = Guest;
         device = PlayerPrefs.GetString(DeviceKey);
@@ -80,6 +97,18 @@ internal sealed class GameSaveSync : MonoBehaviour
         if (changingSlot || (busy && AtTitle)) return false;
         try {
             RememberInitial();
+            if (DemoMode)
+            {
+                var fresh = TownCheckpoint.Parse(initial);
+                fresh.Prepare(Player ?? throw new InvalidOperationException("가방 준비 중입니다."))();
+                RaidQuest_TEMP.Reset();
+                TownUnlocks.ResetProgress();
+                foreach (var slot in CosmeticLoadout.All.Select(item => item.Key).ToArray())
+                    CosmeticLoadout.Unequip(slot);
+                day = fresh.day;
+                seenDemoTutorials.Clear();
+                return true;
+            }
             var json = Read(profile);
             if (json == null) {
                 FishingDay.Restore(day, 0);
@@ -134,6 +163,7 @@ internal sealed class GameSaveSync : MonoBehaviour
 
     private bool TrySaveTown(bool manual, bool enteringTown = false)
     {
+        if (DemoMode) return false;
         var game = GameManager.Instance;
         if (!startedFromTitle || returning || unreadable || game == null || Player == null || !Player.IsSessionInventory ||
             (!enteringTown && SceneManager.GetActiveScene().name != GameManager.DefaultSettlementSceneName) ||
@@ -153,7 +183,7 @@ internal sealed class GameSaveSync : MonoBehaviour
 
     internal void SaveGame()
     {
-        if (Busy) return;
+        if (ReportDemoMode() || Busy) return;
         if (unreadable) { SetStatus("저장 파일을 먼저 복구하거나 불러와 주세요."); return; }
         if (AtTitle) {
             if (!File.Exists(PathFor(profile))) { SetStatus("아직 저장할 둥지 기록이 없습니다."); return; }
@@ -166,7 +196,7 @@ internal sealed class GameSaveSync : MonoBehaviour
 
     internal void LoadGame()
     {
-        if (Busy) return;
+        if (ReportDemoMode() || Busy) return;
         SetStatus(Linked ? "Drive에서 불러오는 중…" : "이 기기에서 불러오는 중…");
         Run(LoadCheckpoint, failurePrefix: "불러오기 실패 · ");
     }
@@ -206,6 +236,7 @@ internal sealed class GameSaveSync : MonoBehaviour
 
     private void Update()
     {
+        if (DemoMode) return;
         if (returning && AtTitle) returning = false;
         if (resumeLoadedGame) {
             if (!AtTitle || busy) return;
@@ -255,6 +286,7 @@ internal sealed class GameSaveSync : MonoBehaviour
 
     internal void ConnectOrSync()
     {
+        if (ReportDemoMode()) return;
         if (CanCancelSignIn) { CancelSignIn(); return; }
         if (Busy) return;
         SaveTown();
@@ -320,7 +352,7 @@ internal sealed class GameSaveSync : MonoBehaviour
 
     internal void Disconnect()
     {
-        if (busy || !AccountSlot) return;
+        if (ReportDemoMode() || busy || !AccountSlot) return;
         try {
             SaveTown();
             RememberInitial();
@@ -409,6 +441,14 @@ internal sealed class GameSaveSync : MonoBehaviour
     }
 
     private void SetStatus(string text) { Status = text; Changed?.Invoke(); }
+
+    private bool ReportDemoMode()
+    {
+        if (!DemoMode) return false;
+        SetStatus("시연 모드에서는 게임 진행을 저장하거나 불러오지 않습니다.");
+        return true;
+    }
+
     private string Read(string slot) => File.Exists(PathFor(slot)) ? File.ReadAllText(PathFor(slot)) : null;
     private void Write(string slot, string json, string backup = null)
     {

@@ -38,7 +38,7 @@ internal static class RaidDebugStart
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void Initialize()
     {
-        Enabled = EditorPrefs.GetBool(PreferenceKey);
+        Enabled = !GameSaveSync.DemoMode && EditorPrefs.GetBool(PreferenceKey);
         SceneManager.sceneLoaded -= PrepareScene;
         if (Enabled) SceneManager.sceneLoaded += PrepareScene;
     }

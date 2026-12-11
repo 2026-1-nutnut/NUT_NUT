@@ -44,8 +44,9 @@ internal sealed class RaidTutorial : MonoBehaviour
         // The scene's GameManager and EventSystem may start after this component.
         yield return null;
         var game = GameManager.Instance;
-        seenKey = SeenKeyPrefix + PlayerPrefs.GetString("nutnut.save.profile", "guest");
-        if (!IsFirstRaid(game) || PlayerPrefs.GetInt(seenKey) != 0)
+        seenKey = SeenKeyPrefix + (GameSaveSync.DemoMode ? "demo" : PlayerPrefs.GetString("nutnut.save.profile", "guest"));
+        bool seen = GameSaveSync.DemoMode ? GameSaveSync.HasSeenDemoTutorial(seenKey) : PlayerPrefs.GetInt(seenKey) != 0;
+        if (!IsFirstRaid(game) || seen)
         {
             Destroy(gameObject);
             yield break;
@@ -96,8 +97,12 @@ internal sealed class RaidTutorial : MonoBehaviour
 
     private void Finish()
     {
-        PlayerPrefs.SetInt(seenKey, 1);
-        PlayerPrefs.Save();
+        if (GameSaveSync.DemoMode) GameSaveSync.MarkDemoTutorialSeen(seenKey);
+        else
+        {
+            PlayerPrefs.SetInt(seenKey, 1);
+            PlayerPrefs.Save();
+        }
         gameObject.SetActive(false);
         Destroy(gameObject);
     }
