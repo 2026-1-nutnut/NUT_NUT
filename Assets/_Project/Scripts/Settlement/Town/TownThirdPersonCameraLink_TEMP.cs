@@ -6,8 +6,11 @@ using UnityEngine;
 // 다시 켤 때 ThirdPersonCamera는 시점을 처음 값으로 되돌리므로, 이전 시점을 이어 가도록 초기화 플래그를 되살린다.
 // ThirdPersonCamera에 잠금 연동 API가 생기면 이 스크립트를 지운다. ThirdPersonCamera와 같은 오브젝트에 붙인다.
 [RequireComponent(typeof(ThirdPersonCamera))]
+[DefaultExecutionOrder(100)]
 public class TownThirdPersonCameraLink_TEMP : MonoBehaviour
 {
+    private const float DialogueReturnSeconds = 0.45f;
+
     private static readonly FieldInfo InitializedField =
         typeof(ThirdPersonCamera).GetField("initialized", BindingFlags.Instance | BindingFlags.NonPublic);
     private static readonly MethodInfo SetCharacterHiddenMethod =
@@ -22,6 +25,10 @@ public class TownThirdPersonCameraLink_TEMP : MonoBehaviour
     private bool wasInitialized;
     private bool framingEntry;
     private bool facePending; // 다시 잡힌 뒤 시점을 다람쥐 앞쪽으로 돌린다
+    private Pose dialogueReturnFrom;
+    private float dialogueReturnElapsed;
+
+    internal bool IsReturningFromDialogue { get; private set; }
 
     private void Awake()
     {
@@ -45,15 +52,16 @@ public class TownThirdPersonCameraLink_TEMP : MonoBehaviour
         if (!locked) framingEntry = false;
         // The title fade and first-day intro can lock input before the first LateUpdate.
         // Keep following the spawn as the player settles onto the bridge during the fade.
-        thirdPerson.OrbitInputLocked = locked && framingEntry;
-        if (locked && !framingEntry && thirdPerson.enabled)
+        bool followWhileLocked = framingEntry || IsReturningFromDialogue;
+        thirdPerson.OrbitInputLocked = locked && followWhileLocked;
+        if (locked && !followWhileLocked && thirdPerson.enabled)
         {
             // 끄면 ThirdPersonCamera.OnDisable이 커서를 풀고 카메라는 그 자리에 멈춘다.
             wasInitialized = InitializedField != null && (bool)InitializedField.GetValue(thirdPerson);
             thirdPerson.enabled = false;
             pausedByLock = true;
         }
-        else if ((!locked || framingEntry) && pausedByLock)
+        else if ((!locked || followWhileLocked) && pausedByLock)
         {
             pausedByLock = false;
             thirdPerson.enabled = true;
@@ -66,10 +74,47 @@ public class TownThirdPersonCameraLink_TEMP : MonoBehaviour
         }
     }
 
+    internal void BeginDialogueReturn()
+    {
+        dialogueReturnFrom = new Pose(transform.position, transform.rotation);
+        dialogueReturnElapsed = 0f;
+        IsReturningFromDialogue = true;
+    }
+
+    internal void CancelDialogueReturn()
+    {
+        IsReturningFromDialogue = false;
+    }
+
+    private void LateUpdate()
+    {
+        if (!IsReturningFromDialogue)
+        {
+            return;
+        }
+
+        dialogueReturnElapsed += Time.unscaledDeltaTime;
+        if (thirdPerson.enabled)
+        {
+            // ThirdPersonCamera has already resolved the follow pose and its collisions for this frame.
+            // Blend against that pose while the caller still holds the movement and orbit lock.
+            float t = Mathf.SmoothStep(0f, 1f, dialogueReturnElapsed / DialogueReturnSeconds);
+            transform.SetPositionAndRotation(
+                Vector3.Lerp(dialogueReturnFrom.position, transform.position, t),
+                Quaternion.Slerp(dialogueReturnFrom.rotation, transform.rotation, t));
+        }
+
+        if (dialogueReturnElapsed >= DialogueReturnSeconds)
+        {
+            IsReturningFromDialogue = false;
+        }
+    }
+
     // 순간 이동(스폰 지점 배치) 직후 호출한다. 다음 LateUpdate에서 다람쥐가 보는 방향 뒤로 시점을 다시 잡는다.
     // 잠금으로 카메라가 멈춰 있어도 풀릴 때 이전 시점을 되살리지 않고 새로 잡는다.
     public void SnapBehindTarget()
     {
+        CancelDialogueReturn();
         if (thirdPerson == null)
         {
             thirdPerson = GetComponent<ThirdPersonCamera>();
@@ -94,6 +139,7 @@ public class TownThirdPersonCameraLink_TEMP : MonoBehaviour
 
     private void OnDisable()
     {
+        CancelDialogueReturn();
         facePending = false;
         framingEntry = false;
         if (thirdPerson != null) thirdPerson.OrbitInputLocked = false;

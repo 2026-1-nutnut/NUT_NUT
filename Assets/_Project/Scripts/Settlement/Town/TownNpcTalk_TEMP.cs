@@ -53,6 +53,7 @@ public class TownNpcTalk_TEMP : MonoBehaviour
     private bool holdsLock;
 
     private Camera shotCamera;
+    private TownThirdPersonCameraLink_TEMP cameraReturn;
     private Pose shotFrom;
     private Pose shotTo;
     private float shotElapsed;
@@ -107,6 +108,11 @@ public class TownNpcTalk_TEMP : MonoBehaviour
         }
 
         EndShot();
+        if (cameraReturn != null)
+        {
+            cameraReturn.CancelDialogueReturn();
+            cameraReturn = null;
+        }
         ReleaseLock();
     }
 
@@ -245,10 +251,10 @@ public class TownNpcTalk_TEMP : MonoBehaviour
         return y;
     }
 
-    // 원래 시점으로 되돌린다(잠금이 풀리면 3인칭 카메라가 같은 시점에서 이어 간다). 다람쥐는 선 자리에 그대로 둔다.
-    private void EndShot()
+    // 정상 종료 시에는 현재 구도를 복귀의 시작점으로 넘긴다. 중단되면 이전 구도를 즉시 복원한다.
+    private void EndShot(bool restoreCamera = true)
     {
-        if (shotCamera != null)
+        if (restoreCamera && shotCamera != null)
         {
             shotCamera.transform.SetPositionAndRotation(shotFrom.position, shotFrom.rotation);
         }
@@ -319,7 +325,17 @@ public class TownNpcTalk_TEMP : MonoBehaviour
 
         box.HideAll();
         canvasObject.SetActive(false);
-        EndShot();
+        bool blendBack = shotCamera != null && shotCamera.TryGetComponent(out cameraReturn) && cameraReturn.isActiveAndEnabled;
+        EndShot(restoreCamera: !blendBack);
+        if (blendBack)
+        {
+            cameraReturn.BeginDialogueReturn();
+            while (cameraReturn != null && cameraReturn.IsReturningFromDialogue)
+            {
+                yield return null;
+            }
+        }
+        cameraReturn = null;
         ReleaseLock();
         TownPlayerTemp.BlockJump(jumpBlockAfterTalk);
         talk = null;

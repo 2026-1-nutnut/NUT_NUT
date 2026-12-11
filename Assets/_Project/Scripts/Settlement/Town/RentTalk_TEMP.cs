@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -11,6 +12,8 @@ using UnityEngine.UI;
 [RequireComponent(typeof(TownInteractable))]
 public class RentTalk_TEMP : MonoBehaviour
 {
+    private const float CameraMoveSeconds = 0.65f;
+
     [Tooltip("대화할 때 이 중 하나를 무작위로 보여준다.")]
     [SerializeField] private string[] lines =
     {
@@ -27,6 +30,7 @@ public class RentTalk_TEMP : MonoBehaviour
     [SerializeField] private bool onlyAtNight;
 
     [SerializeField] private string speakerName;
+    [SerializeField] private Transform dialogueCameraPoint;
     private TownInteractable interactable;
     private GameObject canvasObject;
     private Text bodyText;
@@ -35,6 +39,9 @@ public class RentTalk_TEMP : MonoBehaviour
     private readonly DialogueTypewriter writer = new DialogueTypewriter();
     private bool isOpen;
     private bool holdsLock;
+    private TownThirdPersonCameraLink_TEMP dialogueCamera;
+    private Pose cameraBeforeTalk;
+    private Coroutine cameraRoutine;
     private int openedFrame = -1;
     private int closedFrame = -1;
 
@@ -54,7 +61,23 @@ public class RentTalk_TEMP : MonoBehaviour
     private void OnDisable()
     {
         interactable.OnInteracted -= HandleInteracted;
-        Close();
+        if (cameraRoutine != null)
+        {
+            StopCoroutine(cameraRoutine);
+            cameraRoutine = null;
+        }
+        if (dialogueCamera != null)
+        {
+            dialogueCamera.CancelDialogueReturn();
+            dialogueCamera.transform.SetPositionAndRotation(cameraBeforeTalk.position, cameraBeforeTalk.rotation);
+            dialogueCamera = null;
+        }
+        if (isOpen)
+        {
+            HideLine();
+            TownPlayerTemp.BlockJump(jumpBlockAfterClose);
+        }
+        ReleaseLock();
     }
 
     private void OnDestroy()
@@ -92,8 +115,16 @@ public class RentTalk_TEMP : MonoBehaviour
                 if (panel != null) panel.SetReady(true);
                 return;
             }
-            Close();
-            Closed?.Invoke(this);
+            HideLine();
+            if (dialogueCamera != null && dialogueCamera.isActiveAndEnabled)
+            {
+                dialogueCamera.BeginDialogueReturn();
+                cameraRoutine = StartCoroutine(FinishAfterCameraReturn());
+            }
+            else
+            {
+                FinishClose();
+            }
             return;
         }
         writer.Tick(Time.unscaledDeltaTime);
@@ -103,7 +134,7 @@ public class RentTalk_TEMP : MonoBehaviour
     private void HandleInteracted(TownInteractable _)
     {
         // 닫은 E 입력으로 같은 프레임에 다시 열리지 않게 한다(TownInteractor와의 Update 순서와 무관하게).
-        if (isOpen || Time.frameCount == closedFrame)
+        if (isOpen || cameraRoutine != null || Time.frameCount == closedFrame)
         {
             return;
         }
@@ -120,6 +151,40 @@ public class RentTalk_TEMP : MonoBehaviour
         }
 
         EnsureUi();
+        holdsLock = true;
+        TownInputLock.Lock();
+        Camera main = Camera.main;
+        if (dialogueCameraPoint != null && main != null &&
+            main.TryGetComponent(out dialogueCamera) && dialogueCamera.isActiveAndEnabled)
+        {
+            cameraBeforeTalk = new Pose(main.transform.position, main.transform.rotation);
+            cameraRoutine = StartCoroutine(MoveIntoDialogue(line));
+            return;
+        }
+
+        dialogueCamera = null;
+        ShowLine(line);
+    }
+
+    private IEnumerator MoveIntoDialogue(string line)
+    {
+        Transform cameraTransform = dialogueCamera.transform;
+        yield return null;
+        for (float elapsed = 0f; elapsed < CameraMoveSeconds; elapsed += Time.unscaledDeltaTime)
+        {
+            float t = Mathf.SmoothStep(0f, 1f, elapsed / CameraMoveSeconds);
+            cameraTransform.SetPositionAndRotation(
+                Vector3.Lerp(cameraBeforeTalk.position, dialogueCameraPoint.position, t),
+                Quaternion.Slerp(cameraBeforeTalk.rotation, dialogueCameraPoint.rotation, t));
+            yield return null;
+        }
+        cameraTransform.SetPositionAndRotation(dialogueCameraPoint.position, dialogueCameraPoint.rotation);
+        cameraRoutine = null;
+        ShowLine(line);
+    }
+
+    private void ShowLine(string line)
+    {
         if (panel != null)
         {
             canvasObject.SetActive(true);
@@ -134,35 +199,43 @@ public class RentTalk_TEMP : MonoBehaviour
         }
         isOpen = true;
         openedFrame = Time.frameCount;
-
-        if (!holdsLock)
-        {
-            holdsLock = true;
-            TownInputLock.Lock();
-        }
     }
 
-    private void Close()
+    private void HideLine()
     {
-        if (!isOpen)
-        {
-            return;
-        }
-
         isOpen = false;
         closedFrame = Time.frameCount;
         if (canvasObject != null)
         {
             canvasObject.SetActive(false);
         }
+    }
 
+    private IEnumerator FinishAfterCameraReturn()
+    {
+        while (dialogueCamera != null && dialogueCamera.IsReturningFromDialogue)
+        {
+            yield return null;
+        }
+        cameraRoutine = null;
+        FinishClose();
+    }
+
+    private void FinishClose()
+    {
+        dialogueCamera = null;
+        ReleaseLock();
+        TownPlayerTemp.BlockJump(jumpBlockAfterClose);
+        Closed?.Invoke(this);
+    }
+
+    private void ReleaseLock()
+    {
         if (holdsLock)
         {
             holdsLock = false;
             TownInputLock.Unlock();
         }
-
-        TownPlayerTemp.BlockJump(jumpBlockAfterClose);
     }
 
     private static bool IsNight => GameManager.Instance != null && GameManager.Instance.CurrentPhase == DayPhase.EveningSort;

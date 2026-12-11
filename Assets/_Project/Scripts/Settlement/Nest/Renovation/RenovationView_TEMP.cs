@@ -11,7 +11,10 @@ using UnityEngine.UI;
 // 고정 요소는 씬 오브젝트(에디터 셋업 메뉴로 생성)이고, 목록 행만 실행 중에 만든다.
 public class RenovationView_TEMP : MonoBehaviour, IRenovationView
 {
-    private const float RowHeight = 110f;
+    private const float RowHeight = 116f;
+    private const float TextInset = 24f;
+    private const float IconTextInset = 104f;
+    private const float TitleY = 24f;
 
     [Header("루트")]
     [SerializeField] private GameObject panelRoot;
@@ -41,6 +44,7 @@ public class RenovationView_TEMP : MonoBehaviour, IRenovationView
     private readonly List<RowWidgets> rows = new List<RowWidgets>();
     private readonly List<RenovationRowData> shownData = new List<RenovationRowData>();
     private readonly StringBuilder builder = new StringBuilder();
+    private bool hasRowIcons;
     private int guideIndex = -1;
     private readonly DialogueTypewriter writer = new DialogueTypewriter();
 
@@ -50,7 +54,7 @@ public class RenovationView_TEMP : MonoBehaviour, IRenovationView
     private sealed class RowWidgets
     {
         public GameObject root;
-        public RectTransform visual;   // 확대 대상(보이는 부분). 클릭 영역(root)은 원래 크기 그대로.
+        public RectTransform visual;
         public Image background;
         public Image icon;
         public Text name;
@@ -77,7 +81,7 @@ public class RenovationView_TEMP : MonoBehaviour, IRenovationView
         var style = GamePanelStyle.Current;
         font = style.Body;
         rowColor = GamePanelStyle.Cream;
-        rowMaxedColor = GamePanelStyle.Tan;
+        rowMaxedColor = Color.Lerp(GamePanelStyle.Cream, GamePanelStyle.Tan, 0.45f);
         textColor = GamePanelStyle.Ink;
         dimmedTextColor = new Color32(108, 78, 62, 255);
         lackingColor = new Color32(157, 57, 43, 255);
@@ -145,9 +149,11 @@ public class RenovationView_TEMP : MonoBehaviour, IRenovationView
         }
 
         shownData.Clear();
+        hasRowIcons = false;
         for (int i = 0; i < data.Count; i++)
         {
             shownData.Add(data[i]);
+            hasRowIcons |= data[i].icon != null;
         }
 
         while (rows.Count < data.Count)
@@ -193,34 +199,34 @@ public class RenovationView_TEMP : MonoBehaviour, IRenovationView
     {
         Color main = data.maxed ? dimmedTextColor : textColor;
         row.background.color = RowColor(data.maxed, row.hovered);
-        row.name.rectTransform.anchoredPosition = new Vector2(data.icon != null ? 100f : 24f, 0f);
-        row.name.font = GamePanelStyle.Current.Heading;
+        RectTransform nameRect = row.name.rectTransform;
+        RectTransform acornsRect = row.acorns.rectTransform;
+        float textInset = hasRowIcons ? IconTextInset : TextInset;
+        nameRect.offsetMin = new Vector2(textInset, nameRect.offsetMin.y);
+        acornsRect.offsetMin = new Vector2(textInset, acornsRect.offsetMin.y);
+        SetLabelY(row.name, data.maxed ? 0f : TitleY);
+        SetLabelY(row.level, data.maxed ? 0f : TitleY);
         row.name.text = data.name;
         row.name.color = main;
-        row.level.text = data.levelText;
-        row.level.color = main;
-
-        if (data.maxed)
-        {
-            row.acorns.text = "최대 레벨";
-            row.acorns.color = dimmedTextColor;
-            row.materials.text = string.Empty;
-        }
-        else
-        {
-            row.acorns.text = data.acornText;
-            row.acorns.color = data.acornLacking ? lackingColor : main;
-            row.materials.text = BuildMaterials(data.materials);
-            row.materials.color = main;
-        }
-
+        row.level.text = data.maxed ? "최대 레벨" : data.levelText;
+        row.level.color = dimmedTextColor;
+        row.acorns.text = data.maxed ? string.Empty : data.acornText;
+        row.acorns.color = data.acornLacking ? lackingColor : textColor;
+        row.materials.text = data.maxed ? string.Empty : BuildMaterials(data.materials);
+        row.materials.color = textColor;
         ApplyIcon(row.icon, data.icon, data.maxed);
+    }
+
+    private static void SetLabelY(Text label, float y)
+    {
+        RectTransform rect = label.rectTransform;
+        rect.anchoredPosition = new Vector2(rect.anchoredPosition.x, y);
     }
 
     private Color RowColor(bool maxed, bool hovered)
     {
         if (maxed) return rowMaxedColor;
-        return hovered ? Color.Lerp(rowColor, Color.white, .5f) : rowColor;
+        return hovered ? Color.Lerp(rowColor, Color.white, 0.25f) : rowColor;
     }
 
     // 모자라는 재료만 붉은색(rich text).
@@ -237,7 +243,7 @@ public class RenovationView_TEMP : MonoBehaviour, IRenovationView
         {
             if (i > 0)
             {
-                builder.Append("   ");
+                builder.Append("  ·  ");
             }
 
             if (materials[i].lacking)
@@ -335,7 +341,7 @@ public class RenovationView_TEMP : MonoBehaviour, IRenovationView
     private RowWidgets CreateRow(int index)
     {
         var row = new RowWidgets();
-        // root: 클릭·hover를 받는 영역(투명 이미지). 확대하지 않으므로 이웃 행과 hover 경계가 겹치지 않는다.
+        // 투명한 배경으로 행 전체에서 클릭과 호버를 받는다.
         row.root = new GameObject($"Row_{index}", typeof(RectTransform), typeof(Image), typeof(RenovationRowHover_TEMP));
         row.root.layer = gameObject.layer;
         var rect = (RectTransform)row.root.transform;
@@ -343,13 +349,13 @@ public class RenovationView_TEMP : MonoBehaviour, IRenovationView
         rect.anchorMin = new Vector2(0f, 1f);
         rect.anchorMax = new Vector2(1f, 1f);
         rect.pivot = new Vector2(0.5f, 1f);
-        rect.offsetMin = new Vector2(8f, -(index + 1) * RowHeight + 6f);
-        rect.offsetMax = new Vector2(-8f, -index * RowHeight - 6f);
+        rect.offsetMin = new Vector2(12f, -(index + 1) * RowHeight + 8f);
+        rect.offsetMax = new Vector2(-12f, -index * RowHeight - 4f);
         Image hitArea = row.root.GetComponent<Image>();
         hitArea.color = new Color(0f, 0f, 0f, 0f);
         hitArea.raycastTarget = true;
 
-        // visual: 보이는 부분(배경, 아이콘, 문구). 가운데 기준으로 확대하며 레이캐스트를 받지 않는다.
+        // 배경, 아이콘, 문구는 레이캐스트를 받지 않는다.
         var visualObject = new GameObject("Visual", typeof(RectTransform), typeof(Image));
         visualObject.layer = gameObject.layer;
         row.visual = (RectTransform)visualObject.transform;
@@ -369,15 +375,17 @@ public class RenovationView_TEMP : MonoBehaviour, IRenovationView
         iconRect.SetParent(row.visual, false);
         iconRect.anchorMin = iconRect.anchorMax = new Vector2(0f, 0.5f);
         iconRect.pivot = new Vector2(0f, 0.5f);
-        iconRect.anchoredPosition = new Vector2(12f, 0f);
-        iconRect.sizeDelta = new Vector2(72f, 72f);
+        iconRect.anchoredPosition = new Vector2(TextInset, 0f);
+        iconRect.sizeDelta = new Vector2(64f, 64f);
         row.icon = iconObject.GetComponent<Image>();
         row.icon.raycastTarget = false;
 
-        row.name = CreateText(row.visual, "Name", 100f, 250f, 32);
-        row.level = CreateText(row.visual, "Level", 355f, 150f, 28);
-        row.acorns = CreateText(row.visual, "Acorns", 510f, 220f, 28);
-        row.materials = CreateText(row.visual, "Materials", 735f, 420f, 28);
+        row.name = CreateText(row.visual, "Name", 0f, 0.72f, TitleY, 32);
+        row.name.font = GamePanelStyle.Current.Heading;
+        row.level = CreateText(row.visual, "Level", 0.72f, 1f, TitleY, 24);
+        row.level.alignment = TextAnchor.MiddleRight;
+        row.acorns = CreateText(row.visual, "Acorns", 0f, 0.26f, -24f, 24);
+        row.materials = CreateText(row.visual, "Materials", 0.26f, 1f, -24f, 24);
         row.materials.supportRichText = true;
 
         var hover = row.root.GetComponent<RenovationRowHover_TEMP>();
@@ -399,17 +407,16 @@ public class RenovationView_TEMP : MonoBehaviour, IRenovationView
         return row;
     }
 
-    private Text CreateText(RectTransform parent, string objectName, float x, float width, int fontSize)
+    private Text CreateText(RectTransform parent, string objectName, float left, float right, float y, int fontSize)
     {
         var textObject = new GameObject(objectName, typeof(RectTransform), typeof(Text));
         textObject.layer = gameObject.layer;
         var textRect = (RectTransform)textObject.transform;
         textRect.SetParent(parent, false);
-        textRect.anchorMin = new Vector2(0f, 0f);
-        textRect.anchorMax = new Vector2(0f, 1f);
-        textRect.pivot = new Vector2(0f, 0.5f);
-        textRect.anchoredPosition = new Vector2(x, 0f);
-        textRect.sizeDelta = new Vector2(width, 0f);
+        textRect.anchorMin = new Vector2(left, 0.5f);
+        textRect.anchorMax = new Vector2(right, 0.5f);
+        textRect.offsetMin = new Vector2(TextInset, y - 20f);
+        textRect.offsetMax = new Vector2(-TextInset, y + 20f);
         Text text = textObject.GetComponent<Text>();
         text.font = font;
         text.fontSize = fontSize;
