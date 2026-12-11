@@ -111,6 +111,7 @@ internal sealed class GameSaveSync : MonoBehaviour
             }
             var json = Read(profile);
             if (json == null) {
+                TownUnlocks.ResetProgress();
                 FishingDay.Restore(day, 0);
                 CasinoPlayDay.Restore(day);
                 TownIntroCutscene.RestoreProgress(false, 0);

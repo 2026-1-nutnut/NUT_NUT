@@ -196,7 +196,6 @@ public class TownTutorialDay1 : MonoBehaviour
     private TownDialogueBox box;
     private Image fadeImage;
     private GameObject markObject;
-    private Text markText;
     private float markWorldScale = 0.01f;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -271,6 +270,9 @@ public class TownTutorialDay1 : MonoBehaviour
 
     private IEnumerator Start()
     {
+        TownNpcMarker.Create(markAnchor, TownNpcMarker.ConversationColor,
+            () => !InProgress && landlordTalkPoint != null && landlordTalkPoint.isActiveAndEnabled);
+
         if (completedThisRun)
         {
             yield break;
@@ -1031,67 +1033,11 @@ public class TownTutorialDay1 : MonoBehaviour
             ObjectiveArrow.Create(transform, player.transform, LandlordGuidePosition);
         }
 
-        markObject = new GameObject("TutorialLandlordMark", typeof(RectTransform), typeof(Canvas));
+        markObject = TownNpcMarker.CreateCanvas("TutorialLandlordMark", markColor, out var text);
         markObject.transform.SetParent(transform, false);
-        var canvas = markObject.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.WorldSpace;
-        var rect = (RectTransform)markObject.transform;
-        rect.sizeDelta = new Vector2(100f, 140f);
-
-        var textObject = new GameObject("Mark", typeof(RectTransform), typeof(Text), typeof(Outline));
-        textObject.transform.SetParent(markObject.transform, false);
-        var textRect = (RectTransform)textObject.transform;
-        textRect.anchorMin = Vector2.zero;
-        textRect.anchorMax = Vector2.one;
-        textRect.offsetMin = textRect.offsetMax = Vector2.zero;
-        markText = textObject.GetComponent<Text>();
-        GamePanelStyle style = GamePanelStyle.Current;
-        markText.font = style != null && style.Heading != null ? style.Heading : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        markText.fontSize = 120;
-        markText.alignment = TextAnchor.MiddleCenter;
-        markText.horizontalOverflow = HorizontalWrapMode.Overflow;
-        markText.verticalOverflow = VerticalWrapMode.Overflow;
-        markText.color = markColor;
-        markText.text = "!";
-        markText.raycastTarget = false;
-        var outline = textObject.GetComponent<Outline>();
-        outline.effectColor = new Color(0.27f, 0.17f, 0.08f, 1f);
-        outline.effectDistance = new Vector2(4f, -4f);
-        markWorldScale = MeasureMarkScale();
+        float modelHeight = markAnchor != null ? Mathf.Max(0.1f, TownNpcMarker.ModelBounds(markAnchor).size.y) : 1.8f;
+        markWorldScale = TownNpcMarker.WorldScale(text, modelHeight * markSizeRatio);
         markObject.SetActive(false);
-    }
-
-    // "!" 글자의 실제 높이가 청설모 키 × markSizeRatio가 되도록 캔버스 배율을 정한다.
-    private float MeasureMarkScale()
-    {
-        float squirrelHeight = 1.8f;
-        if (markAnchor != null)
-        {
-            Renderer[] renderers = markAnchor.GetComponentsInChildren<Renderer>();
-            if (renderers.Length > 0)
-            {
-                Bounds bounds = renderers[0].bounds;
-                foreach (Renderer r in renderers)
-                {
-                    bounds.Encapsulate(r.bounds);
-                }
-
-                squirrelHeight = Mathf.Max(0.1f, bounds.size.y);
-            }
-        }
-
-        float glyphHeight = markText.fontSize * 0.75f;
-        Font font = markText.font;
-        if (font != null)
-        {
-            font.RequestCharactersInTexture("!", markText.fontSize, FontStyle.Normal);
-            if (font.GetCharacterInfo('!', out CharacterInfo info, markText.fontSize, FontStyle.Normal) && info.glyphHeight > 0)
-            {
-                glyphHeight = info.glyphHeight;
-            }
-        }
-
-        return squirrelHeight * markSizeRatio / glyphHeight;
     }
 
     private void UpdateMark()
