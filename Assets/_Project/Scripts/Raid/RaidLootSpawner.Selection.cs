@@ -42,6 +42,7 @@ public sealed partial class RaidLootSpawner
         var candidates = new List<LootCandidate>();
         if (playerBody == null) return candidates;
 
+        var mansionHallExclusions = UsesMansionLootBudget ? GetMansionHallLootExclusions() : System.Array.Empty<Rect>();
         var random = new System.Random(1739);
         int surfaceIndex = 0;
         foreach (var surface in surfaces)
@@ -55,6 +56,7 @@ public sealed partial class RaidLootSpawner
             if (min.x >= max.x || min.z >= max.z) continue;
 
             bool onFurniture = !surface.floorSampleY.HasValue && !RaidLootStepRoute.IsFloor(surface.collider);
+            var exclusions = surface.room.RoomId == MansionHallRoom ? mansionHallExclusions : System.Array.Empty<Rect>();
             float spacing = useFixedItemCounts && onFurniture ? FurnitureSampleSpacing : SampleSpacing;
             if (mansionAssortment && !onFurniture) spacing = 1.2f;
             int columns = Mathf.Clamp(Mathf.CeilToInt((max.x - min.x) / spacing), 2, 15);
@@ -94,7 +96,7 @@ public sealed partial class RaidLootSpawner
                             support.normal.y < 0.95f || Mathf.Abs(lastSurfaceY - support.point.y) < SurfaceTolerance)
                             continue;
                         lastSurfaceY = support.point.y;
-                        AddLootCandidate(candidates, surface, surfaceIndex, model, rotation, support.point, onFurniture);
+                        AddLootCandidate(candidates, surface, surfaceIndex, model, rotation, support.point, onFurniture, exclusions);
                     }
                 }
 
@@ -111,7 +113,7 @@ public sealed partial class RaidLootSpawner
                         if (!surface.collider.Raycast(new Ray(above, Vector3.down), out var support, 0.10f) ||
                             support.normal.y < 0.95f) continue;
                         var rotation = Quaternion.Euler(0f, ((x + z + 8) % 4) * 45f, 0f);
-                        AddLootCandidate(candidates, surface, surfaceIndex, model, rotation, support.point, onFurniture);
+                        AddLootCandidate(candidates, surface, surfaceIndex, model, rotation, support.point, onFurniture, exclusions);
                     }
                 }
             }
@@ -120,12 +122,21 @@ public sealed partial class RaidLootSpawner
     }
 
     private void AddLootCandidate(List<LootCandidate> candidates, Surface surface, int surfaceIndex,
-        Model model, Quaternion rotation, Vector3 support, bool onFurniture)
+        Model model, Quaternion rotation, Vector3 support, bool onFurniture, Rect[] exclusions)
     {
         if (!surface.room.Contains(support + Vector3.up * 0.04f) ||
             !TryGetSupportedCenter(surface.collider, support, rotation, model.Bounds.extents, out var center) ||
             Physics.CheckBox(center, model.Bounds.extents, rotation, SolidLayers, QueryTriggerInteraction.Ignore))
             return;
+
+        var space = new Bounds(center, 2f * RotatedExtents(rotation, model.Bounds.extents) +
+            Vector3.one * EdgeClearance);
+        if (exclusions.Length != 0)
+        {
+            var footprint = LootFootprint(space);
+            foreach (var exclusion in exclusions)
+                if (exclusion.Overlaps(footprint)) return;
+        }
 
         var visiblePoint = center + Vector3.up * (model.Bounds.extents.y * 0.55f);
         bool hasAccess = TryGetAccess(surface, support.y, center, visiblePoint, out var access, out float minimumFeetY);
@@ -133,8 +144,6 @@ public sealed partial class RaidLootSpawner
         if (!hasAccess && (!useFixedItemCounts || !onFurniture ||
             !TryGetJumpAccess(surface, support, center, rotation, model.Bounds.extents, visiblePoint,
                 out access, out minimumFeetY))) return;
-        var space = new Bounds(center, 2f * RotatedExtents(rotation, model.Bounds.extents) +
-            Vector3.one * EdgeClearance);
         candidates.Add(new LootCandidate(model, surface.room, surfaceIndex, center, rotation, space, access,
             minimumFeetY, onFurniture, requiresPush));
     }

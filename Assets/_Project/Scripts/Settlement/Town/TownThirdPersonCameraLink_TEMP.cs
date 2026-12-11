@@ -41,7 +41,7 @@ public class TownThirdPersonCameraLink_TEMP : MonoBehaviour
             }
         }
 
-        bool locked = TownInputLock.IsLocked;
+        bool locked = TownInputLock.IsCameraLocked;
         if (!locked) framingEntry = false;
         // The title fade and first-day intro can lock input before the first LateUpdate.
         // Keep following the spawn as the player settles onto the bridge during the fade.

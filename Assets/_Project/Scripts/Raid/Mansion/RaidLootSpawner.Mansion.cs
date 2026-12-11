@@ -10,10 +10,33 @@ public sealed partial class RaidLootSpawner
     [SerializeField, Min(0), Tooltip("Exact total base value for the playable mansion. Zero uses the original assortment.")]
     private int mansionLootBudget;
 
+    private const string MansionHallRoom = "1F_Hall";
     internal bool UsesMansionLootBudget => mansionAssortment && mansionLootBudget > 0;
+
+    private Rect[] GetMansionHallLootExclusions()
+    {
+        var scene = gameObject.scene;
+        var roots = scene.GetRootGameObjects();
+        // Keep both stair flights clear and avoid putting hall loot in the overlapping foyer.
+        return roots.SelectMany(root => root.GetComponentsInChildren<BoxCollider>())
+            .Where(collider => collider.enabled && !collider.isTrigger && collider.name == "Stair Walk Surface")
+            .Select(collider => LootFootprint(collider.bounds))
+            .Concat(roots.SelectMany(root => root.GetComponentsInChildren<RoomZone>())
+                .Where(room => room.Floor == 1 && room.RoomId != MansionHallRoom)
+                .Select(room => LootFootprint(room.GetComponent<Collider>().bounds)))
+            .ToArray();
+    }
+
+    private static Rect LootFootprint(Bounds bounds)
+    {
+        return Rect.MinMaxRect(bounds.min.x, bounds.min.z, bounds.max.x, bounds.max.z);
+    }
 
     private static bool FitsBudgetedMansionRoom(RoomZone room, ItemData item)
     {
+        if (room.RoomId == MansionHallRoom)
+            return item.id is "portable_radio" or "game_console" or "jukebox" or "turntable" or "mirror_ball" or "jack_in_the_box";
+
         if (item is RaidUtilityItemData)
             return room.RoomId is "1F_Foyer" or "1F_Study" or "1F_CaretakerBedroom" or "2F_WorkshopStorage";
 

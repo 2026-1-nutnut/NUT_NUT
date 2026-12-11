@@ -5,7 +5,7 @@ using UnityEngine;
 // 붙일 자리(기준점)는 처음 한 번 다람쥐 메시에서 머리 부위 정점(Head·얼굴 뼈대에 주로 묶인 정점)을 재서 정한다.
 //   안경 기준점: 머리 높이의 eyeHeight 지점(눈 높이)에서 얼굴 앞면 가운데(주둥이 끝).
 //   모자 기준점: 머리 꼭대기 가운데(귀는 빼고 잰다).
-//   크기 단위(1)는 둘 다 머리 전체 폭이다(로우폴리라 높이별 폭은 들쭉날쭉해서 쓰지 않는다).
+//   크기 단위(1)는 둘 다 바인드 포즈의 머리 전체 폭이다. 씬 진입 시점의 애니메이션 자세에 영향을 받지 않는다.
 // 기준점은 Head 뼈대 자식으로 붙어 애니메이션을 따라간다. 정점을 읽으려면 Squirrel.fbx의 Read/Write가 켜져 있어야 한다.
 // 위치가 어긋나 보이면 Play 중에 아래 '보정' 값을 바꾸고 Re-measure(컴포넌트 메뉴)로 다시 붙여 본다.
 public class CosmeticWearer : MonoBehaviour
@@ -277,7 +277,7 @@ public class CosmeticWearer : MonoBehaviour
         return material;
     }
 
-    // 머리 부위 정점을 재서 안경·모자 기준점을 만든다. 축: 앞 = 다람쥐가 보는 방향, 위 = 월드 위.
+    // 메시의 바인드 포즈에서 재고 결과를 Head의 로컬 좌표로 저장한다.
     private void Measure()
     {
         SkinnedMeshRenderer renderer = Skin;
@@ -288,8 +288,7 @@ public class CosmeticWearer : MonoBehaviour
         }
 
         Transform[] bones = renderer.bones;
-        Transform leftEye = null;
-        Transform rightEye = null;
+        int headIndex = -1, leftEyeIndex = -1, rightEyeIndex = -1;
         var headSet = new HashSet<int>();
         var regionNames = new HashSet<string>(headRegionBones);
         for (int i = 0; i < bones.Length; i++)
@@ -301,11 +300,11 @@ public class CosmeticWearer : MonoBehaviour
 
             if (bones[i].name == headBoneName)
             {
-                headBone = bones[i];
+                headIndex = i;
             }
 
-            if (bones[i].name == "L_Eye") leftEye = bones[i];
-            if (bones[i].name == "R_Eye") rightEye = bones[i];
+            if (bones[i].name == "L_Eye") leftEyeIndex = i;
+            if (bones[i].name == "R_Eye") rightEyeIndex = i;
 
             if (regionNames.Contains(bones[i].name))
             {
@@ -313,25 +312,47 @@ public class CosmeticWearer : MonoBehaviour
             }
         }
 
-        if (headBone == null)
+        if (headIndex < 0)
         {
             Debug.LogWarning($"[Cosmetic] '{headBoneName}' 뼈대를 찾지 못했습니다.", this);
             return;
         }
 
-        Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
-        if (forward.sqrMagnitude < 0.0001f)
+        headBone = bones[headIndex];
+        var model = renderer.transform;
+        Vector3 up = model.InverseTransformDirection(transform.up);
+        Vector3 forward = model.InverseTransformDirection(transform.forward);
+        Mesh mesh = renderer.sharedMesh;
+        if (!mesh.isReadable)
         {
-            forward = Vector3.forward;
+            Debug.LogWarning("[Cosmetic] Squirrel 메시의 Read/Write가 꺼져 있어 뼈대 위치로 대강 맞춥니다.", this);
+            float bodyHeight = Vector3.Dot(mesh.bounds.size, new Vector3(Mathf.Abs(up.x), Mathf.Abs(up.y), Mathf.Abs(up.z)));
+            Vector3 worldUp = transform.up;
+            Vector3 worldForward = transform.forward;
+            float worldHeight = model.TransformVector(up * bodyHeight).magnitude;
+            Matrix4x4 toHead = headBone.worldToLocalMatrix;
+            Vector3 glasses = headBone.position + worldUp * (worldHeight * 0.1f) + worldForward * (worldHeight * 0.25f);
+            Vector3 hat = headBone.position + worldUp * (worldHeight * 0.33f);
+            glassesAnchor = CreateAnchor("Cosmetic_GlassesAnchor", toHead, glasses, worldForward, worldUp, worldHeight * 0.45f);
+            hatAnchor = CreateAnchor("Cosmetic_HatAnchor", toHead, hat, worldForward, worldUp, worldHeight * 0.35f);
+            return;
         }
 
-        forward.Normalize();
-        Vector3 up = Vector3.up;
-        Vector3 right = Vector3.Cross(up, forward);
-        // Fit across both eyes even when first equipped during a tilted pose.
-        if (leftEye != null && rightEye != null)
+        Matrix4x4[] bindposes = mesh.bindposes;
+        if (headIndex >= bindposes.Length)
         {
-            Vector3 across = (rightEye.position - leftEye.position).normalized;
+            Debug.LogWarning("[Cosmetic] Head 바인드 포즈를 찾지 못했습니다.", this);
+            return;
+        }
+
+        Matrix4x4 meshToHead = bindposes[headIndex];
+        Vector3 origin = meshToHead.inverse.MultiplyPoint3x4(Vector3.zero);
+        Vector3 right = Vector3.Cross(up, forward);
+        if (leftEyeIndex >= 0 && rightEyeIndex >= 0 && leftEyeIndex < bindposes.Length && rightEyeIndex < bindposes.Length)
+        {
+            Vector3 leftEye = bindposes[leftEyeIndex].inverse.MultiplyPoint3x4(Vector3.zero);
+            Vector3 rightEye = bindposes[rightEyeIndex].inverse.MultiplyPoint3x4(Vector3.zero);
+            Vector3 across = (rightEye - leftEye).normalized;
             if (Vector3.Dot(across, right) < 0f) across = -across;
             Vector3 faceUp = Vector3.Cross(forward, across);
             if (faceUp.sqrMagnitude > 0.0001f)
@@ -341,29 +362,8 @@ public class CosmeticWearer : MonoBehaviour
                 forward = Vector3.Cross(right, up);
             }
         }
-        Vector3 origin = headBone.position;
-
-        Mesh mesh = renderer.sharedMesh;
-        if (!mesh.isReadable)
-        {
-            Debug.LogWarning("[Cosmetic] Squirrel 메시의 Read/Write가 꺼져 있어 뼈대 위치로 대강 맞춥니다.", this);
-            float bodyHeight = renderer.bounds.size.y;
-            glassesAnchor = CreateAnchor("Cosmetic_GlassesAnchor", origin + up * (bodyHeight * 0.1f) + forward * (bodyHeight * 0.25f), forward, up, bodyHeight * 0.45f);
-            hatAnchor = CreateAnchor("Cosmetic_HatAnchor", origin + up * (bodyHeight * 0.33f), forward, up, bodyHeight * 0.35f);
-            return;
-        }
-
-        // 지금 자세의 월드 위치를 뼈대 행렬로 직접 계산한다(스키닝과 같은 계산).
         BoneWeight[] weights = mesh.boneWeights;
         Vector3[] vertices = mesh.vertices;
-        Matrix4x4[] bindposes = mesh.bindposes;
-        var skinning = new Matrix4x4[bones.Length];
-        for (int i = 0; i < bones.Length; i++)
-        {
-            skinning[i] = bones[i] != null && i < bindposes.Length
-                ? bones[i].localToWorldMatrix * bindposes[i]
-                : renderer.transform.localToWorldMatrix;
-        }
 
         var points = new List<Vector3>();
         int count = Mathf.Min(vertices.Length, weights.Length);
@@ -375,18 +375,7 @@ public class CosmeticWearer : MonoBehaviour
                 continue;
             }
 
-            Vector3 v = vertices[i];
-            Vector3 world = skinning[w.boneIndex0].MultiplyPoint3x4(v) * w.weight0
-                + skinning[w.boneIndex1].MultiplyPoint3x4(v) * w.weight1
-                + skinning[w.boneIndex2].MultiplyPoint3x4(v) * w.weight2
-                + skinning[w.boneIndex3].MultiplyPoint3x4(v) * w.weight3;
-            float total = w.weight0 + w.weight1 + w.weight2 + w.weight3;
-            if (total > 0.0001f)
-            {
-                world /= total;
-            }
-
-            Vector3 delta = world - origin;
+            Vector3 delta = vertices[i] - origin;
             points.Add(new Vector3(Vector3.Dot(delta, right), Vector3.Dot(delta, up), Vector3.Dot(delta, forward)));
         }
 
@@ -473,17 +462,21 @@ public class CosmeticWearer : MonoBehaviour
 
         Vector3 glassesPoint = origin + right * centerR + up * eyeU + forward * faceFront;
         Vector3 hatPoint = origin + right * centerR + up * topU + forward * topF;
-        glassesAnchor = CreateAnchor("Cosmetic_GlassesAnchor", glassesPoint, forward, up, width);
-        hatAnchor = CreateAnchor("Cosmetic_HatAnchor", hatPoint, forward, up, width);
+        glassesAnchor = CreateAnchor("Cosmetic_GlassesAnchor", meshToHead, glassesPoint, forward, up, width);
+        hatAnchor = CreateAnchor("Cosmetic_HatAnchor", meshToHead, hatPoint, forward, up, width);
         Debug.Log($"[Cosmetic] 머리 측정: 정점 {points.Count}, 머리 폭 {width:0.###}, 눈 높이 띠 얼굴 폭 {faceHalf * 2f:0.###}, 머리 윗폭 {topHalf * 2f:0.###}", this);
     }
 
-    private Transform CreateAnchor(string anchorName, Vector3 point, Vector3 forward, Vector3 up, float width)
+    private Transform CreateAnchor(string anchorName, Matrix4x4 toHead, Vector3 point, Vector3 forward, Vector3 up, float width)
     {
         var anchor = new GameObject(anchorName).transform;
-        anchor.SetPositionAndRotation(point, Quaternion.LookRotation(forward, up));
-        anchor.SetParent(headBone, true);
-        anchor.localScale = anchor.localScale * Mathf.Max(0.0001f, width);
+        anchor.SetParent(headBone, false);
+        anchor.localPosition = toHead.MultiplyPoint3x4(point);
+        Vector3 localForward = toHead.MultiplyVector(forward);
+        Vector3 localUp = toHead.MultiplyVector(up);
+        Vector3 localRight = toHead.MultiplyVector(Vector3.Cross(up, forward));
+        anchor.localRotation = Quaternion.LookRotation(localForward, localUp);
+        anchor.localScale = new Vector3(localRight.magnitude, localUp.magnitude, localForward.magnitude) * width;
         return anchor;
     }
 }

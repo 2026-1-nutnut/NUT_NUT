@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -31,6 +32,7 @@ public class TownDayFlow : MonoBehaviour
     private static int startSceneHandle = -1;
 
     private GameManager subscribedManager;
+    private TitleScreenFade raidDepartureFade;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void RecordStartScene()
@@ -92,6 +94,12 @@ public class TownDayFlow : MonoBehaviour
 
     private void OnDisable()
     {
+        if (raidDepartureFade != null)
+        {
+            raidDepartureFade.Cancel();
+            raidDepartureFade = null;
+        }
+
         if (sleep != null)
         {
             sleep.OnSleepRequested -= HandleSleepRequested;
@@ -135,8 +143,26 @@ public class TownDayFlow : MonoBehaviour
             return;
         }
 
-        // 성공하면 GameManager가 약탈 씬을 요청한다. 실패(MorningNest가 아님)하면 GameManager가 경고를 남긴다.
-        manager.StartRaid(zoneId);
+        if (TitleScreenFade.IsActive) return;
+        if (!manager.TryGetComponent<SceneLoader>(out var loader) ||
+            manager.CurrentPhase != DayPhase.MorningNest || string.IsNullOrWhiteSpace(zoneId))
+        {
+            manager.StartRaid(zoneId);
+            return;
+        }
+
+        StartCoroutine(DepartForRaid(manager, loader, zoneId));
+    }
+
+    private IEnumerator DepartForRaid(GameManager manager, SceneLoader loader, string zoneId)
+    {
+        var fade = raidDepartureFade = TitleScreenFade.Begin();
+        yield return fade.DipToBlack();
+        if (fade == null) yield break;
+
+        // The persistent overlay owns the reveal after the settlement scene unloads.
+        raidDepartureFade = null;
+        fade.LoadAndReveal(loader, () => manager != null && manager.StartRaid(zoneId), null, null);
     }
 
     private void HandleSleepRequested()

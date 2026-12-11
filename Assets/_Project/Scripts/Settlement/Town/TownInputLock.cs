@@ -6,16 +6,21 @@ using UnityEngine;
 public static class TownInputLock
 {
     private static int count;
+    private static int cameraAllowedCount;
 
     public static bool IsLocked => count > 0;
+    internal static bool IsCameraLocked => count > cameraAllowedCount;
 
     // 잠김 여부가 실제로 바뀔 때만 발생한다. true = 잠김.
     public static event Action<bool> OnLockChanged;
 
-    public static void Lock()
+    public static void Lock() => Lock(allowCameraRotation: false);
+
+    internal static void Lock(bool allowCameraRotation)
     {
         bool wasLocked = IsLocked;
         count++;
+        if (allowCameraRotation) cameraAllowedCount++;
         if (!wasLocked)
         {
             OnLockChanged?.Invoke(true);
@@ -23,14 +28,12 @@ public static class TownInputLock
     }
 
     // 잠금이 없는데 호출해도 오류 없이 0을 유지한다.
-    public static void Unlock()
-    {
-        if (count <= 0)
-        {
-            count = 0;
-            return;
-        }
+    public static void Unlock() => Unlock(allowCameraRotation: false);
 
+    internal static void Unlock(bool allowCameraRotation)
+    {
+        if (allowCameraRotation ? cameraAllowedCount == 0 : !IsCameraLocked) return;
+        if (allowCameraRotation) cameraAllowedCount--;
         count--;
         if (count == 0)
         {
@@ -43,6 +46,7 @@ public static class TownInputLock
     private static void ResetState()
     {
         count = 0;
+        cameraAllowedCount = 0;
         OnLockChanged = null;
     }
 }
