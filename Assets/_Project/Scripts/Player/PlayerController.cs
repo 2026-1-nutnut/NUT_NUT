@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 public partial class PlayerController : MonoBehaviour
 {
     private const float BaseMoveSpeedMultiplier = 1.5f;
-    private const float RaidRunSpeed = 4f;
+    private const float RaidBaseRunSpeed = 4f;
     private const float RaidRunThreshold = 0.65f;
     private const float RaidRunTurnBraking = 0.22f;
     private const float RaidRunAirSteering = 0.65f;
@@ -79,10 +79,7 @@ public partial class PlayerController : MonoBehaviour
     internal bool IsPlayingAcornShot => raidLook != null && raidLook.IsPlayingAcornShot;
     internal Camera RaidInteractionCamera => UseRaidLocomotion && SupportsRaidLocomotion &&
         raidLook.isActiveAndEnabled && !raidLook.IsFirstPerson && !raidLook.IsPlayingAcornShot ? raidView : null;
-    private float RunSpeed => isRaidScene ? RaidRunSpeed : moveSpeed * BaseMoveSpeedMultiplier;
-    private bool UsesFixedRaidRunSpeed => isRaidScene && (Machine?.Current is PlayerAirborneState
-        ? AirborneSpeed == RaidRunSpeed
-        : !CurrentInput.SneakHeld && !IsAcornAiming);
+    private float RunSpeed => isRaidScene ? RaidBaseRunSpeed : moveSpeed * BaseMoveSpeedMultiplier;
     private bool IsRunning => RunSpeed > 0f && !CurrentInput.SneakHeld &&
         HorizontalVelocity.magnitude >= RunSpeed * RaidRunThreshold;
     internal bool CanGrabClimb { get; private set; }
@@ -470,7 +467,7 @@ public partial class PlayerController : MonoBehaviour
     {
         if (equipment == null) equipment = GetComponent<ItemEquipment>();
         var activeEquipment = equipment != null && equipment.isActiveAndEnabled ? equipment : null;
-        if (applyEquipmentSpeed && !UsesFixedRaidRunSpeed)
+        if (applyEquipmentSpeed)
         {
             if (activeEquipment != null)
                 horizontalVelocity *= activeEquipment.SpeedMultiplier;
