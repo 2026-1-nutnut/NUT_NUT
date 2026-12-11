@@ -22,6 +22,13 @@ public static class TownUnlocks
         Changed?.Invoke();
     }
 
+    internal static void ResetProgress()
+    {
+        if (!FishingAndTrees) return;
+        FishingAndTrees = false;
+        Changed?.Invoke();
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStaticState()
     {
