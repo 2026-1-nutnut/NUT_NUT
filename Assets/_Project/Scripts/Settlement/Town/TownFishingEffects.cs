@@ -6,21 +6,34 @@ internal sealed class TownFishingEffects : MonoBehaviour
     private const int RingCount = 8;
     private const int RingSegments = 36;
     private static readonly Color Foam = new Color(.86f, .96f, 1f, .84f);
+    private static readonly Vector3[] Circle = UnitCircle();
 
     private sealed class Ripple
     {
         internal LineRenderer Line;
         internal Vector3 Center;
-        internal float Age, Lifetime, Radius;
+        internal float Age, Lifetime, Radius, Weight;
     }
 
     private readonly Ripple[] rings = new Ripple[RingCount];
+    private readonly Vector3[] vertices = new Vector3[RingSegments];
     private ParticleSystem spray;
     private Material ringMaterial, sprayMaterial;
     private AudioSource waterVoice, cueVoice;
     private AudioClip splash, reel, rush, caught, escaped;
     private int nextRing;
-    private float splashDelay, reelDelay;
+    private float splashDelay, reelDelay, wakeDelay;
+
+    private static Vector3[] UnitCircle()
+    {
+        var points = new Vector3[RingSegments];
+        for (int i = 0; i < points.Length; i++)
+        {
+            float angle = i * Mathf.PI * 2f / RingSegments;
+            points[i] = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+        }
+        return points;
+    }
 
     internal void Initialize()
     {
@@ -76,6 +89,24 @@ internal sealed class TownFishingEffects : MonoBehaviour
     }
 
     private static AudioClip Load(string name) => Resources.Load<AudioClip>("FishingSfx/" + name);
+
+    internal void StyleLine(LineRenderer line)
+    {
+        if (!ringMaterial) return;
+        // A fine strand stays visible in the shadow of the arch. Reuse the
+        // depth-tested vertex-colour material already owned by the splash pool.
+        line.sharedMaterial = ringMaterial;
+        line.startColor = new Color(.88f, .68f, .39f, .46f);
+        line.endColor = new Color(.66f, .86f, .97f, .64f);
+    }
+
+    internal void FloatWake(Vector3 surface, float dt)
+    {
+        wakeDelay -= dt;
+        if (!ringMaterial || wakeDelay > 0f) return;
+        AddRipple(surface, .255f, 1.05f, .47f);
+        wakeDelay = 1.15f;
+    }
 
     private static void Play(AudioSource voice, AudioClip clip, float volume)
     {
@@ -134,31 +165,30 @@ internal sealed class TownFishingEffects : MonoBehaviour
         AddRipple(surface, .78f * strength, .80f);
     }
 
-    private void AddRipple(Vector3 surface, float radius, float lifetime)
+    private void AddRipple(Vector3 surface, float radius, float lifetime, float weight = 1f)
     {
         var ring = rings[nextRing];
         nextRing = (nextRing + 1) % rings.Length;
         ring.Age = 0f;
         ring.Lifetime = lifetime;
         ring.Radius = radius;
+        ring.Weight = weight;
         ring.Center = surface + Vector3.up * .024f;
         ring.Line.enabled = true;
         Draw(ring);
     }
 
-    private static void Draw(Ripple ring)
+    private void Draw(Ripple ring)
     {
         float t = Mathf.Clamp01(ring.Age / ring.Lifetime);
         float radius = Mathf.Lerp(.08f, ring.Radius, t);
         Color color = Foam;
-        color.a *= (1f - t) * .72f;
+        color.a *= (1f - t) * .72f * ring.Weight;
         ring.Line.startColor = ring.Line.endColor = color;
-        ring.Line.widthMultiplier = Mathf.Lerp(.035f, .012f, t);
+        ring.Line.widthMultiplier = Mathf.Lerp(.035f, .012f, t) * ring.Weight;
         for (int i = 0; i < RingSegments; i++)
-        {
-            float angle = i * Mathf.PI * 2f / RingSegments;
-            ring.Line.SetPosition(i, ring.Center + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius);
-        }
+            vertices[i] = ring.Center + Circle[i] * radius;
+        ring.Line.SetPositions(vertices);
     }
 
     internal void Advance(float dt)
@@ -175,7 +205,7 @@ internal sealed class TownFishingEffects : MonoBehaviour
 
     internal void Clear()
     {
-        splashDelay = reelDelay = 0f;
+        splashDelay = reelDelay = wakeDelay = 0f;
         if (waterVoice != null) waterVoice.Stop();
         if (cueVoice != null) cueVoice.Stop();
         if (spray != null) spray.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);

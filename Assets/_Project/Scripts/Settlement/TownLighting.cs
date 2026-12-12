@@ -66,6 +66,7 @@ public class TownLighting : MonoBehaviour
 
     private GameManager subscribedManager;
     private bool isEvening;
+    internal bool ShowsEvening => isEvening;
 
     internal void RefreshSky()
     {

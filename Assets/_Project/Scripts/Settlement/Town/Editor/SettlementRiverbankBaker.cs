@@ -115,5 +115,6 @@ internal static class SettlementRiverbankBaker
             EditorUtility.SetDirty(material);
             AssetDatabase.SaveAssetIfDirty(material);
         }
+        SettlementLightBaker.BakeRiver(river);
     }
 }

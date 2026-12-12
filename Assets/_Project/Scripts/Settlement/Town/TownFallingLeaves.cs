@@ -53,6 +53,9 @@ public sealed class TownFallingLeaves : MonoBehaviour
         velocity.x = new ParticleSystem.MinMaxCurve(-0.35f, 0.65f);
         velocity.y = new ParticleSystem.MinMaxCurve(-1.25f, -0.85f);
         velocity.z = new ParticleSystem.MinMaxCurve(-0.25f, 0.45f);
+        var wind = particles.forceOverLifetime;
+        wind.enabled = true;
+        wind.space = ParticleSystemSimulationSpace.World;
         var rotation = particles.rotationOverLifetime;
         rotation.enabled = true;
         rotation.separateAxes = true;
@@ -102,6 +105,14 @@ public sealed class TownFallingLeaves : MonoBehaviour
         }
 
         transform.position = player.position + Vector3.up * 6f;
+        // Match the two crossing waves in MeadowWind.hlsl after the crown bends.
+        Vector3 p = player.position;
+        float t = Time.time - .94f;
+        float crest = Mathf.Sin(.44f * p.x + .21f * p.z - 1.72f * t +
+                                1.45f * Mathf.Sin(-.12f * p.x + .20f * p.z - .32f * t));
+        var force = particles.forceOverLifetime;
+        force.x = .076f * crest;
+        force.z = .036f * crest;
         if (!particles.isPlaying) particles.Play();
     }
 }

@@ -45,6 +45,26 @@ public sealed class TownFishing : MonoBehaviour
     internal static Key CancelKey => KeyboardBindings.Control(KeyboardAction.Interact)?.keyCode == Key.Backspace
         ? Key.Delete : Key.Backspace;
 
+    // Surface highlights yield to the float until the catch leaves the water.
+    internal bool TryGetFloatPosition(out Vector3 position)
+    {
+        if (bobber && phase is Phase.Waiting or Phase.Bite or Phase.Reeling)
+        {
+            position = bobber.transform.position;
+            return true;
+        }
+        position = default;
+        return false;
+    }
+
+    internal bool TryGetDeckCast(out Vector3 near, out Vector3 far, out TownFishingCast geometry)
+    {
+        near = shore;
+        far = target;
+        geometry = castGeometry;
+        return locked && overDeck && bobber && (phase != Phase.Result || remaining > 1.68f);
+    }
+
     private static Vector2Int Bucket(Vector3 p) =>
         new(Mathf.FloorToInt(p.x / Reach), Mathf.FloorToInt(p.z / Reach));
 
@@ -195,6 +215,7 @@ public sealed class TownFishing : MonoBehaviour
         bobber = Instantiate(floatPrefab, target, Quaternion.identity, transform);
         line = rod.AddComponent<LineRenderer>();
         line.sharedMaterial = floatPrefab.GetComponentInChildren<MeshRenderer>().sharedMaterial;
+        effects.StyleLine(line);
         line.startWidth = .009f;
         line.endWidth = .005f;
         line.positionCount = 3;
@@ -233,6 +254,7 @@ public sealed class TownFishing : MonoBehaviour
         {
             case Phase.Waiting:
                 swimmer.Swim(target, 1.35f, dt);
+                if (Time.time - castTime >= .48f) effects.FloatWake(target, dt);
                 if (pressed && castFrame != Time.frameCount) { Finish("너무 일찍 채서 물고기가 놀랐어요"); break; }
                 if (remaining > 0 || Vector3.Distance(swimmer.Body.position, target + Vector3.down * TownRiverSchool.Depth) > .085f) break;
                 phase = Phase.Bite;

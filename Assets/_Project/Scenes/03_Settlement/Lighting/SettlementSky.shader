@@ -81,8 +81,8 @@ Shader "NutNut/Settlement/Autumn Sky"
                     air += EveningStarlight(d);
                     float3 right = normalize(cross(float3(0, 1, 0), toSun) + float3(0.00001, 0, 0));
                     float3 up = cross(toSun, right);
-                    // Two degrees of angular radius makes the maria legible from the plaza.
-                    float2 face = float2(dot(d, right), dot(d, up)) / 0.03490;
+                    // An angular radius of 2.5 degrees makes the maria legible from the plaza.
+                    float2 face = float2(dot(d, right), dot(d, up)) / 0.044;
                     float radius = length(face);
                     float edge = max(fwidth(radius), 0.001);
                     float cover = (1.0 - smoothstep(1.0 - edge, 1.0 + edge, radius)) * step(0.0, dot(d, toSun));
@@ -93,7 +93,7 @@ Shader "NutNut/Settlement/Autumn Sky"
                     {
                         half surface = SAMPLE_TEXTURE2D_GRAD(_MoonSurface, sampler_MoonSurface,
                             saturate(uv), footprintX, footprintY).r;
-                        air = lerp(air, surface * half3(1.18h, 1.21h, 1.27h), cover);
+                        air = lerp(air, surface * half3(1.4h, 1.69h, 2.1h), cover);
                     }
                     return half4(air, 1);
                 #else

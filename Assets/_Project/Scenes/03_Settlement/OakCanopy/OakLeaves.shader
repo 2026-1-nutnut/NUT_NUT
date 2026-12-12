@@ -15,6 +15,8 @@ Shader "NutNut/Settlement/Faceted Oak Crown"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
         #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
 
+        #include "../Meadow/MeadowWind.hlsl"
+        #include "../Lighting/VillageLight.hlsl"
         TEXTURE2D(_MaplePigment);
         SAMPLER(sampler_MaplePigment);
 
@@ -45,7 +47,8 @@ Shader "NutNut/Settlement/Faceted Oak Crown"
             float3 position = TransformObjectToWorld(input.positionOS);
             float phase = dot(position.xz, float2(0.18, 0.12)) + _Time.y * 1.1;
             float sway = sin(phase) + 0.21 * sin(1.83 * phase + position.y * 0.2);
-            position.xz += float2(0.074, 0.036) * sway * input.pigmentAndFlex.a;
+            float crest = MeadowGust(position.xz, _Time.y - .68);
+            position.xz += float2(.074, .036) * (sway + 1.24 * crest) * input.pigmentAndFlex.a;
             return position;
         }
 
@@ -56,6 +59,7 @@ Shader "NutNut/Settlement/Faceted Oak Crown"
             half3 normalWS : TEXCOORD1;
             half3 pigment : TEXCOORD2;
             half fog : TEXCOORD3;
+            half3 lampBounce : TEXCOORD5;
             float4 pigmentUVAndWeight : TEXCOORD4;
         };
 
@@ -73,6 +77,7 @@ Shader "NutNut/Settlement/Faceted Oak Crown"
             #if !defined(UNITY_COLORSPACE_GAMMA)
                 o.pigment = SRGBToLinear(o.pigment);
             #endif
+            o.lampBounce = VillageBounce(o.positionWS) * leaf;
             o.fog = ComputeFogFactor(o.positionCS.z);
             return o;
         }
@@ -129,7 +134,20 @@ Shader "NutNut/Settlement/Faceted Oak Crown"
                     half3(value * 0.72h + mark.b * 0.16h,
                           value + mark.g * 0.81h,
                           value * 0.83h - mark.g * 0.58h);
-                return half4(MixFog(i.pigment * dye * lighting, i.fog), 1);
+                // The same pigment mask removes all light transmission from solid branches.
+                half leaf = i.pigmentUVAndWeight.w;
+                float3 offset = i.positionWS - float3(1, 17, 23);
+                half glow = saturate(1.25 - dot(offset.xz, offset.xz) * .0046) *
+                            saturate(1.03 - (i.positionWS.y - 12) * .072);
+                half underside = .12h + .88h * saturate(dot(n, half3(-.42, -.7, -.42)));
+                lighting += half3(1.19, .61, .16) * leaf * underside *
+                    lerp(.16h, 1.18h, glow) * lerp(.58h, 1.h, _TownLightState.x);
+                lighting += i.lampBounce * (.34 + .45 * underside) * _TownLightState.x;
+                half3 eye = GetWorldSpaceNormalizeViewDir(i.positionWS);
+                half rim = 1 - saturate(dot(eye, n));
+                half3 shine = half3(.062, .126, .217) * (rim * rim * rim) *
+                    saturate(dot(n, half3(-.9, .45, .38))) * leaf;
+                return half4(MixFog(i.pigment * dye * lighting + shine, i.fog), 1);
             }
             ENDHLSL
         }

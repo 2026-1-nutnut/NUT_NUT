@@ -1,0 +1,63 @@
+#pragma max_recursion_depth 1
+#include "../RiverHit.hlsl"
+
+RaytracingAccelerationStructure _Banks;
+RWTexture2D<float4> _Reflections;
+Texture2D<float4> _Channel;
+Texture2D<float4> _Canopy;
+Texture3D<float4> _Lamps;
+SamplerState sampler_LinearClamp;
+float4 _EyeAndWater;
+float4 _Corner, _Across, _Up;
+float4 _SunAndNight;
+float4x4 _VillageProjection;
+
+[shader("miss")]
+void AboveForest(inout RiverHit hit)
+{
+    hit.distance = 0;
+}
+
+// One reflection ray per covered texel. Lighting uses the same two baked
+// light directions and 3D lamp field as the visible village.
+[shader("raygeneration")]
+void ReflectRiver()
+{
+    uint2 id = DispatchRaysIndex().xy;
+    float2 uv = (id + .5) / DispatchRaysDimensions().xy;
+    float3 sight = _Corner.xyz + uv.x * _Across.xyz + uv.y * _Up.xyz;
+    _Reflections[id] = 0;
+    if (sight.y >= -.001) return;
+    float t = (_EyeAndWater.w - _EyeAndWater.y) / sight.y;
+    if (t <= 0 || t > 55) return;
+    float3 origin = _EyeAndWater.xyz + t * sight;
+    float2 channelUV = (origin.xz + float2(64,36.5)) / float2(128,64);
+    if (any(channelUV < 0) || any(channelUV > 1) ||
+        _Channel.SampleLevel(sampler_LinearClamp, channelUV, 0).r < .001) return;
+
+    RayDesc ray;
+    ray.Origin = origin;
+    ray.Direction = normalize(sight * float3(1,-1,1));
+    ray.TMin = .04;
+    ray.TMax = 50;
+    RiverHit hit = (RiverHit)0;
+    TraceRay(_Banks, RAY_FLAG_FORCE_OPAQUE, 255, 0, 1, 0, ray, hit);
+    if (hit.distance <= 0) return;
+
+    float3 p = origin + ray.Direction * hit.distance;
+    float night = _SunAndNight.w;
+    float3 uvw = mul(_VillageProjection, float4(p,1)).xyz;
+    float2 canopy = _Canopy.SampleLevel(sampler_LinearClamp, uvw.xy, 0).rg;
+    float visible = smoothstep(-1.24, -.26, 192 * (uvw.z - lerp(canopy.r,canopy.g,night)));
+    float4 lamps = _Lamps.SampleLevel(sampler_LinearClamp,(p + float3(20,2,15)) / float3(40,25,50),0) * 4;
+    float3 warm = float3(1,.35,.059);
+    float3 bounce = lerp(lamps.a * float3(1,.48,.11),
+        lamps.r * warm + lamps.g * float3(1,.184,.018) + lamps.b * float3(.13,.52,1),night);
+    float3 light = lerp(float3(.19,.14,.16), float3(.026,.047,.094),night) * (.76 + hit.normal.y * .32);
+    light += lerp(float3(1.14,.67,.28), float3(.07,.16,.31),night)
+        * visible * saturate(dot(hit.normal,_SunAndNight.xyz));
+    float3 colour = hit.albedo * (light + bounce * .42) + night * warm * hit.emission;
+    float haze = smoothstep(10,48,hit.distance + t);
+    colour = lerp(colour,lerp(float3(.34,.19,.18),float3(.016,.043,.11),night),haze * .8);
+    _Reflections[id] = float4(colour,1);
+}
