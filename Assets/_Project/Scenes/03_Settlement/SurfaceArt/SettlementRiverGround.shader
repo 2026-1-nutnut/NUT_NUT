@@ -51,23 +51,29 @@ Shader "NutNut/Settlement/River Ground"
             SAMPLER(sampler_RiverbankMask);
             TEXTURE2D(_GroundTransition);
 
-            void InitializeRiverGround(float2 uv, out SurfaceData surface)
+            #include "../Lighting/VillageLight.hlsl"
+
+            void InitializeRiverGround(float2 uv, float3 world, out SurfaceData surface)
             {
                 InitializeStandardLitSurfaceData(uv, surface);
                 half4 ground = SAMPLE_TEXTURE2D(_GroundTransition, sampler_RiverbankMask, uv);
                 surface.albedo = lerp(ground.rgb, surface.albedo, ground.a);
-                surface.normalTS = normalize(lerp(half3(0, 0, 1), surface.normalTS, ground.a));
+                // Keep detail where the worn trail rolls into the grass. Broad patches
+                // of earth stay quiet in the grazing light at sunrise.
+                half edge = 4 * ground.a * (1 - ground.a);
+                surface.normalTS = normalize(lerp(half3(0, 0, 1), surface.normalTS, edge));
                 // 0..127 is dry, 128..254 is the contact edge, and 255 is submerged.
                 half mask = SAMPLE_TEXTURE2D(_RiverbankMask, sampler_RiverbankMask, uv).r;
                 half wet = smoothstep(0.50h, 0.92h, mask);
-                half3 stone = half3(0.47h, 0.49h, 0.51h);
+                half3 stone = half3(.34h, .30h, .24h);
                 #ifndef UNITY_COLORSPACE_GAMMA
                     stone = SRGBToLinear(stone);
                 #endif
-                surface.albedo = lerp(surface.albedo, stone, wet);
+                surface.albedo = lerp(surface.albedo, stone, wet) * VillageDistantShade(world);
+                surface.emission = surface.albedo * VillageBounce(world) * .64h;
             }
             // Keep the project's URP Lit shading and substitute only the surface albedo.
-            #define InitializeStandardLitSurfaceData InitializeRiverGround
+            #define InitializeStandardLitSurfaceData(uv, surface) InitializeRiverGround(uv, input.positionWS, surface)
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitForwardPass.hlsl"
             ENDHLSL
         }

@@ -34,6 +34,8 @@ Shader "NutNut/Settlement/Hearth Chimney Smoke"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
+            #include "../Meadow/MeadowWind.hlsl"
+            #include "../Lighting/VillageLight.hlsl"
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
             CBUFFER_START(UnityPerMaterial)
@@ -127,6 +129,11 @@ Shader "NutNut/Settlement/Hearth Chimney Smoke"
                 output.light = 1.25h * ambient + sun.color * (0.65h * wrap);
                 output.normalWS = normalWS;
                 output.positionWS = TransformObjectToWorld(position);
+                float crest = MeadowGust(output.positionWS.xz, t - 1.25);
+                float puff = saturate(1 - abs(_TownMovement.x - 5.8 - rise * 1.8) * 1.3);
+                output.positionWS.xz += float2(.23, .11) * crest * rise;
+                output.positionWS.y += puff * rise * .18;
+                density = lerp(density, 1, puff * .42 * saturate(rise * 3));
                 output.positionCS = TransformWorldToHClip(output.positionWS);
                 output.uv = TRANSFORM_TEX(input.uv, _BaseMap);
                 float eddy = sin(7.8 * height - 2.0 * t + seed + dot(input.positionOS.xz, float2(4.1, 3.2)));

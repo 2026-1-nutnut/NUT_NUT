@@ -118,6 +118,7 @@ Shader "NutNut/Settlement/Grass"
             TEXTURE2D(_MeadowField);
             SAMPLER(sampler_MeadowField);
 
+            #include "Lighting/VillageLight.hlsl"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
@@ -182,7 +183,7 @@ Shader "NutNut/Settlement/Grass"
                     lighting.vertexLighting = input.vertexLight;
                 #endif
                 SurfaceData surface = (SurfaceData)0;
-                surface.albedo = input.albedo;
+                surface.albedo = input.albedo * VillageDistantShade(input.positionWS);
                 if (input.leafSurface.z > 0.5)
                 {
                     half3 rib = SAMPLE_TEXTURE2D(_BladeRibs, sampler_BladeRibs, input.leafSurface.xy).rgb;

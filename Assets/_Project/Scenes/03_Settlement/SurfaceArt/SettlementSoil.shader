@@ -38,6 +38,7 @@ Shader "NutNut/Settlement/Painted Soil"
             TEXTURE2D(_RiverbankMask);
             SAMPLER(sampler_RiverbankMask);
             #include "../Meadow/MeadowWind.hlsl"
+            #include "../Lighting/VillageLight.hlsl"
 
             Varyings SoilVertex(Attributes vertex)
             {
@@ -66,9 +67,10 @@ Shader "NutNut/Settlement/Painted Soil"
                     half bank = SAMPLE_TEXTURE2D(_RiverbankMask, sampler_RiverbankMask, input.uv).r;
                     half submerged = smoothstep(.52h, .97h, bank);
                     soil.albedo = lerp(soil.albedo, turf, max(growth, saturate(bank * 2.0h)) * .86h);
-                    half3 bed = half3(.1878h, .2049h, .2234h) * (.50h + grain);
+                    half3 bed = half3(.0946h, .0732h, .0470h) * (.50h + grain);
                     soil.albedo = lerp(soil.albedo, bed, submerged);
                 #endif
+                soil.albedo *= VillageDistantShade(input.positionWS);
                 soil.normalTS = half3(0, 0, 1);
                 soil.occlusion = 1;
                 soil.alpha = 1;
